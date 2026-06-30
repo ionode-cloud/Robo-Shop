@@ -1,0 +1,189 @@
+const User = require('../models/User');
+const Order = require('../models/Order');
+const Product = require('../models/Product');
+
+/* ── GET /api/users (Admin) ── */
+const getAllUsers = async (req, res) => {
+  try {
+    const { page = 1, limit = 20, search } = req.query;
+    const filter = {};
+    if (search) {
+      filter.$or = [
+        { fullName: { $regex: search, $options: 'i' } },
+        { email: { $regex: search, $options: 'i' } },
+      ];
+    }
+
+    const skip = (Number(page) - 1) * Number(limit);
+    const total = await User.countDocuments(filter);
+    const users = await User.find(filter)
+      .select('-password')
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(Number(limit));
+
+    res.status(200).json({ success: true, total, users });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/* ── GET /api/users/:id (Admin) ── */
+const getUser = async (req, res) => {
+  try {
+    const user = await User.findById(req.params.id).select('-password');
+    if (!user) return res.status(404).json({ success: false, message: 'User not found' });
+    res.status(200).json({ success: true, user });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/* ── PATCH /api/users/:id/toggle (Admin — activate/deactivate) ── */
+const toggleUser = async (req, res) => {
+  try {
+    const user = await User.findById(req.params.id);
+    if (!user) return res.status(404).json({ success: false, message: 'User not found' });
+    user.isActive = !user.isActive;
+    await user.save();
+    res.status(200).json({ success: true, message: `User ${user.isActive ? 'activated' : 'deactivated'}`, user });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/* ── GET /api/admin/stats (Admin Dashboard) ── */
+const getDashboardStats = async (req, res) => {
+  try {
+    const [
+      totalUsers,
+      totalProducts,
+      totalOrders,
+      revenueResult,
+      recentOrders,
+      ordersByStatus,
+    ] = await Promise.all([
+      User.countDocuments({ role: 'user' }),
+      Product.countDocuments({ isActive: true }),
+      Order.countDocuments(),
+      Order.aggregate([{ $group: { _id: null, total: { $sum: '$totalAmount' } } }]),
+      Order.find()
+        .populate('user', 'fullName email')
+        .sort({ createdAt: -1 })
+        .limit(5),
+      Order.aggregate([{ $group: { _id: '$orderStatus', count: { $sum: 1 } } }]),
+    ]);
+
+    const totalRevenue = revenueResult[0]?.total || 0;
+
+    res.status(200).json({
+      success: true,
+      stats: {
+        totalUsers,
+        totalProducts,
+        totalOrders,
+        totalRevenue,
+      },
+      recentOrders,
+      ordersByStatus,
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/* ── GET /api/admin/credentials (Admin list) ── */
+const getAllAdmins = async (req, res) => {
+  try {
+    const admins = await User.find({ role: 'admin' }).sort({ createdAt: -1 });
+    res.status(200).json({ success: true, admins });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/* ── POST /api/admin/credentials (Create Admin) ── */
+const createAdmin = async (req, res) => {
+  try {
+    const { fullName, email, password, mobile } = req.body;
+    if (!fullName || !email || !password) {
+      return res.status(400).json({ success: false, message: 'Provide name, email, and password' });
+    }
+
+    const existing = await User.findOne({ email });
+    if (existing) {
+      return res.status(400).json({ success: false, message: 'Email already in use' });
+    }
+
+    const admin = await User.create({
+      fullName,
+      email,
+      password,
+      mobile: mobile || '',
+      role: 'admin',
+      isActive: true,
+      plainPassword: password
+    });
+
+    admin.password = undefined;
+    res.status(201).json({ success: true, admin });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/* ── PUT /api/admin/credentials/:id (Update Admin) ── */
+const updateAdmin = async (req, res) => {
+  try {
+    const { fullName, email, password, mobile } = req.body;
+    const admin = await User.findById(req.params.id);
+    if (!admin || admin.role !== 'admin') {
+      return res.status(404).json({ success: false, message: 'Admin not found' });
+    }
+
+    if (fullName) admin.fullName = fullName;
+    if (email) admin.email = email;
+    if (mobile !== undefined) admin.mobile = mobile;
+    if (password) {
+      admin.password = password; // Pre-save middleware will hash it
+      admin.plainPassword = password;
+    }
+
+    await admin.save();
+    admin.password = undefined;
+    res.status(200).json({ success: true, admin });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/* ── DELETE /api/admin/credentials/:id (Delete Admin) ── */
+const deleteAdmin = async (req, res) => {
+  try {
+    const admin = await User.findById(req.params.id);
+    if (!admin || admin.role !== 'admin') {
+      return res.status(404).json({ success: false, message: 'Admin not found' });
+    }
+
+    // Prevent deleting oneself
+    if (admin._id.toString() === req.user._id.toString()) {
+      return res.status(400).json({ success: false, message: 'You cannot delete yourself' });
+    }
+
+    await User.findByIdAndDelete(req.params.id);
+    res.status(200).json({ success: true, message: 'Admin deleted successfully' });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+module.exports = {
+  getAllUsers,
+  getUser,
+  toggleUser,
+  getDashboardStats,
+  getAllAdmins,
+  createAdmin,
+  updateAdmin,
+  deleteAdmin
+};

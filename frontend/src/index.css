@@ -1,0 +1,245 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Outfit:wght@400;500;600;700;800;900&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    font-family: 'Inter', system-ui, sans-serif;
+    background-color: #F8FAFC;
+    color: #0F172A;
+    overflow-x: hidden;
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: #f1f5f9;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: #2563eb;
+    border-radius: 3px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #1d4ed8;
+  }
+}
+
+@layer components {
+  .btn-primary {
+    @apply bg-primary-600 hover:bg-primary-700 text-white font-semibold px-5 py-2.5 rounded-lg transition-all duration-300 hover:shadow-glow-blue hover:-translate-y-0.5 active:scale-95;
+  }
+
+  .btn-outline {
+    @apply border-2 border-primary-600 text-primary-600 hover:bg-primary-600 hover:text-white font-semibold px-5 py-2.5 rounded-lg transition-all duration-300;
+  }
+
+  .btn-cyan {
+    @apply bg-accent hover:bg-cyan-600 text-white font-semibold px-5 py-2.5 rounded-lg transition-all duration-300 hover:shadow-glow-cyan hover:-translate-y-0.5;
+  }
+
+  .section-title {
+    @apply font-display text-2xl font-bold text-secondary relative;
+  }
+
+  .section-title::after {
+    content: '';
+    @apply block w-12 h-1 bg-primary-600 mt-2 rounded-full;
+  }
+
+  .card-hover {
+    @apply transition-all duration-300 hover:shadow-card-hover hover:-translate-y-1;
+  }
+
+  .badge {
+    @apply inline-block px-2 py-0.5 text-xs font-bold rounded-full;
+  }
+
+  .badge-red {
+    @apply badge bg-red-500 text-white;
+  }
+
+  .badge-blue {
+    @apply badge bg-primary-600 text-white;
+  }
+
+  .badge-green {
+    @apply badge bg-green-500 text-white;
+  }
+
+  .container-custom {
+    @apply w-full px-4 sm:px-6 lg:px-8;
+  }
+
+  .input-field {
+    @apply w-full px-4 py-3 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent transition-all duration-200 bg-white;
+  }
+}
+
+@layer utilities {
+  .text-gradient {
+    @apply bg-clip-text text-transparent bg-blue-cyan;
+  }
+
+  .glassmorphism {
+    backdrop-filter: blur(10px);
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+  }
+
+  .glassmorphism-dark {
+    backdrop-filter: blur(10px);
+    background: rgba(15, 23, 42, 0.8);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+  }
+}
+
+/* Swiper custom styles */
+.swiper-pagination-bullet {
+  background: rgba(255, 255, 255, 0.5) !important;
+  opacity: 1 !important;
+}
+
+.swiper-pagination-bullet-active {
+  background: #ffffff !important;
+  transform: scaleX(2.5) !important;
+  border-radius: 3px !important;
+}
+
+.swiper-button-next,
+.swiper-button-prev {
+  color: white !important;
+  background: rgba(37, 99, 235, 0.8) !important;
+  width: 40px !important;
+  height: 40px !important;
+  border-radius: 50% !important;
+  backdrop-filter: blur(4px) !important;
+}
+
+.swiper-button-next::after,
+.swiper-button-prev::after {
+  font-size: 16px !important;
+  font-weight: bold !important;
+}
+
+/* Toast animations */
+@keyframes slideIn {
+  from { transform: translateX(100%); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
+.toast-enter {
+  animation: slideIn 0.3s ease-out forwards;
+}
+
+/* Rating stars */
+.star-filled { color: #f59e0b; }
+.star-empty { color: #d1d5db; }
+
+/* Page transition */
+.page-enter {
+  opacity: 0;
+  transform: translateY(10px);
+}
+
+.page-enter-active {
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 300ms, transform 300ms;
+}
+
+/* Product image zoom */
+.product-img-zoom {
+  overflow: hidden;
+}
+
+.product-img-zoom img {
+  transition: transform 0.5s ease;
+}
+
+.product-img-zoom:hover img {
+  transform: scale(1.1);
+}
+
+/* Footer layout handling */
+.mobile-footer {
+  display: none;
+}
+.desktop-footer {
+  display: block;
+}
+
+@media (max-width: 424px) {
+  /* Mobile Footer Only */
+  .desktop-footer {
+    display: none !important;
+  }
+  
+  .mobile-footer {
+    display: flex !important;
+    flex-direction: column !important;
+    padding: 24px !important;
+    gap: 20px !important;
+    text-align: left !important;
+    background-color: #0F172A !important;
+    color: #9ca3af !important;
+  }
+
+  .mobile-logo-section {
+    display: flex !important;
+    justify-content: flex-start !important;
+  }
+
+  .mobile-description {
+    font-size: 13px !important;
+    line-height: 1.6 !important;
+    color: #9ca3af !important;
+    margin: 0 !important;
+    text-align: left !important;
+  }
+
+  .mobile-contact-section {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 20px !important; /* equal spacing */
+  }
+
+  .mobile-contact-item {
+    display: flex !important;
+    align-items: flex-start !important;
+    gap: 10px !important;
+    font-size: 13px !important;
+    text-align: left !important;
+  }
+
+  .mobile-contact-item a {
+    color: #9ca3af !important;
+    word-break: break-word !important;
+    white-space: normal !important;
+    text-align: left !important;
+  }
+
+  .mobile-social-section {
+    display: flex !important;
+    flex-direction: row !important;
+    gap: 10px !important;
+    justify-content: flex-start !important;
+    margin-top: 5px !important;
+  }
+}
+

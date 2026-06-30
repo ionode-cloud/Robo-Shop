@@ -1,0 +1,116 @@
+const mongoose = require('mongoose');
+
+const productSchema = new mongoose.Schema(
+  {
+    name: {
+      type: String,
+      required: [true, 'Product name is required'],
+      trim: true,
+    },
+    category: {
+      type: String,
+      required: [true, 'Category is required'],
+      trim: true,
+    },
+    subcategory: {
+      type: String,
+      default: '',
+    },
+    price: {
+      type: Number,
+      required: [true, 'Price is required'],
+      min: 0,
+    },
+    oldPrice: {
+      type: Number,
+      default: null,
+    },
+    discount: {
+      type: Number,
+      default: 0,
+    },
+    rating: {
+      type: Number,
+      default: 0,
+      min: 0,
+      max: 5,
+    },
+    reviews: {
+      type: Number,
+      default: 0,
+    },
+    image: {
+      type: String,
+      default: '',
+    },
+    gallery: {
+      type: [String],
+      default: [],
+    },
+    videos: {
+      type: [String],
+      default: [],
+    },
+    badge: {
+      type: String,
+      default: '',
+    },
+    badgeColor: {
+      type: String,
+      enum: ['red', 'blue', 'green'],
+      default: 'blue',
+    },
+    stock: {
+      type: String,
+      enum: ['In Stock', 'Out of Stock', 'Limited'],
+      default: 'In Stock',
+    },
+    stockQty: {
+      type: Number,
+      default: 100,
+    },
+    description: {
+      type: String,
+      default: '',
+    },
+    warranty: {
+      type: String,
+      default: '1 Year',
+    },
+    easyReturn: {
+      type: String,
+      default: '7 Days',
+    },
+    specs: {
+      type: Map,
+      of: String,
+      default: {},
+    },
+    tags: {
+      type: [String],
+      default: [],
+    },
+    isBestOffer: {
+      type: Boolean,
+      default: false,
+    },
+    isNew: {
+      type: Boolean,
+      default: false,
+    },
+    isFeatured: {
+      type: Boolean,
+      default: false,
+    },
+    isActive: {
+      type: Boolean,
+      default: true,
+    },
+  },
+  { timestamps: true }
+);
+
+// Text index for search
+productSchema.index({ name: 'text', category: 'text', description: 'text' });
+
+module.exports = mongoose.model('Product', productSchema);

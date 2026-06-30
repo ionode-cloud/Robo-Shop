@@ -1,0 +1,100 @@
+const Category = require('../models/Category');
+
+// ── Get all categories ──────────────────────────
+exports.getCategories = async (req, res) => {
+  try {
+    const categories = await Category.find().sort({ name: 1 });
+    res.json({ success: true, categories });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// ── Create category ─────────────────────────────
+exports.createCategory = async (req, res) => {
+  try {
+    const { name } = req.body;
+    if (!name) return res.status(400).json({ success: false, message: 'Category name is required' });
+    const exists = await Category.findOne({ name: { $regex: new RegExp(`^${name}$`, 'i') } });
+    if (exists) return res.status(400).json({ success: false, message: 'Category already exists' });
+    const category = await Category.create({ name });
+    res.status(201).json({ success: true, category });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// ── Update category name ────────────────────────
+exports.updateCategory = async (req, res) => {
+  try {
+    const { name } = req.body;
+    const category = await Category.findByIdAndUpdate(
+      req.params.id,
+      { name },
+      { new: true, runValidators: true }
+    );
+    if (!category) return res.status(404).json({ success: false, message: 'Category not found' });
+    res.json({ success: true, category });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// ── Delete category ─────────────────────────────
+exports.deleteCategory = async (req, res) => {
+  try {
+    const category = await Category.findByIdAndDelete(req.params.id);
+    if (!category) return res.status(404).json({ success: false, message: 'Category not found' });
+    res.json({ success: true, message: 'Category deleted' });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// ── Add subcategory ─────────────────────────────
+exports.addSubcategory = async (req, res) => {
+  try {
+    const { name } = req.body;
+    if (!name) return res.status(400).json({ success: false, message: 'Subcategory name is required' });
+    const category = await Category.findById(req.params.id);
+    if (!category) return res.status(404).json({ success: false, message: 'Category not found' });
+    const exists = category.subcategories.some(s => s.name.toLowerCase() === name.toLowerCase());
+    if (exists) return res.status(400).json({ success: false, message: 'Subcategory already exists' });
+    category.subcategories.push({ name });
+    await category.save();
+    res.json({ success: true, category });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// ── Update subcategory name ─────────────────────
+exports.updateSubcategory = async (req, res) => {
+  try {
+    const { name } = req.body;
+    const category = await Category.findById(req.params.id);
+    if (!category) return res.status(404).json({ success: false, message: 'Category not found' });
+    const sub = category.subcategories.id(req.params.subId);
+    if (!sub) return res.status(404).json({ success: false, message: 'Subcategory not found' });
+    sub.name = name;
+    await category.save();
+    res.json({ success: true, category });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// ── Delete subcategory ──────────────────────────
+exports.deleteSubcategory = async (req, res) => {
+  try {
+    const category = await Category.findById(req.params.id);
+    if (!category) return res.status(404).json({ success: false, message: 'Category not found' });
+    category.subcategories = category.subcategories.filter(
+      s => s._id.toString() !== req.params.subId
+    );
+    await category.save();
+    res.json({ success: true, category });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};

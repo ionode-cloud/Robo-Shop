@@ -1,0 +1,87 @@
+const Product = require('../models/Product');
+
+/* ── GET /api/products ── */
+const getProducts = async (req, res) => {
+  try {
+    const { category, search, featured, isNew, isBestOffer, page = 1, limit = 20 } = req.query;
+    const filter = { isActive: true };
+
+    if (category && category !== 'All') filter.category = category;
+    if (featured === 'true') filter.isFeatured = true;
+    if (isNew === 'true') filter.isNew = true;
+    if (isBestOffer === 'true') filter.isBestOffer = true;
+    if (search) filter.$text = { $search: search };
+
+    const skip = (Number(page) - 1) * Number(limit);
+    const total = await Product.countDocuments(filter);
+    const products = await Product.find(filter).skip(skip).limit(Number(limit)).sort({ createdAt: -1 });
+
+    res.status(200).json({
+      success: true,
+      total,
+      page: Number(page),
+      pages: Math.ceil(total / Number(limit)),
+      products,
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/* ── GET /api/products/:id ── */
+const getProduct = async (req, res) => {
+  try {
+    const product = await Product.findById(req.params.id);
+    if (!product) return res.status(404).json({ success: false, message: 'Product not found' });
+    res.status(200).json({ success: true, product });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/* ── POST /api/products (Admin) ── */
+const createProduct = async (req, res) => {
+  try {
+    const product = await Product.create(req.body);
+    res.status(201).json({ success: true, product });
+  } catch (error) {
+    res.status(400).json({ success: false, message: error.message });
+  }
+};
+
+/* ── PUT /api/products/:id (Admin) ── */
+const updateProduct = async (req, res) => {
+  try {
+    const product = await Product.findByIdAndUpdate(req.params.id, req.body, {
+      new: true,
+      runValidators: true,
+    });
+    if (!product) return res.status(404).json({ success: false, message: 'Product not found' });
+    res.status(200).json({ success: true, product });
+  } catch (error) {
+    res.status(400).json({ success: false, message: error.message });
+  }
+};
+
+/* ── DELETE /api/products/:id (Admin) ── */
+const deleteProduct = async (req, res) => {
+  try {
+    const product = await Product.findByIdAndUpdate(req.params.id, { isActive: false }, { new: true });
+    if (!product) return res.status(404).json({ success: false, message: 'Product not found' });
+    res.status(200).json({ success: true, message: 'Product deleted successfully' });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/* ── GET /api/products/categories (distinct list) ── */
+const getCategories = async (req, res) => {
+  try {
+    const categories = await Product.distinct('category', { isActive: true });
+    res.status(200).json({ success: true, categories });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+module.exports = { getProducts, getProduct, createProduct, updateProduct, deleteProduct, getCategories };
