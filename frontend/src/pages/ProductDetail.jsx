@@ -10,7 +10,7 @@ import {
 import { addToCart } from '../store/cartSlice';
 import { toggleWishlist, selectIsWishlisted } from '../store/wishlistSlice';
 import ProductCard from '../components/ui/ProductCard';
-import api from '../lib/api';
+import api, { getMediaUrl } from '../lib/api';
 
 /* ─── Star Rating ─────────────────────────────────────────── */
 function StarRow({ rating, reviews, size = 'sm' }) {
@@ -101,7 +101,7 @@ export default function ProductDetail() {
     );
   }
 
-  const images = [product.image, ...(product.gallery || [])].filter(Boolean);
+  const images = [product.image, ...(product.gallery || [])].filter(Boolean).map(getMediaUrl);
   const videos = product.videos || [];
   
   const handleAddToCart = () => {

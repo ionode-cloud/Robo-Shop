@@ -42,10 +42,12 @@ const orderSchema = new mongoose.Schema(
     },
     orderStatus: {
       type: String,
-      enum: ['Placed', 'Confirmed', 'Processing', 'Shipped', 'Delivered', 'Cancelled'],
+      enum: ['Placed', 'Confirmed', 'Processing', 'Shipped', 'Delivered', 'Cancelled', 'Returned'],
       default: 'Placed',
     },
     subtotal: { type: Number, required: true },
+    couponCode: { type: String, default: '' },
+    couponDiscount: { type: Number, default: 0 },
     shippingCharge: { type: Number, default: 0 },
     totalAmount: { type: Number, required: true },
     notes: { type: String, default: '' },

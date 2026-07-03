@@ -1,15 +1,17 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   FiTrash2, FiMinus, FiPlus, FiTag, FiArrowRight,
-  FiShoppingBag, FiTruck, FiShield, FiChevronDown, FiChevronUp
+  FiShoppingBag, FiTruck, FiShield, FiChevronDown, FiChevronUp,
+  FiMapPin, FiCheck
 } from 'react-icons/fi';
 import {
   selectCartItems, selectCartSubtotal, selectCartDiscount, selectCoupon,
   removeFromCart, updateQuantity, applyCoupon, removeCoupon
 } from '../store/cartSlice';
+import api, { getMediaUrl } from '../lib/api';
 
 /* ── Helpers ── */
 function getDeliveryDate() {
@@ -26,25 +28,72 @@ export default function Cart() {
   const couponDiscount = useSelector(selectCartDiscount);
   const coupon = useSelector(selectCoupon);
 
+  /* ── Address picker state ── */
+  const ADDR_KEY = 'robo_shop_addresses';
+  const savedAddresses = (() => {
+    try { return JSON.parse(localStorage.getItem(ADDR_KEY)) || []; }
+    catch { return []; }
+  })();
+  const [addrPickerOpen, setAddrPickerOpen] = useState(false);
+  const [selectedAddr, setSelectedAddr] = useState(() => {
+    const saved = (() => {
+      try { return JSON.parse(localStorage.getItem(ADDR_KEY)) || []; }
+      catch { return []; }
+    })();
+    return saved[0] || null;
+  });
+  const pickerRef = useRef(null);
+
+  // Close picker when clicking outside
+  useEffect(() => {
+    if (!addrPickerOpen) return;
+    const handler = (e) => {
+      if (pickerRef.current && !pickerRef.current.contains(e.target)) {
+        setAddrPickerOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, [addrPickerOpen]);
+
   const [couponInput, setCouponInput] = useState('');
   const [couponMsg, setCouponMsg] = useState('');
   const [showCoupon, setShowCoupon] = useState(false);
+  const [defaultShipping, setDefaultShipping] = useState(100);
 
-  const shipping = subtotal >= 999 ? 0 : 99;
-  const discount = Math.round(subtotal * couponDiscount / 100);
+  useEffect(() => {
+    const fetchDefaultFee = async () => {
+      try {
+        const { data } = await api.get('/delivery-fees/calculate?city=default');
+        setDefaultShipping(data.fee);
+      } catch {
+        setDefaultShipping(100);
+      }
+    };
+    fetchDefaultFee();
+  }, []);
+
+  const shipping = defaultShipping;
+  const discount = couponDiscount;
   const productDiscount = items.reduce((sum, item) => {
     const d = item.oldPrice ? (item.oldPrice - item.price) * item.quantity : 0;
     return sum + d;
   }, 0);
   const total = subtotal - discount + shipping;
 
-  const handleApplyCoupon = () => {
-    const valid = { 'ROBO10': 10, 'SAVE20': 20, 'IOT15': 15 };
-    if (valid[couponInput.toUpperCase()]) {
-      dispatch(applyCoupon(couponInput));
-      setCouponMsg(`✅ ${couponInput.toUpperCase()} applied! ${valid[couponInput.toUpperCase()]}% discount`);
-    } else {
-      setCouponMsg('❌ Invalid coupon code');
+  const handleApplyCoupon = async () => {
+    if (!couponInput.trim()) return;
+    try {
+      const { data } = await api.get(`/coupons/validate?code=${encodeURIComponent(couponInput.trim())}`);
+      dispatch(applyCoupon({
+        code: data.code,
+        type: data.type,
+        value: data.value
+      }));
+      const discountLabel = data.type === 'percentage' ? `${data.value}%` : `₹${data.value}`;
+      setCouponMsg(`✅ ${data.code} applied! ${discountLabel} discount`);
+    } catch (err) {
+      setCouponMsg('❌ Invalid or expired coupon code');
     }
     setTimeout(() => setCouponMsg(''), 3000);
   };
@@ -81,23 +130,95 @@ export default function Cart() {
           <div className="flex-1 min-w-0 space-y-3">
 
             {/* Delivery location strip */}
-            <div className="bg-white rounded-sm shadow-sm px-5 py-3 flex items-center gap-2">
-              <FiTruck className="text-primary-600 text-base shrink-0" />
-              <span className="text-sm text-gray-700">
-                Deliver to: <span className="font-semibold text-gray-900">Your Location</span>
-              </span>
-              <button
-                onClick={() => navigate('/checkout')}
-                className="ml-auto text-xs font-bold text-primary-600 border border-primary-600 px-3 py-1 rounded-lg hover:bg-primary-50 transition"
-              >
-                CHANGE
-              </button>
+            <div className="bg-white rounded-sm shadow-sm px-5 py-3 relative" ref={pickerRef}>
+              <div className="flex items-center gap-2">
+                <FiMapPin className="text-primary-600 text-base shrink-0" />
+                <span className="text-sm text-gray-700">
+                  Deliver to:{' '}
+                  {selectedAddr ? (
+                    <span className="font-semibold text-gray-900">
+                      {selectedAddr.name}, {selectedAddr.city} – {selectedAddr.pincode}
+                    </span>
+                  ) : (
+                    <span className="font-semibold text-gray-400">Select a location</span>
+                  )}
+                </span>
+                <button
+                  onClick={() => {
+                    if (savedAddresses.length === 0) {
+                      navigate('/checkout');
+                    } else {
+                      setAddrPickerOpen(v => !v);
+                    }
+                  }}
+                  className="ml-auto text-xs font-bold text-primary-600 border border-primary-600 px-3 py-1 rounded-lg hover:bg-primary-50 transition flex items-center gap-1"
+                >
+                  {savedAddresses.length === 0 ? 'ADD ADDRESS' : 'CHANGE'}
+                  {savedAddresses.length > 0 && <FiChevronDown className={`transition-transform ${addrPickerOpen ? 'rotate-180' : ''}`} />}
+                </button>
+              </div>
+
+              {/* Address dropdown popup */}
+              <AnimatePresence>
+                {addrPickerOpen && savedAddresses.length > 0 && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -6 }}
+                    transition={{ duration: 0.15 }}
+                    className="absolute left-0 right-0 top-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-50 overflow-hidden"
+                  >
+                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest px-4 pt-3 pb-1">
+                      Saved Addresses
+                    </p>
+                    {savedAddresses.map((addr, idx) => {
+                      const isSelected = selectedAddr &&
+                        addr.name === selectedAddr.name &&
+                        addr.city === selectedAddr.city &&
+                        addr.pincode === selectedAddr.pincode;
+                      return (
+                        <button
+                          key={idx}
+                          onClick={() => {
+                            setSelectedAddr(addr);
+                            setAddrPickerOpen(false);
+                          }}
+                          className={`w-full text-left px-4 py-3 border-b border-gray-100 last:border-0 hover:bg-blue-50 transition flex items-start gap-3 ${
+                            isSelected ? 'bg-blue-50' : ''
+                          }`}
+                        >
+                          <FiMapPin className={`mt-0.5 shrink-0 ${isSelected ? 'text-primary-600' : 'text-gray-400'}`} />
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-semibold text-gray-800">{addr.name}</p>
+                            <p className="text-xs text-gray-500 line-clamp-1">
+                              {addr.flat}, {addr.area}, {addr.city} – {addr.pincode}
+                            </p>
+                            <span className="inline-block mt-1 text-[10px] font-bold bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded uppercase">
+                              {addr.type || 'Home'}
+                            </span>
+                          </div>
+                          {isSelected && <FiCheck className="text-primary-600 shrink-0 mt-1" />}
+                        </button>
+                      );
+                    })}
+                    <div className="px-4 py-2 border-t border-gray-100">
+                      <button
+                        onClick={() => { setAddrPickerOpen(false); navigate('/checkout'); }}
+                        className="text-xs font-bold text-primary-600 hover:underline"
+                      >
+                        + Add New Address
+                      </button>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
 
             {/* Items card */}
             <div className="bg-white rounded-sm shadow-sm overflow-hidden">
               <AnimatePresence initial={false}>
                 {items.map((item, index) => {
+                  const itemId = item.id || item._id;
                   const disc = item.discount || (
                     item.oldPrice
                       ? Math.round(((item.oldPrice - item.price) / item.oldPrice) * 100)
@@ -108,7 +229,7 @@ export default function Cart() {
 
                   return (
                     <motion.div
-                      key={item.id}
+                      key={itemId}
                       layout
                       initial={{ opacity: 0 }}
                       animate={{ opacity: 1 }}
@@ -124,10 +245,10 @@ export default function Cart() {
 
                         <div className="flex gap-4">
                           {/* Image */}
-                          <Link to={`/products/${item.id}`} className="shrink-0">
+                          <Link to={`/products/${itemId}`} className="shrink-0">
                             <div className="w-24 h-24 border border-gray-100 rounded-sm overflow-hidden flex items-center justify-center bg-gray-50">
                               <img
-                                src={item.image}
+                                src={getMediaUrl(item.image)}
                                 alt={item.name}
                                 className="w-full h-full object-contain p-2"
                               />
@@ -144,7 +265,7 @@ export default function Cart() {
                             )}
 
                             {/* Name */}
-                            <Link to={`/products/${item.id}`}>
+                            <Link to={`/products/${itemId}`}>
                               <h3 className="text-sm font-medium text-gray-800 hover:text-primary-600 line-clamp-2 leading-snug mb-1 transition-colors">
                                 {item.name}
                               </h3>
@@ -185,7 +306,7 @@ export default function Cart() {
                           {/* Qty Stepper */}
                           <div className="flex items-center border border-gray-300 rounded-sm overflow-hidden">
                             <button
-                              onClick={() => dispatch(updateQuantity({ id: item.id, quantity: item.quantity - 1 }))}
+                              onClick={() => dispatch(updateQuantity({ id: itemId, quantity: item.quantity - 1 }))}
                               className="w-8 h-8 flex items-center justify-center hover:bg-gray-50 transition text-gray-600 font-bold text-lg"
                             >
                               <FiMinus className="text-sm" />
@@ -194,7 +315,7 @@ export default function Cart() {
                               {item.quantity}
                             </span>
                             <button
-                              onClick={() => dispatch(updateQuantity({ id: item.id, quantity: item.quantity + 1 }))}
+                              onClick={() => dispatch(updateQuantity({ id: itemId, quantity: item.quantity + 1 }))}
                               className="w-8 h-8 flex items-center justify-center hover:bg-gray-50 transition text-gray-600"
                             >
                               <FiPlus className="text-sm" />
@@ -203,7 +324,7 @@ export default function Cart() {
 
                           {/* Remove */}
                           <button
-                            onClick={() => dispatch(removeFromCart(item.id))}
+                            onClick={() => dispatch(removeFromCart(itemId))}
                             className="flex items-center gap-1.5 text-xs font-semibold text-gray-500 hover:text-red-500 transition uppercase tracking-wide"
                           >
                             <FiTrash2 className="text-sm" />
@@ -343,11 +464,9 @@ export default function Cart() {
                   </span>
                 </div>
 
-                {shipping > 0 && (
-                  <p className="text-xs text-gray-400">
-                    Add ₹{(999 - subtotal).toLocaleString('en-IN')} more for free delivery
-                  </p>
-                )}
+                <p className="text-xs text-gray-400">
+                  Delivery charges vary based on selected shipping city location.
+                </p>
               </div>
 
               <div className="border-t border-dashed border-gray-200 mt-4 pt-4 flex justify-between">

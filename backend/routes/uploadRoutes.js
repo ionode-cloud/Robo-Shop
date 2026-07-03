@@ -42,7 +42,7 @@ const upload = multer({
   },
 });
 
-router.post('/', protect, adminOnly, upload.single('file'), (req, res) => {
+router.post('/', protect, upload.single('file'), (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({ success: false, message: 'No file uploaded' });

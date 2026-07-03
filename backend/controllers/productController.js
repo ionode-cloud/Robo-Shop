@@ -10,7 +10,14 @@ const getProducts = async (req, res) => {
     if (featured === 'true') filter.isFeatured = true;
     if (isNew === 'true') filter.isNew = true;
     if (isBestOffer === 'true') filter.isBestOffer = true;
-    if (search) filter.$text = { $search: search };
+    if (search) {
+      const regex = { $regex: search, $options: 'i' };
+      filter.$or = [
+        { name: regex },
+        { category: regex },
+        { description: regex }
+      ];
+    }
 
     const skip = (Number(page) - 1) * Number(limit);
     const total = await Product.countDocuments(filter);

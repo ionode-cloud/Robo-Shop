@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { FiHeart, FiTrash2, FiShoppingCart, FiShoppingBag } from 'react-icons/fi';
 import { selectWishlistItems, removeFromWishlist } from '../store/wishlistSlice';
 import { addToCart } from '../store/cartSlice';
+import { getMediaUrl } from '../lib/api';
 
 export default function Wishlist() {
   const dispatch = useDispatch();
@@ -84,7 +85,7 @@ export default function Wishlist() {
                       className="relative shrink-0 w-full sm:w-36 h-36 rounded-lg overflow-hidden flex items-center justify-center bg-gray-50 border border-gray-100 mr-0 sm:mr-6 mb-4 sm:mb-0"
                     >
                       <img
-                        src={product.image}
+                        src={getMediaUrl(product.image)}
                         alt={product.name}
                         className="w-full h-full object-contain p-3 group-hover:scale-105 transition-transform duration-400"
                       />
@@ -96,7 +97,7 @@ export default function Wishlist() {
                     </Link>
 
                     {/* Product Details */}
-                    <div className="flex-1 min-w-0 flex flex-col sm:flex-row gap-4 w-full">
+                    <div className="flex-1 min-w-0 flex flex-col sm:flex-row gap-4 w-full items-start sm:items-center">
 
                       {/* Left: Name + Price + Actions */}
                       <div className="flex-1 min-w-0">
@@ -149,34 +150,33 @@ export default function Wishlist() {
                         )}
 
                         {/* Free Delivery badge */}
-                        <div className="flex items-center gap-1.5 mb-4">
+                        <div className="flex items-center gap-1.5">
                           <span className="inline-flex items-center gap-1 text-[11px] text-gray-500 font-medium border border-gray-200 rounded-lg px-2 py-0.5">
                             <span className="text-primary-600 font-bold">FREE</span> Delivery
                           </span>
                         </div>
-
-                        {/* Action Buttons */}
-                        <div className="flex flex-wrap gap-3">
-                          <button
-                            onClick={() => {
-                              dispatch(addToCart(product));
-                              dispatch(removeFromWishlist(product.id));
-                            }}
-                            className="flex items-center gap-2 bg-primary-600 hover:bg-primary-700 text-white text-xs font-bold px-5 py-2.5 rounded-lg transition-colors duration-200 shadow-sm uppercase tracking-wide"
-                          >
-                            <FiShoppingCart className="text-sm" />
-                            Move to Cart
-                          </button>
-                          <button
-                            onClick={() => dispatch(removeFromWishlist(product.id))}
-                            className="flex items-center gap-1.5 text-xs font-semibold text-gray-500 hover:text-red-500 px-4 py-2.5 border border-gray-200 hover:border-red-200 rounded-lg transition-all duration-200 uppercase tracking-wide"
-                          >
-                            <FiTrash2 className="text-sm" />
-                            Remove
-                          </button>
-                        </div>
                       </div>
 
+                      {/* Right: Actions Buttons (Move to Cart & Remove) */}
+                      <div className="flex flex-row sm:flex-col gap-2.5 w-full sm:w-auto shrink-0 sm:items-end">
+                        <button
+                          onClick={() => {
+                            dispatch(addToCart(product));
+                            dispatch(removeFromWishlist(product.id));
+                          }}
+                          className="flex-1 sm:flex-initial flex items-center justify-center gap-2 bg-primary-600 hover:bg-primary-700 text-white text-xs font-bold px-5 py-2.5 rounded-lg transition-colors duration-200 shadow-sm uppercase tracking-wide whitespace-nowrap"
+                        >
+                          <FiShoppingCart className="text-sm" />
+                          Move to Cart
+                        </button>
+                        <button
+                          onClick={() => dispatch(removeFromWishlist(product.id))}
+                          className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 text-xs font-semibold text-gray-500 hover:text-red-500 px-4 py-2.5 border border-gray-200 hover:border-red-200 rounded-lg transition-all duration-200 uppercase tracking-wide whitespace-nowrap bg-white"
+                        >
+                          <FiTrash2 className="text-sm" />
+                          Remove
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </motion.div>

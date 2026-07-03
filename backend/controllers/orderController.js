@@ -1,18 +1,46 @@
 const Order = require('../models/Order');
 const Product = require('../models/Product');
+const DeliveryFee = require('../models/DeliveryFee');
 
 /* ── POST /api/orders (User) ── */
 const createOrder = async (req, res) => {
   try {
-    const { items, shippingAddress, paymentMethod } = req.body;
+    const { items, shippingAddress, paymentMethod, couponCode } = req.body;
 
     if (!items || items.length === 0) {
       return res.status(400).json({ success: false, message: 'No order items' });
     }
 
     const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
-    const shippingCharge = subtotal >= 999 ? 0 : 60;
-    const totalAmount = subtotal + shippingCharge;
+    
+    // Query delivery charge dynamically for the selected shipping city
+    const targetCity = (shippingAddress?.city || '').trim().toLowerCase();
+    let feeConfig = null;
+    if (targetCity) {
+      feeConfig = await DeliveryFee.findOne({ city: targetCity, isActive: true });
+    }
+    if (!feeConfig) {
+      feeConfig = await DeliveryFee.findOne({ city: 'default', isActive: true });
+    }
+    const shippingCharge = feeConfig ? feeConfig.fee : 100;
+
+    // Validate and calculate coupon discount dynamically on the backend
+    let couponDiscount = 0;
+    let validCoupon = null;
+    if (couponCode) {
+      const Coupon = require('../models/Coupon');
+      validCoupon = await Coupon.findOne({ code: couponCode.trim().toUpperCase(), isActive: true });
+      if (validCoupon) {
+        const val = validCoupon.value !== undefined ? validCoupon.value : validCoupon.discount;
+        if (validCoupon.type === 'fixed') {
+          couponDiscount = Math.min(val, subtotal);
+        } else {
+          couponDiscount = Math.round(subtotal * val / 100);
+        }
+      }
+    }
+
+    const totalAmount = subtotal - couponDiscount + shippingCharge;
 
     const order = await Order.create({
       user: req.user._id,
@@ -20,6 +48,8 @@ const createOrder = async (req, res) => {
       shippingAddress,
       paymentMethod,
       subtotal,
+      couponCode: validCoupon ? validCoupon.code : '',
+      couponDiscount,
       shippingCharge,
       totalAmount,
     });
@@ -120,4 +150,43 @@ const updateOrderStatus = async (req, res) => {
   }
 };
 
-module.exports = { createOrder, getMyOrders, getAllOrders, getOrder, updateOrderStatus };
+/* ── PUT /api/orders/:id/user-status (User — Cancel/Return) ── */
+const updateUserOrderStatus = async (req, res) => {
+  try {
+    const { status } = req.body;
+
+    if (!['Cancelled', 'Returned'].includes(status)) {
+      return res.status(400).json({ success: false, message: 'Invalid status request' });
+    }
+
+    const order = await Order.findById(req.params.id);
+    if (!order) {
+      return res.status(404).json({ success: false, message: 'Order not found' });
+    }
+
+    if (order.user.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ success: false, message: 'Not authorized to modify this order' });
+    }
+
+    if (status === 'Cancelled') {
+      if (!['Placed', 'Confirmed'].includes(order.orderStatus)) {
+        return res.status(400).json({ success: false, message: 'Order cannot be cancelled at this stage' });
+      }
+      order.orderStatus = 'Cancelled';
+    }
+
+    if (status === 'Returned') {
+      if (order.orderStatus !== 'Delivered') {
+        return res.status(400).json({ success: false, message: 'Order can only be returned after delivery' });
+      }
+      order.orderStatus = 'Returned';
+    }
+
+    await order.save();
+    res.status(200).json({ success: true, order });
+  } catch (error) {
+    res.status(400).json({ success: false, message: error.message });
+  }
+};
+
+module.exports = { createOrder, getMyOrders, getAllOrders, getOrder, updateOrderStatus, updateUserOrderStatus };

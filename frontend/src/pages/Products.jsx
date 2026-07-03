@@ -110,14 +110,34 @@ export default function Products() {
   const hasFilters = selectedCategory !== 'All' || searchQuery || sortBy !== 'featured' || priceRange[1] < 10000;
 
   return (
-    <div className="min-h-screen bg-gray-50 py-8">
-      <div className="container-custom">
-        {/* Page Header */}
-        <div className="mb-8">
-          <h1 className="font-display font-black text-3xl text-secondary mb-2">All Products</h1>
-          <p className="text-gray-500">{products.length} products found</p>
+    <div className="min-h-screen bg-gray-50">
+      {/* ── HERO BANNER ── */}
+      <div className="relative overflow-hidden bg-gradient-to-r from-primary-700 via-primary-600 to-cyan-600 text-white py-12 sm:py-16 px-4">
+        {/* Decorative elements */}
+        <div className="absolute top-0 right-0 w-80 h-80 bg-white/10 rounded-full translate-x-1/3 -translate-y-1/3 blur-3xl pointer-events-none" />
+        <div className="absolute bottom-0 left-0 w-60 h-60 bg-black/10 rounded-full -translate-x-1/3 translate-y-1/3 blur-2xl pointer-events-none" />
+        
+        <div className="container-custom relative z-10">
+          <motion.div
+            initial={{ opacity: 0, y: 15 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4 }}
+            className="space-y-3.5 max-w-2xl"
+          >
+            <span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-widest px-3 py-1 rounded-full bg-white/20 backdrop-blur-sm border border-white/10">
+              🛠️ ROBOTICS & IoT CATALOG
+            </span>
+            <h1 className="font-display font-black text-3xl sm:text-4xl leading-tight">
+              All Products <span className="text-white/80 font-normal">| Maker Store</span>
+            </h1>
+            <p className="text-white/85 text-sm leading-relaxed font-medium font-sans">
+              Browse our complete range of high-performance microcontrollers, diagnostic modules, IoT adapters, robotics gears, and sensors.
+            </p>
+          </motion.div>
         </div>
+      </div>
 
+      <div className="container-custom py-8">
         <div className="flex gap-6">
           {/* Sidebar Filters */}
           <aside className={`w-64 flex-shrink-0 hidden lg:block`}>

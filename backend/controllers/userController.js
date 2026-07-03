@@ -55,6 +55,8 @@ const toggleUser = async (req, res) => {
 /* ── GET /api/admin/stats (Admin Dashboard) ── */
 const getDashboardStats = async (req, res) => {
   try {
+    const monthsLimit = Number(req.query.months) || 6; // Dynamically fetch monthly range
+
     const [
       totalUsers,
       totalProducts,
@@ -62,6 +64,8 @@ const getDashboardStats = async (req, res) => {
       revenueResult,
       recentOrders,
       ordersByStatus,
+      monthlyRevenueRaw,
+      monthlySoldRaw,
     ] = await Promise.all([
       User.countDocuments({ role: 'user' }),
       Product.countDocuments({ isActive: true }),
@@ -72,9 +76,63 @@ const getDashboardStats = async (req, res) => {
         .sort({ createdAt: -1 })
         .limit(5),
       Order.aggregate([{ $group: { _id: '$orderStatus', count: { $sum: 1 } } }]),
+      Order.aggregate([
+        {
+          $group: {
+            _id: {
+              year: { $year: '$createdAt' },
+              month: { $month: '$createdAt' }
+            },
+            revenue: { $sum: '$totalAmount' }
+          }
+        },
+        { $sort: { '_id.year': 1, '_id.month': 1 } }
+      ]),
+      Order.aggregate([
+        { $unwind: '$items' },
+        {
+          $group: {
+            _id: {
+              year: { $year: '$createdAt' },
+              month: { $month: '$createdAt' }
+            },
+            sold: { $sum: '$items.quantity' }
+          }
+        },
+        { $sort: { '_id.year': 1, '_id.month': 1 } }
+      ]),
     ]);
 
     const totalRevenue = revenueResult[0]?.total || 0;
+    const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    
+    // Generate sliding window data based on selected query range
+    const chartMonths = [];
+    const now = new Date();
+    for (let i = monthsLimit - 1; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      chartMonths.push({
+        year: d.getFullYear(),
+        month: d.getMonth() + 1,
+        label: `${MONTHS[d.getMonth()]} ${d.getFullYear()}`
+      });
+    }
+
+    const monthlyRevenue = chartMonths.map(cm => {
+      const match = monthlyRevenueRaw.find(r => r._id.year === cm.year && r._id.month === cm.month);
+      return {
+        month: cm.label,
+        revenue: match ? match.revenue : 0 // Real database values or 0
+      };
+    });
+
+    const monthlyProductsSold = chartMonths.map(cm => {
+      const match = monthlySoldRaw.find(r => r._id.year === cm.year && r._id.month === cm.month);
+      return {
+        month: cm.label,
+        sold: match ? match.sold : 0 // Real database values or 0
+      };
+    });
 
     res.status(200).json({
       success: true,
@@ -86,6 +144,8 @@ const getDashboardStats = async (req, res) => {
       },
       recentOrders,
       ordersByStatus,
+      monthlyRevenue,
+      monthlyProductsSold
     });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });

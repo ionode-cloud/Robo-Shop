@@ -7,8 +7,8 @@ import {
   FiNavigation, FiHome, FiBriefcase, FiMoreHorizontal,
   FiLoader, FiShield, FiTruck, FiPackage, FiAlertCircle
 } from 'react-icons/fi';
-import { selectCartItems, selectCartSubtotal, selectCartDiscount, clearCart } from '../store/cartSlice';
-import api from '../lib/api';
+import { selectCartItems, selectCartSubtotal, selectCartDiscount, selectCoupon, clearCart } from '../store/cartSlice';
+import api, { getMediaUrl } from '../lib/api';
 
 /* ───────────────────────────────────────────
    STEP INDICATOR
@@ -378,9 +378,8 @@ function AddressCard({ address, selected, onSelect, onEdit }) {
 /* ───────────────────────────────────────────
    ORDER SUMMARY SIDEBAR
 ─────────────────────────────────────────── */
-function OrderSummary({ items, subtotal, couponDiscount }) {
-  const shipping = subtotal >= 999 ? 0 : 99;
-  const couponAmt = Math.round(subtotal * couponDiscount / 100);
+function OrderSummary({ items, subtotal, couponDiscount, shipping = 0 }) {
+  const couponAmt = couponDiscount;
   const productDiscount = items.reduce((s, i) => s + ((i.oldPrice ? i.oldPrice - i.price : 0) * i.quantity), 0);
   const total = subtotal - couponAmt + shipping;
 
@@ -455,6 +454,7 @@ export default function Checkout() {
   const items = useSelector(selectCartItems);
   const subtotal = useSelector(selectCartSubtotal);
   const couponDiscount = useSelector(selectCartDiscount);
+  const coupon = useSelector(selectCoupon);
 
   const [step, setStep] = useState(2); // 2=Address, 3=Payment, 4=Summary
   const [addresses, setAddresses] = useState(loadAddresses);
@@ -464,9 +464,26 @@ export default function Checkout() {
   const [placing, setPlacing] = useState(false);
   const [orderDone, setOrderDone] = useState(false);
   const [orderId, setOrderId] = useState('');
+  const [deliveryFee, setDeliveryFee] = useState(100);
 
-  const shipping = subtotal >= 999 ? 0 : 99;
-  const couponAmt = Math.round(subtotal * couponDiscount / 100);
+  useEffect(() => {
+    const fetchCalculatedFee = async () => {
+      const selectedAddress = addresses[selectedIdx];
+      const city = selectedAddress ? selectedAddress.city : 'default';
+      try {
+        const { data } = await api.get(`/delivery-fees/calculate?city=${encodeURIComponent(city)}`);
+        setDeliveryFee(data.fee);
+      } catch (err) {
+        console.error('Failed to calculate delivery fee:', err);
+        setDeliveryFee(100); // Fallback
+      }
+    };
+
+    fetchCalculatedFee();
+  }, [addresses, selectedIdx]);
+
+  const shipping = deliveryFee;
+  const couponAmt = couponDiscount;
   const productDiscount = items.reduce((s, i) => s + ((i.oldPrice ? i.oldPrice - i.price : 0) * i.quantity), 0);
   const total = subtotal - couponAmt + shipping;
 
@@ -511,8 +528,16 @@ export default function Checkout() {
           quantity: item.quantity,
           image: item.image,
         })),
-        shippingAddress: shippingStr,
+        shippingAddress: {
+          fullName: selectedAddress.name,
+          mobile: selectedAddress.phone,
+          addressLine: `${selectedAddress.flat}, ${selectedAddress.area}${selectedAddress.landmark ? `, Landmark: ${selectedAddress.landmark}` : ''}`,
+          city: selectedAddress.city,
+          state: selectedAddress.state,
+          pincode: selectedAddress.pincode,
+        },
         paymentMethod: 'COD',
+        couponCode: coupon || '',
       };
 
       if (token) {
@@ -636,19 +661,41 @@ export default function Checkout() {
                     >
                       {/* Saved addresses */}
                       {addresses.length > 0 && !showAddForm && editingIdx === null && (
-                        <div className="space-y-3">
-                          {addresses.map((addr, idx) => (
-                            <AddressCard
-                              key={idx}
-                              address={addr}
-                              selected={selectedIdx === idx}
-                              onSelect={() => setSelectedIdx(idx)}
-                              onEdit={() => {
-                                setEditingIdx(idx);
-                                setShowAddForm(false);
-                              }}
-                            />
-                          ))}
+                        <div className="space-y-4">
+                          {/* Dropdown Address Selector */}
+                          <div className="bg-gray-50 p-4 border border-gray-200 rounded-xl">
+                            <label htmlFor="address-select-dropdown" className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">
+                              Select Delivery Address from Dropdown
+                            </label>
+                            <select
+                              id="address-select-dropdown"
+                              value={selectedIdx}
+                              onChange={(e) => setSelectedIdx(Number(e.target.value))}
+                              className="w-full text-sm px-3.5 py-3 border border-gray-200 bg-white rounded-xl focus:outline-none focus:ring-2 focus:ring-[#2563eb]/20 focus:border-[#2563eb] font-semibold text-gray-700 transition"
+                            >
+                              {addresses.map((addr, idx) => (
+                                <option key={idx} value={idx}>
+                                  [{addr.type}] {addr.name} — {addr.flat}, {addr.city} ({addr.phone})
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          {/* Visual cards list */}
+                          <div className="space-y-3">
+                            {addresses.map((addr, idx) => (
+                              <AddressCard
+                                key={idx}
+                                address={addr}
+                                selected={selectedIdx === idx}
+                                onSelect={() => setSelectedIdx(idx)}
+                                onEdit={() => {
+                                  setEditingIdx(idx);
+                                  setShowAddForm(false);
+                                }}
+                              />
+                            ))}
+                          </div>
                         </div>
                       )}
 
@@ -758,15 +805,17 @@ export default function Checkout() {
 
                       {/* Other methods placeholder */}
                       <div className="space-y-2 mb-5">
-                        {['UPI / QR', 'Credit / Debit / ATM Card', 'Net Banking', 'EMI'].map(method => (
-                          <div key={method} className="flex items-center gap-3 border border-gray-200 rounded-lg px-4 py-3 opacity-40 cursor-not-allowed">
-                            <div className="w-4 h-4 rounded-full border-2 border-gray-300 shrink-0" />
-                            <span className="text-sm text-gray-500">{method}</span>
-                            <span className="ml-auto text-[10px] text-gray-400 font-medium bg-gray-100 px-2 py-0.5 rounded-lg">
-                              Coming Soon
-                            </span>
-                          </div>
-                        ))}
+                        {['UPI / QR', 'Credit / Debit / ATM Card', 'Net Banking', 'EMI'].map((method) => {
+                          return (
+                            <div key={method} className="flex items-center gap-3 border border-gray-200 rounded-lg px-4 py-3 opacity-40 cursor-not-allowed">
+                              <div className="w-4 h-4 rounded-full border-2 border-gray-300 shrink-0" />
+                              <span className="text-sm text-gray-500">{method}</span>
+                              <span className="ml-auto text-[10px] text-gray-400 font-medium bg-gray-100 px-2 py-0.5 rounded-lg">
+                                Coming Soon
+                              </span>
+                            </div>
+                          );
+                        })}
                       </div>
 
                       {/* Order summary inline */}
@@ -808,6 +857,7 @@ export default function Checkout() {
                 items={items}
                 subtotal={subtotal}
                 couponDiscount={couponDiscount}
+                shipping={shipping}
               />
 
               {/* Mini product list */}
@@ -818,22 +868,25 @@ export default function Checkout() {
                   </h4>
                 </div>
                 <div className="divide-y divide-gray-50">
-                  {items.map(item => (
-                    <div key={item.id} className="flex items-center gap-3 px-4 py-3">
-                      <img
-                        src={item.image}
-                        alt={item.name}
-                        className="w-10 h-10 object-contain bg-gray-50 rounded-lg border border-gray-100 p-0.5 shrink-0"
-                      />
-                      <div className="flex-1 min-w-0">
-                        <p className="text-xs font-medium text-gray-700 line-clamp-1">{item.name}</p>
-                        <p className="text-xs text-gray-400">Qty: {item.quantity}</p>
+                  {items.map((item) => {
+                    const itemKey = item._id || item.id || item.name;
+                    return (
+                      <div key={itemKey} className="flex items-center gap-3 px-4 py-3">
+                        <img
+                          src={getMediaUrl(item.image)}
+                          alt={item.name}
+                          className="w-10 h-10 object-contain bg-gray-50 rounded-lg border border-gray-100 p-0.5 shrink-0"
+                        />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs font-medium text-gray-700 line-clamp-1">{item.name}</p>
+                          <p className="text-xs text-gray-400">Qty: {item.quantity}</p>
+                        </div>
+                        <span className="text-xs font-bold text-gray-700 shrink-0">
+                          ₹{(item.price * item.quantity).toLocaleString('en-IN')}
+                        </span>
                       </div>
-                      <span className="text-xs font-bold text-gray-700 shrink-0">
-                        ₹{(item.price * item.quantity).toLocaleString('en-IN')}
-                      </span>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             </div>

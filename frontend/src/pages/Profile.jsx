@@ -2,9 +2,10 @@ import { useState, useEffect, useRef } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  FiUser, FiShoppingBag, FiMapPin, FiHeart, FiLogOut, FiEdit2, FiCheck, FiUploadCloud, FiMail, FiPhone, FiLock
+  FiUser, FiShoppingBag, FiMapPin, FiHeart, FiLogOut, FiEdit2, FiCheck, FiUploadCloud, FiMail, FiPhone, FiLock,
+  FiChevronDown, FiChevronUp, FiDownload, FiHome, FiBriefcase, FiMoreHorizontal, FiPlus, FiNavigation, FiLoader, FiTrash2
 } from 'react-icons/fi';
-import api from '../lib/api';
+import api, { getMediaUrl } from '../lib/api';
 
 const TABS = [
   { id: 'profile', label: 'My Profile', icon: FiUser },
@@ -21,6 +22,10 @@ export default function Profile() {
   const [orders, setOrders] = useState([]);
   const [loadingOrders, setLoadingOrders] = useState(false);
   const [loadingProfile, setLoadingProfile] = useState(true);
+  const [expandedOrderId, setExpandedOrderId] = useState(null);
+  const [addresses, setAddresses] = useState([]);
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [editingIdx, setEditingIdx] = useState(null);
 
   // Edit details form states
   const [fullName, setFullName] = useState('');
@@ -36,6 +41,41 @@ export default function Profile() {
   const [msg, setMsg] = useState({ type: '', text: '' });
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef(null);
+
+  const ADDR_STORAGE_KEY = 'robo_shop_addresses';
+
+  const loadAddresses = () => {
+    try {
+      const list = JSON.parse(localStorage.getItem(ADDR_STORAGE_KEY)) || [];
+      setAddresses(list);
+    } catch {
+      setAddresses([]);
+    }
+  };
+
+  useEffect(() => {
+    loadAddresses();
+  }, []);
+
+  const handleSaveAddress = (form) => {
+    let updated;
+    if (editingIdx !== null) {
+      updated = addresses.map((a, i) => i === editingIdx ? form : a);
+      setEditingIdx(null);
+    } else {
+      updated = [...addresses, form];
+    }
+    setAddresses(updated);
+    localStorage.setItem(ADDR_STORAGE_KEY, JSON.stringify(updated));
+    setShowAddForm(false);
+  };
+
+  const handleDeleteAddress = (idx) => {
+    if (!window.confirm('Are you sure you want to delete this address?')) return;
+    const updated = addresses.filter((_, i) => i !== idx);
+    setAddresses(updated);
+    localStorage.setItem(ADDR_STORAGE_KEY, JSON.stringify(updated));
+  };
 
   const syncProfileState = () => {
     const profile = localStorage.getItem('user_profile');
@@ -57,26 +97,154 @@ export default function Profile() {
     syncProfileState();
   }, [navigate]);
 
+  const loadUserOrders = async () => {
+    setLoadingOrders(true);
+    try {
+      const token = localStorage.getItem('user_token');
+      const { data } = await api.get('/auth/orders', {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      setOrders(data.orders || []);
+    } catch (err) {
+      console.error('Failed to load orders:', err);
+    } finally {
+      setLoadingOrders(false);
+    }
+  };
+
   // Load orders if "orders" tab is active
   useEffect(() => {
     if (activeTab === 'orders' && user) {
-      const loadOrders = async () => {
-        setLoadingOrders(true);
-        try {
-          const token = localStorage.getItem('user_token');
-          const { data } = await api.get('/auth/orders', {
-            headers: { Authorization: `Bearer ${token}` }
-          });
-          setOrders(data.orders || []);
-        } catch (err) {
-          console.error('Failed to load orders:', err);
-        } finally {
-          setLoadingOrders(false);
-        }
-      };
-      loadOrders();
+      loadUserOrders();
     }
   }, [activeTab, user]);
+
+  const toggleOrderExpand = (orderId) => {
+    setExpandedOrderId(prev => prev === orderId ? null : orderId);
+  };
+
+  const handleCancelOrder = async (orderId) => {
+    if (!window.confirm('Are you sure you want to cancel this order?')) return;
+    try {
+      const token = localStorage.getItem('user_token');
+      const { data } = await api.put(`/orders/${orderId}/user-status`, { status: 'Cancelled' }, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (data.success) {
+        alert('Order has been cancelled successfully.');
+        loadUserOrders();
+      }
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to cancel order.');
+    }
+  };
+
+  const handleReturnOrder = async (orderId) => {
+    if (!window.confirm('Are you sure you want to return this order?')) return;
+    try {
+      const token = localStorage.getItem('user_token');
+      const { data } = await api.put(`/orders/${orderId}/user-status`, { status: 'Returned' }, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (data.success) {
+        alert('Return request registered successfully.');
+        loadUserOrders();
+      }
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to request return.');
+    }
+  };
+
+  const downloadInvoice = (order) => {
+    const printWindow = window.open('', '_blank');
+    const itemsHtml = order.items?.map(item => `
+      <tr>
+        <td style="padding: 10px; border-bottom: 1px solid #eee;">${item.name}</td>
+        <td style="padding: 10px; border-bottom: 1px solid #eee; text-align: center;">₹${item.price.toLocaleString('en-IN')}</td>
+        <td style="padding: 10px; border-bottom: 1px solid #eee; text-align: center;">${item.quantity}</td>
+        <td style="padding: 10px; border-bottom: 1px solid #eee; text-align: right;">₹${(item.price * item.quantity).toLocaleString('en-IN')}</td>
+      </tr>
+    `).join('');
+
+    const addressObj = order.shippingAddress;
+    const addressStr = typeof addressObj === 'object' && addressObj
+      ? `${addressObj.fullName}<br>Phone: ${addressObj.mobile}<br>${addressObj.addressLine}, ${addressObj.city}, ${addressObj.state} - ${addressObj.pincode}`
+      : addressObj || 'No address provided';
+
+    const htmlContent = `
+      <html>
+        <head>
+          <title>Invoice - #${order._id.slice(-8).toUpperCase()}</title>
+          <style>
+            body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; color: #333; margin: 40px; }
+            .header { display: flex; justify-content: space-between; border-bottom: 2px solid #2563eb; padding-bottom: 20px; }
+            .logo { font-size: 24px; font-weight: 800; color: #2563eb; letter-spacing: -0.5px; }
+            .details { margin: 30px 0; display: flex; justify-content: space-between; font-size: 13px; line-height: 1.6; }
+            table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+            th { background: #f8fafc; padding: 12px; font-size: 12px; text-transform: uppercase; border-bottom: 2px solid #e2e8f0; font-weight: bold; }
+            .totals { margin-top: 30px; text-align: right; font-size: 13px; line-height: 1.8; }
+            .footer { margin-top: 50px; text-align: center; font-size: 11px; color: #94a3b8; border-top: 1px solid #e2e8f0; padding-top: 20px; }
+          </style>
+        </head>
+        <body>
+          <div class="header">
+            <div>
+              <div class="logo">Robo-Shop</div>
+              <div style="font-size: 12px; color: #64748b;">India's trusted IoT component store</div>
+            </div>
+            <div style="text-align: right; font-size: 13px;">
+              <h2 style="margin: 0; color: #1e293b; font-size: 20px;">INVOICE</h2>
+              <div style="margin-top: 5px;">Order Ref: <strong>#${order._id.slice(-8).toUpperCase()}</strong></div>
+              <div>Date: ${new Date(order.createdAt).toLocaleDateString('en-IN')}</div>
+            </div>
+          </div>
+          <div class="details">
+            <div>
+              <strong style="font-size: 14px; color: #1e293b;">Delivery Address:</strong><br>
+              <div style="margin-top: 5px; color: #475569;">${addressStr}</div>
+            </div>
+            <div style="text-align: right; color: #475569;">
+              <strong style="font-size: 14px; color: #1e293b;">Order Information:</strong><br>
+              <div style="margin-top: 5px;">Payment Status: <strong>${order.paymentStatus}</strong></div>
+              <div>Payment Method: <strong>${order.paymentMethod}</strong></div>
+              <div>Order Status: <strong>${order.orderStatus}</strong></div>
+            </div>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th style="text-align: left;">Item Description</th>
+                <th style="text-align: center; width: 100px;">Price</th>
+                <th style="text-align: center; width: 60px;">Qty</th>
+                <th style="text-align: right; width: 120px;">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${itemsHtml}
+            </tbody>
+          </table>
+          <div class="totals">
+            <div>Subtotal: <strong>₹${order.subtotal?.toLocaleString('en-IN')}.00</strong></div>
+            <div>Delivery Charges: <strong>${order.shippingCharge === 0 ? 'FREE' : `₹${order.shippingCharge}.00`}</strong></div>
+            <div style="font-size: 16px; margin-top: 10px; color: #2563eb; border-top: 1px solid #e2e8f0; padding-top: 10px;">
+              Grand Total: <strong>₹${order.totalAmount?.toLocaleString('en-IN')}.00</strong>
+            </div>
+          </div>
+          <div class="footer">
+            Thank you for choosing Robo-Shop for your maker & robotics projects!<br>
+            If you have any questions about this invoice, please reach out to support@robo-shop.in
+          </div>
+          <script>
+            window.onload = function() {
+              window.print();
+            }
+          </script>
+        </body>
+      </html>
+    `;
+    printWindow.document.write(htmlContent);
+    printWindow.document.close();
+  };
 
   const handleProfileUpdate = async (e) => {
     e.preventDefault();
@@ -180,7 +348,7 @@ export default function Profile() {
             <div className="flex flex-col items-center text-center pb-5 mb-5 border-b border-gray-100">
               <div className="relative group w-20 h-20 rounded-full bg-gradient-to-br from-primary-500 to-primary-700 text-white font-bold flex items-center justify-center text-2xl shadow-md overflow-hidden mb-3">
                 {avatar ? (
-                  <img src={avatar} alt="Profile avatar" className="w-full h-full object-cover" />
+                  <img src={getMediaUrl(avatar)} alt="Profile avatar" className="w-full h-full object-cover" />
                 ) : (
                   user?.fullName?.[0]?.toUpperCase() || 'U'
                 )}
@@ -353,54 +521,229 @@ export default function Profile() {
                       </div>
                     ) : (
                       <div className="space-y-4">
-                        {orders.map(order => (
-                          <div key={order._id} className="border border-gray-100 rounded-2xl overflow-hidden bg-gray-50/50 shadow-sm p-4">
-                            <div className="flex justify-between items-start flex-wrap gap-2 pb-3 mb-3 border-b border-gray-100">
-                              <div>
-                                <span className="text-[10px] text-gray-400 font-bold uppercase block">Order Reference</span>
-                                <span className="font-mono text-xs font-semibold text-gray-600">#{order._id.slice(-8).toUpperCase()}</span>
-                              </div>
-                              <div>
-                                <span className="text-[10px] text-gray-400 font-bold uppercase block text-right">Order Date</span>
-                                <span className="text-xs text-gray-600 font-medium">{new Date(order.createdAt).toLocaleDateString('en-IN')}</span>
-                              </div>
-                              <div>
-                                <span className="text-[10px] text-gray-400 font-bold uppercase block text-right">Total Amount</span>
-                                <span className="text-xs font-bold text-primary-600">₹{order.totalAmount?.toLocaleString('en-IN')}.00</span>
-                              </div>
-                              <div>
-                                <span className="text-[10px] text-gray-400 font-bold uppercase block text-right">Status</span>
-                                <span className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
-                                  order.orderStatus === 'Delivered' ? 'bg-green-100 text-green-700' :
-                                  order.orderStatus === 'Cancelled' ? 'bg-red-100 text-red-700' :
-                                  'bg-blue-100 text-blue-700'
-                                }`}>
-                                  {order.orderStatus}
-                                </span>
-                              </div>
-                            </div>
+                        {orders.map(order => {
+                          const isExpanded = expandedOrderId === order._id;
+                          const addressObj = order.shippingAddress;
+                          const hasTimeline = !['Cancelled', 'Returned'].includes(order.orderStatus);
+                          const steps = ['Placed', 'Confirmed', 'Processing', 'Shipped', 'Delivered'];
+                          const currentStepIdx = steps.indexOf(order.orderStatus);
 
-                            <div className="space-y-2">
-                              {order.orderItems?.map((item, idx) => (
-                                <div key={idx} className="flex justify-between items-center text-xs">
-                                  <div className="flex items-center gap-2">
-                                    <span className="w-5 h-5 rounded bg-gray-100 flex items-center justify-center shrink-0 font-bold text-gray-500 text-[10px]">
-                                      {item.quantity}x
-                                    </span>
-                                    <span className="text-gray-700 font-medium">{item.product?.name || 'IoT Component'}</span>
+                          return (
+                            <div key={order._id} className="border border-gray-100 rounded-2xl overflow-hidden bg-white shadow-sm transition-all duration-300 hover:shadow-md">
+                              {/* Order Card Header (clickable to expand) */}
+                              <div 
+                                onClick={() => toggleOrderExpand(order._id)}
+                                className="flex justify-between items-center flex-wrap gap-4 p-5 bg-gray-50/70 hover:bg-gray-50 border-b border-gray-100 cursor-pointer select-none"
+                              >
+                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 flex-1">
+                                  <div>
+                                    <span className="text-[10px] text-gray-400 font-bold uppercase block tracking-wider mb-0.5">Order Reference</span>
+                                    <span className="font-mono text-xs font-bold text-gray-700">#{order._id.slice(-8).toUpperCase()}</span>
                                   </div>
-                                  <span className="font-semibold text-gray-600">₹{(item.price * item.quantity).toLocaleString('en-IN')}</span>
+                                  <div>
+                                    <span className="text-[10px] text-gray-400 font-bold uppercase block tracking-wider mb-0.5">Order Date</span>
+                                    <span className="text-xs text-gray-700 font-semibold">{new Date(order.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+                                  </div>
+                                  <div>
+                                    <span className="text-[10px] text-gray-400 font-bold uppercase block tracking-wider mb-0.5">Total Amount</span>
+                                    <span className="text-xs font-extrabold text-[#2563eb]">₹{order.totalAmount?.toLocaleString('en-IN')}.00</span>
+                                  </div>
+                                  <div>
+                                    <span className="text-[10px] text-gray-400 font-bold uppercase block tracking-wider mb-0.5">Status</span>
+                                    <span className={`inline-flex px-2.5 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider ${
+                                      order.orderStatus === 'Delivered' ? 'bg-green-50 text-green-700 border border-green-200' :
+                                      order.orderStatus === 'Cancelled' ? 'bg-red-50 text-red-700 border border-red-200' :
+                                      order.orderStatus === 'Returned' ? 'bg-amber-50 text-amber-700 border border-amber-200' :
+                                      'bg-blue-50 text-blue-700 border border-blue-200'
+                                    }`}>
+                                      {order.orderStatus}
+                                    </span>
+                                  </div>
                                 </div>
-                              ))}
+                                <div className="text-gray-400 hover:text-gray-600 pr-1">
+                                  {isExpanded ? <FiChevronUp className="text-lg" /> : <FiChevronDown className="text-lg" />}
+                                </div>
+                              </div>
+
+                              {/* Order Simple Summary (when collapsed) */}
+                              {!isExpanded && (
+                                <div className="p-4 flex items-center justify-between text-xs text-gray-500">
+                                  <div className="flex gap-2 items-center">
+                                    <span className="font-semibold text-gray-700">{order.items?.length || 0} Item(s)</span>
+                                    <span>•</span>
+                                    <span className="truncate max-w-[200px] sm:max-w-sm">
+                                      {order.items?.map(i => i.name).join(', ')}
+                                    </span>
+                                  </div>
+                                  <button 
+                                    onClick={(e) => { e.stopPropagation(); toggleOrderExpand(order._id); }}
+                                    className="text-xs text-[#2563eb] font-bold hover:underline"
+                                  >
+                                    View Details
+                                  </button>
+                                </div>
+                              )}
+
+                              {/* Expanded Detailed View (Flipkart Style) */}
+                              <AnimatePresence>
+                                {isExpanded && (
+                                  <motion.div
+                                    initial={{ opacity: 0, height: 0 }}
+                                    animate={{ opacity: 1, height: 'auto' }}
+                                    exit={{ opacity: 0, height: 0 }}
+                                    className="border-t border-gray-100"
+                                  >
+                                    <div className="p-5 space-y-6">
+                                      
+                                      {/* ── TRACKING TIMELINE ── */}
+                                      <div className="bg-gray-50/50 rounded-xl p-4 border border-gray-100">
+                                        <h4 className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-4">Order Status Timeline</h4>
+                                        {hasTimeline ? (
+                                          <div className="relative flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 sm:gap-2 px-2 pt-2">
+                                            {/* Progress Line */}
+                                            <div className="absolute top-[10px] left-5 sm:left-[10%] right-5 sm:right-[10%] h-0.5 bg-gray-200 -z-0 hidden sm:block" />
+                                            <div 
+                                              className="absolute top-[10px] left-[10%] h-0.5 bg-[#388E3C] transition-all duration-500 -z-0 hidden sm:block" 
+                                              style={{ width: `${(currentStepIdx / (steps.length - 1)) * 80}%` }}
+                                            />
+
+                                            {steps.map((stepName, sIdx) => {
+                                              const isDone = sIdx <= currentStepIdx;
+                                              const isCurrent = sIdx === currentStepIdx;
+                                              return (
+                                                <div key={stepName} className="flex sm:flex-col items-center sm:text-center gap-3 sm:gap-1.5 flex-1 relative z-10 w-full sm:w-auto">
+                                                  <div className={`w-5 h-5 rounded-full flex items-center justify-center border-2 text-[10px] font-bold ${
+                                                    isDone 
+                                                      ? 'bg-[#388E3C] border-[#388E3C] text-white' 
+                                                      : 'bg-white border-gray-300 text-gray-400'
+                                                  } ${isCurrent ? 'ring-4 ring-green-100' : ''}`}>
+                                                    {isDone ? '✓' : sIdx + 1}
+                                                  </div>
+                                                  <span className={`text-[11px] font-bold ${isDone ? 'text-gray-800' : 'text-gray-400'} ${isCurrent ? 'text-[#388E3C]' : ''}`}>
+                                                    {stepName}
+                                                  </span>
+                                                </div>
+                                              );
+                                            })}
+                                          </div>
+                                        ) : (
+                                          <div className={`flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-semibold border ${
+                                            order.orderStatus === 'Cancelled' ? 'bg-red-50 border-red-100 text-red-700' : 'bg-amber-50 border-amber-100 text-amber-700'
+                                          }`}>
+                                            {order.orderStatus === 'Cancelled' ? (
+                                              <>✕ This order has been Cancelled.</>
+                                            ) : (
+                                              <>↺ This order has been Returned.</>
+                                            )}
+                                          </div>
+                                        )}
+                                      </div>
+
+                                      {/* ── PRODUCTS GRID (Flipkart Style) ── */}
+                                      <div>
+                                        <h4 className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-3">Items Ordered</h4>
+                                        <div className="divide-y divide-gray-100 border border-gray-100 rounded-xl overflow-hidden bg-white">
+                                          {order.items?.map((item, idx) => (
+                                            <div key={idx} className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 hover:bg-gray-50/40">
+                                              <div className="flex items-center gap-4">
+                                                <img 
+                                                  src={getMediaUrl(item.image) || '/favicon.svg'} 
+                                                  alt={item.name} 
+                                                  className="w-14 h-14 object-contain bg-gray-50 rounded-lg border border-gray-100 p-1 shrink-0" 
+                                                  onError={(e) => { e.target.src = '/favicon.svg'; }}
+                                                />
+                                                <div className="min-w-0">
+                                                  <h5 className="text-sm font-bold text-gray-800 leading-tight mb-1 truncate max-w-xs sm:max-w-md">{item.name}</h5>
+                                                  <p className="text-xs text-gray-400 font-medium">Quantity: {item.quantity}</p>
+                                                </div>
+                                              </div>
+                                              <div className="flex items-baseline sm:flex-col items-end gap-2 sm:gap-0.5 justify-between">
+                                                <span className="text-xs text-gray-400 sm:text-right">Unit Price: ₹{item.price.toLocaleString('en-IN')}</span>
+                                                <span className="text-sm font-extrabold text-gray-800 sm:text-right">₹{(item.price * item.quantity).toLocaleString('en-IN')}.00</span>
+                                              </div>
+                                            </div>
+                                          ))}
+                                        </div>
+                                      </div>
+
+                                      {/* ── SHIPPING & BILLING DETAILS ── */}
+                                      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                                        {/* Shipping Address */}
+                                        <div className="border border-gray-100 rounded-xl p-4 bg-gray-50/30">
+                                          <h5 className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-3">Delivery Address</h5>
+                                          {typeof addressObj === 'object' && addressObj ? (
+                                            <div className="text-xs text-gray-600 space-y-1.5 font-medium">
+                                              <p className="text-sm font-bold text-gray-800">{addressObj.fullName}</p>
+                                              <p className="flex items-center gap-1.5">📞 Phone: <span className="text-gray-800 font-semibold">{addressObj.mobile}</span></p>
+                                              <p className="leading-relaxed">{addressObj.addressLine}</p>
+                                              <p>{addressObj.city}, {addressObj.state} - <span className="font-bold text-gray-800">{addressObj.pincode}</span></p>
+                                            </div>
+                                          ) : (
+                                            <p className="text-xs text-gray-600 leading-relaxed font-medium">{addressObj || 'No address provided'}</p>
+                                          )}
+                                        </div>
+
+                                        {/* Billing Breakdown */}
+                                        <div className="border border-gray-100 rounded-xl p-4 bg-gray-50/30 flex flex-col">
+                                          <h5 className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-3">Payment details</h5>
+                                          <div className="text-xs text-gray-600 space-y-2 font-medium flex-1">
+                                            <div className="flex justify-between">
+                                              <span>Items Subtotal</span>
+                                              <span className="text-gray-800">₹{order.subtotal?.toLocaleString('en-IN')}.00</span>
+                                            </div>
+                                            <div className="flex justify-between">
+                                              <span>Delivery Charges</span>
+                                              <span className="text-gray-800">
+                                                {order.shippingCharge === 0 ? 'FREE' : `₹${order.shippingCharge}.00`}
+                                              </span>
+                                            </div>
+                                            <div className="border-t border-dashed border-gray-200 pt-2 flex justify-between font-extrabold text-sm text-[#2563eb] mt-1.5">
+                                              <span>Grand Total</span>
+                                              <span>₹{order.totalAmount?.toLocaleString('en-IN')}.00</span>
+                                            </div>
+                                            <div className="text-[10px] text-gray-400 pt-2 border-t border-gray-100 mt-2 flex items-center justify-between">
+                                              <span>Method: <strong>{order.paymentMethod}</strong></span>
+                                              <span>Status: <strong>{order.paymentStatus}</strong></span>
+                                            </div>
+                                          </div>
+                                        </div>
+                                      </div>
+
+                                      {/* ── ACTION BUTTONS ── */}
+                                      <div className="flex flex-wrap gap-3 pt-3 border-t border-gray-100 justify-end">
+                                        <button
+                                          onClick={() => downloadInvoice(order)}
+                                          className="flex items-center gap-2 text-xs font-bold text-gray-600 border border-gray-200 px-4 py-2.5 rounded-lg hover:bg-gray-50 transition"
+                                        >
+                                          <FiDownload /> Download Invoice
+                                        </button>
+
+                                        {['Placed', 'Confirmed'].includes(order.orderStatus) && (
+                                          <button
+                                            onClick={() => handleCancelOrder(order._id)}
+                                            className="flex items-center gap-2 text-xs font-bold text-red-600 border border-red-100 bg-red-50/30 px-4 py-2.5 rounded-lg hover:bg-red-50 transition"
+                                          >
+                                            ✕ Cancel Order
+                                          </button>
+                                        )}
+
+                                        {order.orderStatus === 'Delivered' && (
+                                          <button
+                                            onClick={() => handleReturnOrder(order._id)}
+                                            className="flex items-center gap-2 text-xs font-bold text-amber-600 border border-amber-100 bg-amber-50/30 px-4 py-2.5 rounded-lg hover:bg-amber-50 transition"
+                                          >
+                                            ↺ Return Order
+                                          </button>
+                                        )}
+                                      </div>
+
+                                    </div>
+                                  </motion.div>
+                                )}
+                              </AnimatePresence>
                             </div>
-                            
-                            {order.shippingAddress && (
-                              <p className="text-[10px] text-gray-400 mt-4 border-t border-gray-100 pt-2 italic truncate">
-                                <strong>Delivery to:</strong> {order.shippingAddress}
-                              </p>
-                            )}
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     )}
                   </div>
@@ -409,37 +752,375 @@ export default function Profile() {
                 {/* ── TAB: ADDRESS DETAILS ── */}
                 {activeTab === 'address' && (
                   <div>
-                    <h2 className="font-display font-black text-xl text-gray-800 mb-6 flex items-center gap-2">
-                      <FiMapPin className="text-primary-600" /> Default Shipping Address
-                    </h2>
+                    <div className="flex justify-between items-center mb-6">
+                      <h2 className="font-display font-black text-xl text-gray-800 flex items-center gap-2">
+                        <FiMapPin className="text-primary-600" /> Manage Shipping Addresses
+                      </h2>
+                      {!showAddForm && editingIdx === null && (
+                        <button
+                          onClick={() => setShowAddForm(true)}
+                          className="flex items-center gap-1.5 bg-[#2563eb] hover:bg-blue-700 text-white text-xs font-bold px-4 py-2 rounded-lg transition"
+                        >
+                          <FiPlus className="text-sm" /> Add New Address
+                        </button>
+                      )}
+                    </div>
 
-                    <form onSubmit={handleProfileUpdate} className="space-y-4 max-w-xl">
-                      <div>
-                        <label className="block text-xs font-semibold text-gray-500 mb-1">Shipping / Delivery Address</label>
-                        <textarea
-                          rows={4}
-                          value={address}
-                          onChange={e => setAddress(e.target.value)}
-                          className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm font-medium focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 resize-none"
-                          placeholder="Type your complete shipping address here (e.g. flat number, street name, pincode, state)"
-                          required
+                    {/* Edit form for existing address */}
+                    {editingIdx !== null && (
+                      <div className="border border-[#2563eb] rounded-xl p-5 bg-blue-50/10 mb-6">
+                        <h4 className="text-sm font-bold text-gray-700 mb-4 flex items-center gap-2">
+                          <FiEdit2 className="text-[#2563eb]" /> Edit Address Details
+                        </h4>
+                        <AddressForm
+                          initial={addresses[editingIdx]}
+                          onSave={handleSaveAddress}
+                          onCancel={() => setEditingIdx(null)}
                         />
                       </div>
+                    )}
 
-                      <button
-                        type="submit"
-                        disabled={saving}
-                        className="btn-primary py-2.5 px-6 font-bold shadow-md rounded-xl text-sm transition disabled:opacity-60"
-                      >
-                        {saving ? 'Saving Address...' : 'Update Shipping Address'}
-                      </button>
-                    </form>
+                    {/* Add new address form */}
+                    {showAddForm && editingIdx === null && (
+                      <div className="border border-[#2563eb] rounded-xl p-5 bg-blue-50/10 mb-6">
+                        <h4 className="text-sm font-bold text-gray-700 mb-4 flex items-center gap-2">
+                          <FiPlus className="text-[#2563eb]" /> Add New Address
+                        </h4>
+                        <AddressForm
+                          onSave={handleSaveAddress}
+                          onCancel={() => setShowAddForm(false)}
+                        />
+                      </div>
+                    )}
+
+                    {/* Addresses list */}
+                    {!showAddForm && editingIdx === null && (
+                      <>
+                        {addresses.length === 0 ? (
+                          <div className="text-center py-10 bg-gray-50 rounded-2xl border border-gray-100">
+                            <p className="text-sm text-gray-400 italic">No saved addresses found. Add one to get started!</p>
+                          </div>
+                        ) : (
+                          <div className="space-y-4">
+                            {addresses.map((addr, idx) => (
+                              <AddressCard
+                                key={idx}
+                                address={addr}
+                                onEdit={() => setEditingIdx(idx)}
+                                onDelete={() => handleDeleteAddress(idx)}
+                              />
+                            ))}
+                          </div>
+                        )}
+                      </>
+                    )}
                   </div>
                 )}
               </motion.div>
             </AnimatePresence>
           </main>
 
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ───────────────────────────────────────────
+   ADDRESS FORM (Profile version)
+─────────────────────────────────────────── */
+function AddressForm({ initial = {}, onSave, onCancel }) {
+  const [form, setForm] = useState({
+    name: initial.name || '',
+    phone: initial.phone || '',
+    altPhone: initial.altPhone || '',
+    flat: initial.flat || '',
+    area: initial.area || '',
+    landmark: initial.landmark || '',
+    pincode: initial.pincode || '',
+    city: initial.city || '',
+    state: initial.state || '',
+    type: initial.type || 'Home',
+  });
+  const [locating, setLocating] = useState(false);
+  const [locError, setLocError] = useState('');
+  const [errors, setErrors] = useState({});
+
+  const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
+
+  const fetchLocation = () => {
+    if (!navigator.geolocation) {
+      setLocError('Geolocation is not supported by your browser.');
+      return;
+    }
+    setLocating(true);
+    setLocError('');
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        try {
+          const { latitude, longitude } = pos.coords;
+          const res = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&addressdetails=1`,
+            { headers: { 'Accept-Language': 'en' } }
+          );
+          const data = await res.json();
+          const addr = data.address || {};
+          setForm(f => ({
+            ...f,
+            area: [
+              addr.road,
+              addr.suburb || addr.neighbourhood || addr.quarter,
+              addr.village || addr.town || addr.city_district
+            ].filter(Boolean).join(', '),
+            city: addr.city || addr.town || addr.county || '',
+            state: addr.state || '',
+            pincode: addr.postcode || '',
+            landmark: addr.amenity || addr.building || '',
+          }));
+        } catch {
+          setLocError('Could not fetch address. Please fill manually.');
+        } finally {
+          setLocating(false);
+        }
+      },
+      (err) => {
+        setLocating(false);
+        if (err.code === 1) setLocError('Location access denied. Please allow location or fill manually.');
+        else setLocError('Unable to get your location. Please fill manually.');
+      },
+      { timeout: 10000 }
+    );
+  };
+
+  const validate = () => {
+    const e = {};
+    if (!form.name.trim()) e.name = 'Name is required';
+    if (!form.phone.trim() || !/^\d{10}$/.test(form.phone)) e.phone = 'Enter valid 10-digit mobile';
+    if (!form.flat.trim()) e.flat = 'Flat/House/Building name is required';
+    if (!form.area.trim()) e.area = 'Area / Locality is required';
+    if (!form.pincode.trim() || !/^\d{6}$/.test(form.pincode)) e.pincode = 'Enter valid 6-digit pincode';
+    if (!form.city.trim()) e.city = 'City is required';
+    if (!form.state.trim()) e.state = 'State is required';
+    setErrors(e);
+    return Object.keys(e).length === 0;
+  };
+
+  const handleSave = () => {
+    if (validate()) onSave(form);
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Use Current Location */}
+      <div className="border border-dashed border-[#2563eb] rounded-lg p-4 bg-blue-50/50">
+        <p className="text-sm font-semibold text-gray-700 mb-1">
+          📍 Geolocation autofill
+        </p>
+        <p className="text-xs text-gray-500 mb-3">
+          Use your current location to auto-fill the address fields.
+        </p>
+        <button
+          onClick={fetchLocation}
+          disabled={locating}
+          className="flex items-center gap-2 bg-[#2563eb] hover:bg-blue-700 disabled:bg-blue-300 text-white text-xs font-bold px-5 py-2.5 rounded-lg transition"
+        >
+          {locating ? (
+            <>
+              <FiLoader className="animate-spin text-sm" /> Detecting location...
+            </>
+          ) : (
+            <>
+              <FiNavigation className="text-sm" /> Use Current Location
+            </>
+          )}
+        </button>
+        {locError && (
+          <p className="text-xs text-red-500 font-medium mt-2 flex items-center gap-1">
+            ⚠️ {locError}
+          </p>
+        )}
+      </div>
+
+      {/* Personal Details */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label className="block text-xs font-semibold text-gray-600 mb-1">Full Name *</label>
+          <input
+            value={form.name}
+            onChange={e => set('name', e.target.value)}
+            placeholder="Recipient's Name"
+            className={`w-full text-sm px-3 py-2.5 border rounded-lg focus:outline-none focus:border-[#2563eb] ${errors.name ? 'border-red-400' : 'border-gray-300'}`}
+          />
+          {errors.name && <p className="text-xs text-red-500 mt-0.5">{errors.name}</p>}
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-gray-600 mb-1">Mobile Number *</label>
+          <input
+            value={form.phone}
+            onChange={e => set('phone', e.target.value.replace(/\D/g, '').slice(0, 10))}
+            placeholder="10-digit mobile"
+            className={`w-full text-sm px-3 py-2.5 border rounded-lg focus:outline-none focus:border-[#2563eb] ${errors.phone ? 'border-red-400' : 'border-gray-300'}`}
+          />
+          {errors.phone && <p className="text-xs text-red-500 mt-0.5">{errors.phone}</p>}
+        </div>
+      </div>
+
+      {/* Address Details */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div>
+          <label className="block text-xs font-semibold text-gray-600 mb-1">Pincode *</label>
+          <input
+            value={form.pincode}
+            onChange={e => set('pincode', e.target.value.replace(/\D/g, '').slice(0, 6))}
+            placeholder="6-digit pincode"
+            className={`w-full text-sm px-3 py-2.5 border rounded-lg focus:outline-none focus:border-[#2563eb] ${errors.pincode ? 'border-red-400' : 'border-gray-300'}`}
+          />
+          {errors.pincode && <p className="text-xs text-red-500 mt-0.5">{errors.pincode}</p>}
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-gray-600 mb-1">City *</label>
+          <input
+            value={form.city}
+            onChange={e => set('city', e.target.value)}
+            placeholder="City/Town"
+            className={`w-full text-sm px-3 py-2.5 border rounded-lg focus:outline-none focus:border-[#2563eb] ${errors.city ? 'border-red-400' : 'border-gray-300'}`}
+          />
+          {errors.city && <p className="text-xs text-red-500 mt-0.5">{errors.city}</p>}
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-gray-600 mb-1">State *</label>
+          <input
+            value={form.state}
+            onChange={e => set('state', e.target.value)}
+            placeholder="State"
+            className={`w-full text-sm px-3 py-2.5 border rounded-lg focus:outline-none focus:border-[#2563eb] ${errors.state ? 'border-red-400' : 'border-gray-300'}`}
+          />
+          {errors.state && <p className="text-xs text-red-500 mt-0.5">{errors.state}</p>}
+        </div>
+      </div>
+
+      <div>
+        <label className="block text-xs font-semibold text-gray-600 mb-1">Flat / House No. / Building *</label>
+        <input
+          value={form.flat}
+          onChange={e => set('flat', e.target.value)}
+          placeholder="Flat or House details"
+          className={`w-full text-sm px-3 py-2.5 border rounded-lg focus:outline-none focus:border-[#2563eb] ${errors.flat ? 'border-red-400' : 'border-gray-300'}`}
+        />
+        {errors.flat && <p className="text-xs text-red-500 mt-0.5">{errors.flat}</p>}
+      </div>
+
+      <div>
+        <label className="block text-xs font-semibold text-gray-600 mb-1">Area / Locality *</label>
+        <input
+          value={form.area}
+          onChange={e => set('area', e.target.value)}
+          placeholder="Area details"
+          className={`w-full text-sm px-3 py-2.5 border rounded-lg focus:outline-none focus:border-[#2563eb] ${errors.area ? 'border-red-400' : 'border-gray-300'}`}
+        />
+        {errors.area && <p className="text-xs text-red-500 mt-0.5">{errors.area}</p>}
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label className="block text-xs font-semibold text-gray-600 mb-1">Landmark (Optional)</label>
+          <input
+            value={form.landmark}
+            onChange={e => set('landmark', e.target.value)}
+            placeholder="Nearby landmark"
+            className="w-full text-sm px-3 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:border-[#2563eb]"
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-gray-600 mb-1">Alternate Phone (Optional)</label>
+          <input
+            value={form.altPhone}
+            onChange={e => set('altPhone', e.target.value.replace(/\D/g, '').slice(0, 10))}
+            placeholder="Alternate mobile"
+            className="w-full text-sm px-3 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:border-[#2563eb]"
+          />
+        </div>
+      </div>
+
+      <div>
+        <label className="block text-xs font-semibold text-gray-600 mb-2">Type of Address</label>
+        <div className="flex gap-3">
+          {['Home', 'Work', 'Other'].map(t => (
+            <button
+              key={t}
+              onClick={() => set('type', t)}
+              className={`flex items-center gap-1.5 text-xs font-semibold px-4 py-2 border rounded-lg transition ${
+                form.type === t
+                  ? 'border-[#2563eb] text-[#2563eb] bg-blue-50'
+                  : 'border-gray-300 text-gray-600 hover:border-gray-400'
+              }`}
+            >
+              {t === 'Home' ? <FiHome className="text-sm" /> : t === 'Work' ? <FiBriefcase className="text-sm" /> : <FiMoreHorizontal className="text-sm" />}
+              {t}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="flex gap-3 pt-2">
+        <button
+          onClick={handleSave}
+          className="bg-primary-600 hover:bg-primary-700 text-white font-bold text-sm px-8 py-3 rounded-lg transition uppercase tracking-wide"
+        >
+          Save Address
+        </button>
+        {onCancel && (
+          <button
+            onClick={onCancel}
+            className="text-sm font-semibold text-gray-500 hover:text-gray-700 px-4 py-3 border border-gray-300 rounded-lg transition"
+          >
+            Cancel
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ───────────────────────────────────────────
+   ADDRESS CARD (Profile version)
+─────────────────────────────────────────── */
+function AddressCard({ address, onEdit, onDelete }) {
+  const TypeIcon = address.type === 'Work' ? FiBriefcase : FiHome;
+  return (
+    <div className="border border-gray-200 rounded-xl p-4 bg-white shadow-sm hover:shadow transition">
+      <div className="flex items-start gap-3">
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2 flex-wrap mb-1">
+            <span className="text-sm font-bold text-gray-800">{address.name}</span>
+            <span className="text-xs text-gray-500">{address.phone}</span>
+            <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 border border-gray-300 rounded-lg text-gray-500 uppercase">
+              <TypeIcon className="text-[10px]" /> {address.type}
+            </span>
+          </div>
+          <p className="text-sm text-gray-600 leading-relaxed">
+            {address.flat}, {address.area}
+            {address.landmark ? `, ${address.landmark}` : ''}
+            <br />
+            {address.city}, {address.state} — <span className="font-semibold">{address.pincode}</span>
+          </p>
+          {address.altPhone && (
+            <p className="text-xs text-gray-400 mt-1">Alt: {address.altPhone}</p>
+          )}
+        </div>
+        <div className="shrink-0 flex items-center gap-3">
+          <button
+            onClick={onEdit}
+            className="flex items-center gap-1 text-xs font-bold text-[#2563eb] hover:underline"
+          >
+            <FiEdit2 className="text-xs" /> Edit
+          </button>
+          <button
+            onClick={onDelete}
+            className="flex items-center gap-1 text-xs font-bold text-red-500 hover:underline"
+          >
+            <FiTrash2 className="text-xs" /> Delete
+          </button>
         </div>
       </div>
     </div>

@@ -32,6 +32,7 @@ import Cart          from './pages/Cart';
 import Checkout      from './pages/Checkout';
 import Contact       from './pages/Contact';
 import Profile       from './pages/Profile';
+import SpecialCollections from './pages/SpecialCollections';
 
 /* ── Admin ── */
 import AdminDashboard   from './pages/admin/AdminDashboard';
@@ -40,6 +41,8 @@ import AdminCategories  from './pages/admin/AdminCategories';
 import AdminOrders      from './pages/admin/AdminOrders';
 import AdminUsers       from './pages/admin/AdminUsers';
 import AdminCredentials from './pages/admin/AdminCredentials';
+import AdminDeliveryFees from './pages/admin/AdminDeliveryFees';
+import AdminDiscounts from './pages/admin/AdminDiscounts';
 import AdminSidebar     from './components/admin/AdminSidebar';
 
 /* ════════════════════════════════════
@@ -151,6 +154,9 @@ function App() {
             <Route path="/checkout"     element={<StoreLayout onAuthOpen={openAuth}><Checkout /></StoreLayout>} />
             <Route path="/contact"      element={<StoreLayout onAuthOpen={openAuth}><Contact /></StoreLayout>} />
             <Route path="/profile"      element={<StoreLayout onAuthOpen={openAuth}><Profile /></StoreLayout>} />
+            <Route path="/offers"       element={<StoreLayout onAuthOpen={openAuth}><SpecialCollections collectionType="offers" /></StoreLayout>} />
+            <Route path="/new-arrivals" element={<StoreLayout onAuthOpen={openAuth}><SpecialCollections collectionType="new-arrivals" /></StoreLayout>} />
+            <Route path="/featured"     element={<StoreLayout onAuthOpen={openAuth}><SpecialCollections collectionType="featured" /></StoreLayout>} />
             <Route path="/login"        element={<StoreLayout onAuthOpen={openAuth}><Home onAuthOpen={openAuth} /></StoreLayout>} />
             <Route path="/register"     element={<StoreLayout onAuthOpen={openAuth}><Home onAuthOpen={openAuth} /></StoreLayout>} />
 
@@ -209,6 +215,16 @@ function App() {
                 <Route path="/admin/orders" element={
                   <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
                     <AdminOrders />
+                  </AdminLayout>
+                } />
+                <Route path="/admin/delivery-fees" element={
+                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                    <AdminDeliveryFees />
+                  </AdminLayout>
+                } />
+                <Route path="/admin/discounts" element={
+                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                    <AdminDiscounts />
                   </AdminLayout>
                 } />
                 <Route path="/admin/users" element={

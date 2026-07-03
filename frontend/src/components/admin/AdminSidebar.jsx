@@ -1,24 +1,35 @@
-import { NavLink, useNavigate } from 'react-router-dom';
+import { useState } from 'react';
+import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import {
   FiGrid, FiBox, FiShoppingBag, FiUsers,
   FiLogOut, FiChevronRight, FiExternalLink, FiKey, FiLayers,
-  FiZap, FiClock, FiStar
+  FiZap, FiClock, FiStar, FiTruck, FiChevronDown, FiTag
 } from 'react-icons/fi';
 
 const NAV = [
   { to: '/admin/dashboard',     icon: FiGrid,        label: 'Dashboard'         },
-  { to: '/admin/products',      icon: FiBox,         label: 'All Products'      },
-  { to: '/admin/best-offers',   icon: FiZap,         label: 'The Best Offers'   },
-  { to: '/admin/new-arrivals',  icon: FiClock,       label: 'New Arrivals'      },
-  { to: '/admin/featured',      icon: FiStar,        label: 'Featured Products' },
+  { to: '/admin/products',      icon: FiBox,         label: 'Products'          },
   { to: '/admin/categories',    icon: FiLayers,      label: 'Categories'        },
   { to: '/admin/orders',        icon: FiShoppingBag, label: 'Orders'            },
+  { to: '/admin/discounts',     icon: FiTag,         label: 'Discount'          },
   { to: '/admin/users',         icon: FiUsers,       label: 'Users'             },
   { to: '/admin/credentials',   icon: FiKey,         label: 'Credentials'       },
 ];
 
 export default function AdminSidebar({ user, onLogout }) {
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const [productsOpen, setProductsOpen] = useState(
+    location.pathname === '/admin/products' ||
+    location.pathname === '/admin/best-offers' ||
+    location.pathname === '/admin/new-arrivals' ||
+    location.pathname === '/admin/featured'
+  );
+
+  const [ordersOpen, setOrdersOpen] = useState(
+    location.pathname === '/admin/orders' || location.pathname === '/admin/delivery-fees'
+  );
 
   const handleLogout = () => {
     localStorage.removeItem('admin_token');
@@ -47,27 +58,185 @@ export default function AdminSidebar({ user, onLogout }) {
       </div>
 
       {/* Nav */}
-      <nav className="flex-1 px-3 py-4 space-y-0.5">
-        {NAV.map(({ to, icon: Icon, label }) => (
-          <NavLink
-            key={to}
-            to={to}
-            className={({ isActive }) =>
-              `flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 group ${
-                isActive
-                  ? 'text-white shadow-lg'
-                  : 'text-gray-400 hover:text-white hover:bg-white/5'
-              }`
-            }
-            style={({ isActive }) =>
-              isActive ? { background: 'linear-gradient(135deg,#2563EB,#06B6D4)' } : {}
-            }
-          >
-            <Icon className="text-base shrink-0" />
-            <span className="flex-1">{label}</span>
-            <FiChevronRight className="text-xs opacity-0 group-hover:opacity-60 transition-opacity" />
-          </NavLink>
-        ))}
+      <nav className="flex-grow px-3 py-4 space-y-1 overflow-y-auto max-h-[calc(100vh-220px)] animate-fade-in">
+        {NAV.map((item) => {
+          // ── PRODUCTS COLLAPSIBLE DROPDOWN ──
+          if (item.label === 'Products') {
+            const isChildActive =
+              location.pathname === '/admin/products' ||
+              location.pathname === '/admin/best-offers' ||
+              location.pathname === '/admin/new-arrivals' ||
+              location.pathname === '/admin/featured';
+            return (
+              <div key="products-group" className="space-y-0.5">
+                <button
+                  type="button"
+                  onClick={() => setProductsOpen(!productsOpen)}
+                  className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 group ${
+                    isChildActive
+                      ? 'text-white bg-white/5'
+                      : 'text-gray-400 hover:text-white hover:bg-white/5'
+                  }`}
+                >
+                  <FiBox className="text-base shrink-0" />
+                  <span className="flex-1 text-left">Products</span>
+                  <FiChevronDown className={`text-xs transition-transform duration-200 ${productsOpen ? 'rotate-180' : ''}`} />
+                </button>
+
+                {productsOpen && (
+                  <div className="pl-4 space-y-0.5 transition-all">
+                    <NavLink
+                      to="/admin/products"
+                      className={({ isActive }) =>
+                        `flex items-center gap-3 px-4 py-2 text-xs font-medium transition-all duration-200 ${
+                          isActive
+                            ? 'text-white'
+                            : 'text-gray-400 hover:text-white hover:bg-white/5'
+                        }`
+                      }
+                      style={({ isActive }) =>
+                        isActive ? { background: 'linear-gradient(135deg,#2563EB,#06B6D4)' } : {}
+                      }
+                    >
+                      <FiBox className="text-sm shrink-0" />
+                      <span>All Products</span>
+                    </NavLink>
+                    <NavLink
+                      to="/admin/best-offers"
+                      className={({ isActive }) =>
+                        `flex items-center gap-3 px-4 py-2 text-xs font-medium transition-all duration-200 ${
+                          isActive
+                            ? 'text-white'
+                            : 'text-gray-400 hover:text-white hover:bg-white/5'
+                        }`
+                      }
+                      style={({ isActive }) =>
+                        isActive ? { background: 'linear-gradient(135deg,#2563EB,#06B6D4)' } : {}
+                      }
+                    >
+                      <FiZap className="text-sm shrink-0" />
+                      <span>The Best Offers</span>
+                    </NavLink>
+                    <NavLink
+                      to="/admin/new-arrivals"
+                      className={({ isActive }) =>
+                        `flex items-center gap-3 px-4 py-2 text-xs font-medium transition-all duration-200 ${
+                          isActive
+                            ? 'text-white'
+                            : 'text-gray-400 hover:text-white hover:bg-white/5'
+                        }`
+                      }
+                      style={({ isActive }) =>
+                        isActive ? { background: 'linear-gradient(135deg,#2563EB,#06B6D4)' } : {}
+                      }
+                    >
+                      <FiClock className="text-sm shrink-0" />
+                      <span>New Arrivals</span>
+                    </NavLink>
+                    <NavLink
+                      to="/admin/featured"
+                      className={({ isActive }) =>
+                        `flex items-center gap-3 px-4 py-2 text-xs font-medium transition-all duration-200 ${
+                          isActive
+                            ? 'text-white'
+                            : 'text-gray-400 hover:text-white hover:bg-white/5'
+                        }`
+                      }
+                      style={({ isActive }) =>
+                        isActive ? { background: 'linear-gradient(135deg,#2563EB,#06B6D4)' } : {}
+                      }
+                    >
+                      <FiStar className="text-sm shrink-0" />
+                      <span>Featured Products</span>
+                    </NavLink>
+                  </div>
+                )}
+              </div>
+            );
+          }
+
+          // ── ORDERS COLLAPSIBLE DROPDOWN ──
+          if (item.label === 'Orders') {
+            const isChildActive = location.pathname === '/admin/orders' || location.pathname === '/admin/delivery-fees';
+            return (
+              <div key="orders-group" className="space-y-0.5">
+                <button
+                  type="button"
+                  onClick={() => setOrdersOpen(!ordersOpen)}
+                  className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 group ${
+                    isChildActive
+                      ? 'text-white bg-white/5'
+                      : 'text-gray-400 hover:text-white hover:bg-white/5'
+                  }`}
+                >
+                  <FiShoppingBag className="text-base shrink-0" />
+                  <span className="flex-1 text-left">Orders</span>
+                  <FiChevronDown className={`text-xs transition-transform duration-200 ${ordersOpen ? 'rotate-180' : ''}`} />
+                </button>
+                
+                {ordersOpen && (
+                  <div className="pl-4 space-y-0.5 transition-all">
+                    <NavLink
+                      to="/admin/orders"
+                      className={({ isActive }) =>
+                        `flex items-center gap-3 px-4 py-2 text-xs font-medium transition-all duration-200 ${
+                          isActive
+                            ? 'text-white'
+                            : 'text-gray-400 hover:text-white hover:bg-white/5'
+                        }`
+                      }
+                      style={({ isActive }) =>
+                        isActive ? { background: 'linear-gradient(135deg,#2563EB,#06B6D4)' } : {}
+                      }
+                    >
+                      <FiShoppingBag className="text-sm shrink-0" />
+                      <span>All Orders</span>
+                    </NavLink>
+                    <NavLink
+                      to="/admin/delivery-fees"
+                      className={({ isActive }) =>
+                        `flex items-center gap-3 px-4 py-2 text-xs font-medium transition-all duration-200 ${
+                          isActive
+                            ? 'text-white'
+                            : 'text-gray-400 hover:text-white hover:bg-white/5'
+                        }`
+                      }
+                      style={({ isActive }) =>
+                        isActive ? { background: 'linear-gradient(135deg,#2563EB,#06B6D4)' } : {}
+                      }
+                    >
+                      <FiTruck className="text-sm shrink-0" />
+                      <span>Delivery Fees</span>
+                    </NavLink>
+                  </div>
+                )}
+              </div>
+            );
+          }
+
+          // Default rendering
+          const Icon = item.icon;
+          return (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              className={({ isActive }) =>
+                `flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 group ${
+                  isActive
+                    ? 'text-white shadow-lg'
+                    : 'text-gray-400 hover:text-white hover:bg-white/5'
+                }`
+              }
+              style={({ isActive }) =>
+                isActive ? { background: 'linear-gradient(135deg,#2563EB,#06B6D4)' } : {}
+              }
+            >
+              <Icon className="text-base shrink-0" />
+              <span className="flex-1">{item.label}</span>
+              <FiChevronRight className="text-xs opacity-0 group-hover:opacity-60 transition-opacity" />
+            </NavLink>
+          );
+        })}
       </nav>
 
       {/* View Store link */}

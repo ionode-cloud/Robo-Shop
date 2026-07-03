@@ -14,5 +14,27 @@ const api = axios.create({
   baseURL,
 });
 
+export const getMediaUrl = (url) => {
+  if (!url) return '';
+  if (url.startsWith('http://') || url.startsWith('https://')) {
+    try {
+      const parsed = new URL(url);
+      if (parsed.pathname.startsWith('/uploads/')) {
+        const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5226/api';
+        const serverOrigin = apiBase.replace(/\/api\/?$/, '');
+        return `${serverOrigin}${parsed.pathname}`;
+      }
+    } catch {
+      return url;
+    }
+  }
+  if (!url.startsWith('/') && !url.startsWith('data:')) {
+    const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5226/api';
+    const serverOrigin = apiBase.replace(/\/api\/?$/, '');
+    return `${serverOrigin}/uploads/${url}`;
+  }
+  return url;
+};
+
 export default api;
 

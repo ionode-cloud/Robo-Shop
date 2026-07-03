@@ -136,9 +136,9 @@ export default function Home() {
         ]);
         
         setCategories(catRes.data.categories || []);
-        setFeaturedProducts(featRes.data.products || []);
-        setNewArrivals(newRes.data.products || []);
-        setBestOffers(bestRes.data.products || []);
+        setFeaturedProducts((featRes.data.products || []).filter(p => p.isFeatured === true));
+        setNewArrivals((newRes.data.products || []).filter(p => p.isNew === true));
+        setBestOffers((bestRes.data.products || []).filter(p => p.isBestOffer === true));
       } catch (err) {
         console.error('Failed to load home page data:', err);
       } finally {

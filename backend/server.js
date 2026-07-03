@@ -34,6 +34,8 @@ app.use('/api/admin',      require('./routes/adminRoutes'));
 app.use('/api/categories', require('./routes/categoryRoutes'));
 app.use('/api/badges',     require('./routes/badgeRoutes'));
 app.use('/api/upload',     require('./routes/uploadRoutes'));
+app.use('/api/delivery-fees', require('./routes/deliveryFeeRoutes'));
+app.use('/api/coupons', require('./routes/couponRoutes'));
 
 // ── Health Check ──
 app.get('/api/health', (req, res) => {

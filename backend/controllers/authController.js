@@ -1,5 +1,33 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const https = require('https');
+
+const getGoogleUserInfo = (accessToken) => {
+  return new Promise((resolve, reject) => {
+    const url = `https://www.googleapis.com/oauth2/v3/userinfo?access_token=${accessToken}`;
+    https.get(url, (res) => {
+      let data = '';
+      res.on('data', (chunk) => {
+        data += chunk;
+      });
+      res.on('end', () => {
+        try {
+          const payload = JSON.parse(data);
+          if (payload.error || payload.error_description) {
+            reject(new Error(payload.error_description || 'Invalid Google access token'));
+          } else {
+            resolve(payload);
+          }
+        } catch (err) {
+          reject(err);
+        }
+      });
+    }).on('error', (err) => {
+      reject(err);
+    });
+  });
+};
+
 
 /* ── Generate JWT ── */
 const signToken = (id) =>
@@ -132,4 +160,61 @@ const getMyOrders = async (req, res) => {
   }
 };
 
-module.exports = { register, login, adminLogin, getMe, updateProfile, getMyOrders };
+/* ── POST /api/auth/google-login ── */
+const googleLogin = async (req, res) => {
+  try {
+    const { accessToken } = req.body;
+
+    if (!accessToken) {
+      return res.status(400).json({ success: false, message: 'Please provide Google access token' });
+    }
+
+    const decoded = await getGoogleUserInfo(accessToken);
+    const { sub: googleId, email, name: fullName, picture: avatar } = decoded;
+
+    if (!email) {
+      return res.status(400).json({ success: false, message: 'Google account does not have an email address' });
+    }
+
+    let user = await User.findOne({ email });
+
+    if (user) {
+      // Link Google ID if not already linked
+      let updated = false;
+      if (!user.googleId) {
+        user.googleId = googleId;
+        updated = true;
+      }
+      if (user.authProvider !== 'google') {
+        user.authProvider = 'google';
+        updated = true;
+      }
+      if (!user.avatar && avatar) {
+        user.avatar = avatar;
+        updated = true;
+      }
+      if (updated) {
+        await user.save();
+      }
+    } else {
+      // Create user
+      user = await User.create({
+        fullName,
+        email,
+        googleId,
+        avatar,
+        authProvider: 'google',
+      });
+    }
+
+    if (!user.isActive) {
+      return res.status(403).json({ success: false, message: 'Account is deactivated' });
+    }
+
+    sendToken(user, 200, res);
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+module.exports = { register, login, adminLogin, getMe, updateProfile, getMyOrders, googleLogin };

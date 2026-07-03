@@ -5,6 +5,7 @@ import { motion } from 'framer-motion';
 import { FiShoppingCart, FiHeart, FiEye, FiStar } from 'react-icons/fi';
 import { addToCart } from '../../store/cartSlice';
 import { toggleWishlist, selectIsWishlisted } from '../../store/wishlistSlice';
+import { getMediaUrl } from '../../lib/api';
 
 /* ─── Star mini row ───────────────────────────────────────── */
 function MiniStars({ rating, reviews }) {
@@ -70,7 +71,7 @@ export default function ProductCard({ product }) {
         >
           {/* Product image */}
           <img
-            src={product.image}
+            src={getMediaUrl(product.image)}
             alt={product.name}
             className="w-full h-full object-contain p-5 transition-transform duration-500 group-hover:scale-110 drop-shadow-sm"
           />
