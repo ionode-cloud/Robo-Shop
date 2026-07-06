@@ -15,7 +15,7 @@ import 'swiper/css/effect-fade';
 
 import ProductCard from '../components/ui/ProductCard';
 import CountdownTimer from '../components/ui/CountdownTimer';
-import api from '../lib/api';
+import api, { getMediaUrl } from '../lib/api';
 
 /* ── Hero Slides Data ── */
 const heroSlides = [
@@ -90,20 +90,13 @@ const promoCards = [
 
 /* ── Feature Badges ── */
 const features = [
-  { icon: FiTruck, label: 'Free Shipping', sub: 'Orders above ₹999' },
-  { icon: FiShield, label: 'Secure Payment', sub: '100% Protected' },
-  { icon: FiRefreshCw, label: 'Easy Returns', sub: '7-day policy' },
-  { icon: FiHeadphones, label: '24/7 Support', sub: 'Always here for you' },
+  { icon: FiTruck, label: 'Free Shipping', sub: 'Orders above ₹299', link: null },
+  { icon: FiShield, label: 'Secure Payment', sub: '100% Protected', link: null },
+  { icon: FiRefreshCw, label: 'Easy Returns', sub: '7-day policy', link: null },
+  { icon: FiHeadphones, label: '24/7 Support', sub: 'Always here for you', link: '/contact' },
 ];
 
-/* ── Brands ── */
-const brands = [
-  { name: 'Arduino', icon: '♾️', color: 'from-teal-500 to-cyan-600', desc: 'Microcontrollers & Shields', items: 24 },
-  { name: 'Espressif', icon: '🔲', color: 'from-blue-500 to-indigo-600', desc: 'ESP32 & ESP8266 Chips', items: 15 },
-  { name: 'Adafruit', icon: '🌸', color: 'from-pink-500 to-rose-600', desc: 'Sensors & Breakouts', items: 18 },
-  { name: 'SparkFun', icon: '🔥', color: 'from-red-500 to-orange-600', desc: 'Prototyping boards', items: 12 },
-  { name: 'Generic', icon: '⚙️', color: 'from-gray-500 to-gray-700', desc: 'Essential IoT spares', items: 42 },
-];
+
 
 const defaultColors = [
   "from-blue-500 to-blue-700",
@@ -124,21 +117,84 @@ export default function Home() {
   const [featuredProducts, setFeaturedProducts] = useState([]);
   const [loading, setLoading] = useState(true);
 
+  // Dynamic Site Config settings states
+  const [slides, setSlides] = useState(heroSlides);
+  const [autoplaySpeed, setAutoplaySpeed] = useState(5000);
+  const [rightPromoCards, setRightPromoCards] = useState(promoCards);
+  const [megaSale, setMegaSale] = useState({
+    tag: 'Limited Time Offer',
+    title: 'Robo-Shop Mega Sale',
+    description: 'Get huge discounts on IoT Components, Microcontrollers & Robotics Kits!',
+    startDate: '2026-07-06T00:00:00',
+    endDate: '2026-12-31T23:59:59',
+    ctaText: 'Shop Now — Save Big!',
+    ctaLink: '/products'
+  });
+  const [brands, setBrands] = useState([]);
+
   useEffect(() => {
     const loadHomeData = async () => {
       setLoading(true);
       try {
-        const [catRes, featRes, newRes, bestRes] = await Promise.all([
+        const [catRes, featRes, newRes, bestRes, contentRes] = await Promise.all([
           api.get('/categories'),
           api.get('/products?featured=true&limit=10'),
           api.get('/products?isNew=true&limit=10'),
-          api.get('/products?isBestOffer=true&limit=10')
+          api.get('/products?isBestOffer=true&limit=10'),
+          api.get('/admin/content/home')
         ]);
-        
+
         setCategories(catRes.data.categories || []);
         setFeaturedProducts((featRes.data.products || []).filter(p => p.isFeatured === true));
         setNewArrivals((newRes.data.products || []).filter(p => p.isNew === true));
         setBestOffers((bestRes.data.products || []).filter(p => p.isBestOffer === true));
+
+        // Load site configurations
+        const dbHomeData = contentRes?.data?.data || {};
+        if (dbHomeData.slides && dbHomeData.slides.length > 0) {
+          setSlides(dbHomeData.slides);
+        }
+        if (dbHomeData.autoplaySpeed) {
+          setAutoplaySpeed(dbHomeData.autoplaySpeed);
+        }
+        if (dbHomeData.promoCards && dbHomeData.promoCards.length > 0) {
+          const mergedPromos = promoCards.map((staticPromo, index) => {
+            const dbPromo = dbHomeData.promoCards[index];
+            if (!dbPromo) return staticPromo;
+            return {
+              ...staticPromo,
+              title: dbPromo.title || staticPromo.title,
+              subtitle: dbPromo.subtitle || staticPromo.subtitle,
+              discount: dbPromo.discount || staticPromo.discount,
+              icon: dbPromo.icon || staticPromo.icon,
+              link: dbPromo.link || staticPromo.link,
+              bg: dbPromo.bg || staticPromo.bg
+            };
+          });
+          setRightPromoCards(mergedPromos);
+        }
+        if (dbHomeData.megaSale) {
+          setMegaSale({
+            tag: dbHomeData.megaSale.tag || '',
+            title: dbHomeData.megaSale.title || '',
+            description: dbHomeData.megaSale.description || '',
+            startDate: dbHomeData.megaSale.startDate || '2026-07-06T00:00:00',
+            endDate: dbHomeData.megaSale.endDate || '2026-12-31T23:59:59',
+            ctaText: dbHomeData.megaSale.ctaText || '',
+            ctaLink: dbHomeData.megaSale.ctaLink || ''
+          });
+        }
+        if (dbHomeData.brands && dbHomeData.brands.length > 0) {
+          setBrands(dbHomeData.brands);
+        } else {
+          setBrands([
+            { name: 'Arduino', icon: '♾️', color: 'from-teal-500 to-cyan-600', desc: 'Microcontrollers & Shields', items: 24 },
+            { name: 'Espressif', icon: '🔲', color: 'from-blue-500 to-indigo-600', desc: 'ESP32 & ESP8266 Chips', items: 15 },
+            { name: 'Adafruit', icon: '🌸', color: 'from-pink-500 to-rose-600', desc: 'Sensors & Breakouts', items: 18 },
+            { name: 'SparkFun', icon: '🔥', color: 'from-red-500 to-orange-600', desc: 'Prototyping boards', items: 12 },
+            { name: 'Generic', icon: '⚙️', color: 'from-gray-500 to-gray-700', desc: 'Essential IoT spares', items: 42 },
+          ]);
+        }
       } catch (err) {
         console.error('Failed to load home page data:', err);
       } finally {
@@ -151,27 +207,28 @@ export default function Home() {
   return (
     <div className="bg-white min-h-screen">
       {/* ── HERO & PROMO SECTION ── */}
-      <section className=" pt-6 pb-12 relative overflow-hidden">
-        <div className="container-custom">
+      <section className=" pt-3 pb-6 relative overflow-hidden">
+        <div className="w-full max-w-full px-4 lg:px-6">
           <div className="flex flex-col lg:flex-row gap-4 items-stretch">
             {/* Swiper Slider */}
             <div className="flex-1 min-w-0 rounded-3xl overflow-hidden relative shadow-2xl h-[480px] md:h-[560px] lg:h-[520px]">
               <Swiper
+                key={`swiper-${autoplaySpeed}-${slides.length}`}
                 modules={[Autoplay, Pagination, Navigation, EffectFade]}
                 effect="fade"
-                autoplay={{ delay: 5000, disableOnInteraction: false }}
+                autoplay={{ delay: autoplaySpeed, disableOnInteraction: false }}
                 pagination={{ clickable: true, el: '.swiper-custom-pagination' }}
                 navigation
                 loop
                 className="h-full w-full"
               >
-                {heroSlides.map(slide => (
-                  <SwiperSlide key={slide.id}>
+                {slides.map(slide => (
+                  <SwiperSlide key={slide.id || slide._id}>
                     {/* Full background image + dark gradient overlay */}
                     <div
                       className="h-full w-full flex items-center relative overflow-hidden"
                       style={{
-                        backgroundImage: `url(${slide.image})`,
+                        backgroundImage: `url(${getMediaUrl(slide.image)})`,
                         backgroundSize: 'cover',
                         backgroundPosition: 'center right',
                       }}
@@ -234,7 +291,7 @@ export default function Home() {
                               style={{ background: slide.accentColor }}
                             />
                             <img
-                              src={slide.image}
+                              src={getMediaUrl(slide.image)}
                               alt={slide.title}
                               className="relative w-72 h-72 object-contain drop-shadow-2xl"
                             />
@@ -249,7 +306,7 @@ export default function Home() {
 
             {/* Right Promo Cards */}
             <div className="hidden lg:flex lg:flex-col gap-3 lg:w-64 h-full">
-              {promoCards.map((card, i) => (
+              {rightPromoCards.map((card, i) => (
                 <Link
                   key={i}
                   to={card.link}
@@ -278,36 +335,51 @@ export default function Home() {
       <section className="py-6 bg-white border-y border-gray-100">
         <div className="container-custom">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            {features.map(({ icon: Icon, label, sub }, i) => (
-              <motion.div
-                key={i}
-                initial={{ opacity: 0, y: 20 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ delay: i * 0.1 }}
-                className="flex items-center gap-3 p-3 rounded-xl hover:bg-primary-50 transition-colors group"
-              >
-                <div className="w-10 h-10 bg-primary-50 group-hover:bg-primary-100 rounded-xl flex items-center justify-center flex-shrink-0 transition-colors">
-                  <Icon className="text-primary-600 text-lg" />
-                </div>
-                <div>
-                  <div className="font-semibold text-gray-800 text-sm">{label}</div>
-                  <div className="text-gray-400 text-xs">{sub}</div>
-                </div>
-              </motion.div>
-            ))}
+            {features.map(({ icon: Icon, label, sub, link }, i) => {
+              const CardContent = (
+                <>
+                  <div className="w-10 h-10 bg-primary-50 group-hover:bg-primary-100 rounded-xl flex items-center justify-center flex-shrink-0 transition-colors">
+                    <Icon className="text-primary-600 text-lg" />
+                  </div>
+                  <div>
+                    <div className="font-semibold text-gray-800 text-sm">{label}</div>
+                    <div className="text-gray-400 text-xs">{sub}</div>
+                  </div>
+                </>
+              );
+
+              return (
+                <motion.div
+                  key={i}
+                  initial={{ opacity: 0, y: 20 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true }}
+                  transition={{ delay: i * 0.1 }}
+                >
+                  {link ? (
+                    <Link to={link} className="flex items-center gap-3 p-3 rounded-xl hover:bg-primary-50 transition-colors group cursor-pointer w-full text-left">
+                      {CardContent}
+                    </Link>
+                  ) : (
+                    <div className="flex items-center gap-3 p-3 rounded-xl hover:bg-primary-50 transition-colors group w-full text-left">
+                      {CardContent}
+                    </div>
+                  )}
+                </motion.div>
+              );
+            })}
           </div>
         </div>
       </section>
 
       {/* ── POPULAR CATEGORIES ── */}
-      <section id="categories" className="py-12 bg-gray-50">
+      <section id="categories" className="py-6 bg-gray-50">
         <div className="container-custom">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
-            className="flex items-end justify-between mb-8"
+            className="flex items-end justify-between mb-4"
           >
             <div>
               <h2 className="section-title">Popular Categories</h2>
@@ -325,7 +397,7 @@ export default function Home() {
           ) : categories.length === 0 ? (
             <p className="text-center text-xs text-gray-400 italic py-6">No categories added yet.</p>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 sm:gap-3">
               {categories.map((cat, i) => {
                 const color = defaultColors[i % defaultColors.length];
                 const icon = defaultIcons[i % defaultIcons.length];
@@ -358,13 +430,13 @@ export default function Home() {
       </section>
 
       {/* ── BEST OFFERS ── */}
-      <section className="py-12 bg-white">
+      <section className="py-6 bg-white">
         <div className="container-custom">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
-            className="flex items-end justify-between mb-8"
+            className="flex items-end justify-between mb-4"
           >
             <div>
               <h2 className="section-title">The Best Offers</h2>
@@ -382,7 +454,7 @@ export default function Home() {
           ) : bestOffers.length === 0 ? (
             <p className="text-center text-xs text-gray-400 italic py-6">No offers available.</p>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5 sm:gap-4">
               {bestOffers.slice(0, 10).map((product, i) => (
                 <motion.div
                   key={product._id || product.id}
@@ -400,13 +472,13 @@ export default function Home() {
       </section>
 
       {/* ── NEW ARRIVALS ── */}
-      <section className="py-12 bg-gray-50">
+      <section className="py-6 bg-gray-50">
         <div className="container-custom">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
-            className="flex items-end justify-between mb-8"
+            className="flex items-end justify-between mb-4"
           >
             <div>
               <h2 className="section-title">New Arrivals</h2>
@@ -417,7 +489,7 @@ export default function Home() {
             </Link>
           </motion.div>
 
-          <div className="flex flex-col lg:flex-row gap-6">
+          <div className="flex flex-col lg:flex-row gap-4">
             {/* Left Promo Banner */}
             <motion.div
               initial={{ opacity: 0, x: -30 }}
@@ -459,7 +531,7 @@ export default function Home() {
             ) : newArrivals.length === 0 ? (
               <p className="flex-1 text-center text-xs text-gray-400 italic py-6">No new arrivals available.</p>
             ) : (
-              <div className="flex-1 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+              <div className="flex-1 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-4">
                 {newArrivals.slice(0, 4).map((product, i) => (
                   <motion.div
                     key={product._id || product.id}
@@ -478,7 +550,7 @@ export default function Home() {
       </section>
 
       {/* ── MID PROMO BANNER ── */}
-      <section className="py-16 bg-gradient-to-r from-secondary via-blue-900 to-primary-600 relative overflow-hidden">
+      <section className="py-7 bg-gradient-to-r from-secondary via-blue-900 to-primary-600 relative overflow-hidden">
         <div className="absolute inset-0 opacity-10">
           <div className="absolute top-0 left-0 w-72 h-72 bg-accent rounded-full -translate-x-1/2 -translate-y-1/2 blur-3xl" />
           <div className="absolute bottom-0 right-0 w-72 h-72 bg-primary-300 rounded-full translate-x-1/2 translate-y-1/2 blur-3xl" />
@@ -490,30 +562,35 @@ export default function Home() {
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
           >
-            <span className="inline-flex items-center gap-2 text-accent text-sm font-bold uppercase tracking-widest bg-accent/20 border border-accent/30 px-4 py-1.5 rounded-full mb-4">
-              <MdElectricBolt /> Limited Time Offer
+            <span className="inline-flex items-center gap-2 text-accent text-xs font-bold uppercase tracking-widest bg-accent/20 border border-accent/30 px-3.5 py-1 rounded-full mb-3">
+              <MdElectricBolt /> {megaSale.tag}
             </span>
-            <h2 className="font-display font-black text-white text-4xl md:text-5xl mb-3">
-              Robo-Shop <span className="text-gradient">Mega Sale</span>
+            <h2 className="font-display font-black text-white text-4xl sm:text-3.5xl md:text-4.5xl mb-2.5">
+              {megaSale.title}
             </h2>
-            <p className="text-white/70 text-lg mb-8 max-w-lg mx-auto">
-              Get huge discounts on IoT Components, Microcontrollers & Robotics Kits!
+            <p className="text-white/70 text-xs sm:text-sm md:text-base mb-5 max-w-lg mx-auto">
+              {megaSale.description}
             </p>
 
-            <div className="flex justify-center mb-8">
-              <CountdownTimer />
+            <div className="flex justify-center mb-5">
+              <CountdownTimer startDate={megaSale.startDate} endDate={megaSale.endDate} />
             </div>
 
-            <Link
-              to="/products"
-              className="inline-flex items-center gap-2 bg-accent hover:bg-cyan-500 text-secondary font-black px-8 py-4 rounded-2xl transition-all hover:-translate-y-1 hover:shadow-glow-cyan text-lg"
-            >
-              <FiZap /> Shop Now — Save Big!
-            </Link>
           </motion.div>
         </div>
 
-        <div className="container-custom mt-12 relative z-10">
+        <div className="container-custom mt-6 relative z-10">
+          <div className="flex justify-end mb-4 ">
+            
+            <Link 
+              to={megaSale.ctaLink} 
+              className="text-accent border border-accent/20 hover:border-white px-3 py-1.5 rounded-xl font-bold text-[10px] sm:text-xs flex items-center gap-1 transition-all duration-300 group bg-white backdrop-blur-xs"
+            >
+              <span>{megaSale.ctaText || 'View All'}</span>
+              <FiArrowRight className="group-hover:translate-x-1 transition-transform" />
+            </Link>
+          </div>
+
           {loading ? (
             <div className="flex items-center justify-center py-6">
               <div className="w-8 h-8 border-2 border-white/20 border-t-white rounded-full animate-spin" />
@@ -521,38 +598,78 @@ export default function Home() {
           ) : bestOffers.length === 0 ? (
             <p className="text-center text-xs text-white/50 italic">No offers loaded.</p>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-3">
-              {bestOffers.slice(4, 9).map((product, i) => (
-                <motion.div
-                  key={product._id || product.id}
-                  initial={{ opacity: 0, y: 20 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true }}
-                  transition={{ delay: i * 0.1 }}
-                >
-                  <Link
-                    to={`/products/${product._id || product.id}`}
-                    className="bg-white/10 backdrop-blur-sm border border-white/20 rounded-xl p-3 flex flex-col items-center text-center hover:bg-white/20 transition-all group"
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5 sm:gap-3.5">
+              {bestOffers.slice(4, 9).map((product, i) => {
+                const discountPercent = product.oldPrice
+                  ? Math.round(((product.oldPrice - product.price) / product.oldPrice) * 100)
+                  : product.discount || null;
+
+                return (
+                  <motion.div
+                    key={product._id || product.id}
+                    initial={{ opacity: 0, y: 15 }}
+                    whileInView={{ opacity: 1, y: 0 }}
+                    viewport={{ once: true }}
+                    transition={{ delay: i * 0.05 }}
                   >
-                    <img src={product.image} alt={product.name} className="w-16 h-16 object-contain mb-2 group-hover:scale-110 transition-transform" />
-                    <div className="text-white text-xs font-semibold line-clamp-1">{product.name}</div>
-                    <div className="text-accent text-xs font-bold mt-0.5">₹{product.price}</div>
-                  </Link>
-                </motion.div>
-              ))}
+                    <Link
+                      to={`/products/${product._id || product.id}`}
+                      className="bg-white rounded-2xl p-2 sm:p-3 flex flex-col hover:shadow-lg transition-all duration-300 group relative border border-white"
+                    >
+                      {/* Discount Badge */}
+                      {discountPercent > 0 && (
+                        <span className="absolute top-2 left-2 z-10 bg-red-500 text-white text-[8px] sm:text-[9px] font-extrabold px-1.5 py-0.5 rounded-full shadow-sm">
+                          -{discountPercent}% OFF
+                        </span>
+                      )}
+
+                      {/* Image Frame */}
+                      <div className="w-full h-20 sm:h-24 bg-gray-50 rounded-xl flex items-center justify-center p-1.5 sm:p-2 mb-2 overflow-hidden">
+                        <img
+                          src={getMediaUrl(product.image)}
+                          alt={product.name}
+                          className="h-full w-auto object-contain drop-shadow-sm group-hover:scale-108 transition-transform duration-300"
+                          onError={e => { e.target.src = '/favicon.svg'; }}
+                        />
+                      </div>
+
+                      {/* Info */}
+                      <div className="flex-1 flex flex-col text-left">
+                        <span className="text-[8px] sm:text-[9px] font-bold text-primary-500 uppercase tracking-wide mb-0.5 block truncate">
+                          {product.category}
+                        </span>
+                        <h4 className="text-gray-800 text-[10px] sm:text-[11px] font-bold line-clamp-2 leading-snug group-hover:text-primary-600 transition-colors mb-2 min-h-[2rem]">
+                          {product.name}
+                        </h4>
+
+                        <div className="flex items-center gap-1.5 mt-auto">
+                          <span className="text-xs sm:text-sm font-black text-gray-900">
+                            ₹{product.price.toLocaleString('en-IN')}
+                          </span>
+                          {product.oldPrice && (
+                            <span className="text-[9px] sm:text-[10px] text-gray-400 line-through">
+                              ₹{product.oldPrice.toLocaleString('en-IN')}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </Link>
+                  </motion.div>
+                );
+              })}
             </div>
           )}
         </div>
       </section>
 
       {/* ── FEATURED PRODUCTS ── */}
-      <section className="py-12 bg-white">
+      <section className="py-6 bg-white">
         <div className="container-custom">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
-            className="flex items-end justify-between mb-8"
+            className="flex items-end justify-between mb-4"
           >
             <div>
               <h2 className="section-title">Featured Products</h2>
@@ -570,7 +687,7 @@ export default function Home() {
           ) : featuredProducts.length === 0 ? (
             <p className="text-center text-xs text-gray-400 italic py-6">No featured products available.</p>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5 sm:gap-4">
               {featuredProducts.slice(0, 10).map((product, i) => (
                 <motion.div
                   key={product._id || product.id}
@@ -588,13 +705,13 @@ export default function Home() {
       </section>
 
       {/* ── BRAND PROMOTION ── */}
-      <section className="py-12 bg-gray-50">
+      <section className="py-6 bg-gray-50">
         <div className="container-custom">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
-            className="text-center mb-10"
+            className="text-center mb-4"
           >
             <h2 className="section-title inline-block mx-auto after:mx-auto">Top Brands</h2>
             <p className="text-gray-500 text-sm mt-3">
@@ -602,7 +719,7 @@ export default function Home() {
             </p>
           </motion.div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-4">
             {brands.map((brand, i) => (
               <motion.div
                 key={i}

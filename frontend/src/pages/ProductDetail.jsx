@@ -105,6 +105,12 @@ export default function ProductDetail() {
   const videos = product.videos || [];
   
   const handleAddToCart = () => {
+    const token = localStorage.getItem('user_token');
+    if (!token) {
+      window.dispatchEvent(new CustomEvent('showToast', { detail: { type: 'error', message: 'Please login first to add items to your cart.' } }));
+      window.dispatchEvent(new CustomEvent('openAuthModal', { detail: { tab: 'login' } }));
+      return;
+    }
     for (let i = 0; i < quantity; i++) dispatch(addToCart(product));
     setAddedToCart(true);
     setTimeout(() => setAddedToCart(false), 2000);
@@ -115,7 +121,7 @@ export default function ProductDetail() {
   const badgeColors = { red: 'bg-red-500', blue: 'bg-primary-600', green: 'bg-green-500' };
 
   return (
-    <div className="min-h-screen bg-gray-50 py-6">
+    <div className="min-h-screen bg-gray-50 py-3 sm:py-5">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
 
         {/* ── Breadcrumb ── */}
@@ -139,7 +145,7 @@ export default function ProductDetail() {
         {/* ══════════════════════════════════════════════════════
             MAIN PRODUCT CARD
         ══════════════════════════════════════════════════════ */}
-        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden mb-6">
+        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden mb-4">
           <div className="flex flex-col lg:flex-row">
 
             {/* ── LEFT: Image & Video Gallery ─────────────────── */}
@@ -336,8 +342,16 @@ export default function ProductDetail() {
                   {product.stock === 'Out of Stock' ? 'Out of Stock' : addedToCart ? '✓ Added to Cart!' : 'Add to Cart'}
                 </motion.button>
 
-                <button
-                  onClick={() => dispatch(toggleWishlist(product))}
+                 <button
+                  onClick={() => {
+                    const token = localStorage.getItem('user_token');
+                    if (!token) {
+                      window.dispatchEvent(new CustomEvent('showToast', { detail: { type: 'error', message: 'Please login first to manage your wishlist.' } }));
+                      window.dispatchEvent(new CustomEvent('openAuthModal', { detail: { tab: 'login' } }));
+                      return;
+                    }
+                    dispatch(toggleWishlist(product));
+                  }}
                   className={`p-3 rounded-xl border-2 transition-all ${
                     isWishlisted
                       ? 'bg-red-50 border-red-300 text-red-500'

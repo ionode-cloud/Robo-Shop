@@ -147,7 +147,7 @@ export default function Header({ onAuthOpen }) {
             ════════════════════════════════════════════ */}
         <div className="border-b border-gray-100">
           <div className="container-custom">
-            <div className="flex items-center gap-3 py-3">
+            <div className="flex items-center gap-3 py-2">
 
               {/* ── Logo ── */}
               <Link to="/" className="flex items-center gap-2 flex-shrink-0">
@@ -331,7 +331,7 @@ export default function Header({ onAuthOpen }) {
             Nav links left  |  Wishlist · Cart · Sign In right
             ════════════════════════════════════════════ */}
         <nav className="hidden lg:block bg-white">
-          <div className="container-custom flex items-center justify-between py-1.5">
+          <div className="container-custom flex items-center justify-between py-1">
 
             {/* Nav Links */}
             <ul className="flex items-center">

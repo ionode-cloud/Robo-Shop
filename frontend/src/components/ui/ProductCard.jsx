@@ -41,6 +41,12 @@ export default function ProductCard({ product }) {
   const handleAddToCart = (e) => {
     e.preventDefault();
     e.stopPropagation();
+    const token = localStorage.getItem('user_token');
+    if (!token) {
+      window.dispatchEvent(new CustomEvent('showToast', { detail: { type: 'error', message: 'Please login first to add items to your cart.' } }));
+      window.dispatchEvent(new CustomEvent('openAuthModal', { detail: { tab: 'login' } }));
+      return;
+    }
     dispatch(addToCart(product));
     setAddedToCart(true);
     setTimeout(() => setAddedToCart(false), 1500);
@@ -49,6 +55,12 @@ export default function ProductCard({ product }) {
   const handleWishlist = (e) => {
     e.preventDefault();
     e.stopPropagation();
+    const token = localStorage.getItem('user_token');
+    if (!token) {
+      window.dispatchEvent(new CustomEvent('showToast', { detail: { type: 'error', message: 'Please login first to manage your wishlist.' } }));
+      window.dispatchEvent(new CustomEvent('openAuthModal', { detail: { tab: 'login' } }));
+      return;
+    }
     dispatch(toggleWishlist(product));
   };
 

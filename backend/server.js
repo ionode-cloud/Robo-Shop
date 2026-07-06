@@ -30,12 +30,15 @@ if (process.env.NODE_ENV === 'development') app.use(morgan('dev'));
 app.use('/api/auth',       require('./routes/authRoutes'));
 app.use('/api/products',   require('./routes/productRoutes'));
 app.use('/api/orders',     require('./routes/orderRoutes'));
+app.use('/api/admin/content', require('./routes/siteContentRoutes'));
+app.use('/api/content',       require('./routes/siteContentRoutes'));
 app.use('/api/admin',      require('./routes/adminRoutes'));
 app.use('/api/categories', require('./routes/categoryRoutes'));
 app.use('/api/badges',     require('./routes/badgeRoutes'));
 app.use('/api/upload',     require('./routes/uploadRoutes'));
 app.use('/api/delivery-fees', require('./routes/deliveryFeeRoutes'));
 app.use('/api/coupons', require('./routes/couponRoutes'));
+app.use('/api/contact', require('./routes/contactRoutes'));
 
 // ── Health Check ──
 app.get('/api/health', (req, res) => {

@@ -1,0 +1,185 @@
+const SiteContent = require('../models/SiteContent');
+
+// Default page configurations
+const DEFAULT_CONTENT = {
+  home: {
+    heroTag: '🛠️ ROBOTICS & IoT CATALOG',
+    heroTitle: 'All Products | Maker Store',
+    heroDescription: 'Browse our complete range of high-performance microcontrollers, diagnostic modules, IoT adapters, robotics gears, and sensors.',
+    autoplaySpeed: 5000,
+    promoCards: [
+      {
+        title: 'Wireless Modules',
+        subtitle: 'WiFi & Bluetooth',
+        discount: 'Up to 35% OFF',
+        bg: 'from-blue-600 to-cyan-500',
+        icon: '📶',
+        link: '/products?category=Modules',
+      },
+      {
+        title: 'Sensors Collection',
+        subtitle: 'Smart Sensing',
+        discount: 'Starting ₹59',
+        bg: 'from-indigo-600 to-blue-500',
+        icon: '📡',
+        link: '/products?category=Sensors',
+      },
+      {
+        title: 'Robotics Kits',
+        subtitle: 'Learn & Build',
+        discount: 'Kits from ₹1999',
+        bg: 'from-cyan-600 to-teal-500',
+        icon: '🤖',
+        link: '/products?category=Robotics',
+      }
+    ],
+    slides: [
+      {
+        id: 1,
+        tag: 'Mega Sale',
+        title: 'ESP32',
+        subtitle: 'Development Kits',
+        description: 'Build Smart IoT Projects with the latest ESP32 boards. Up to 40% OFF this week only!',
+        cta: 'Shop Now',
+        ctaLink: '/products?category=ESP32',
+        badge: '40% OFF',
+        bg: 'from-[#0F172A] via-[#1e3a8a] to-[#2563eb]',
+        image: '/images/hero-esp32.png',
+        accentColor: '#06B6D4',
+      },
+      {
+        id: 2,
+        tag: 'New Collection',
+        title: 'Arduino',
+        subtitle: 'Boards & Shields',
+        description: 'Perfect for Makers & Students. Complete Arduino collection from beginner to pro kits.',
+        cta: 'Explore',
+        ctaLink: '/products?category=Arduino',
+        badge: 'NEW',
+        bg: 'from-[#0F172A] via-[#1a1a5e] to-[#2563eb]',
+        image: '/images/hero-arduino.png',
+        accentColor: '#22d3ee',
+      },
+      {
+        id: 3,
+        tag: 'Best Seller',
+        title: 'Robotics',
+        subtitle: 'Starter Kits',
+        description: 'Learn & Build Faster with our complete robotics kits. Everything you need in one box!',
+        cta: 'Buy Now',
+        ctaLink: '/products?category=Robotics',
+        badge: '33% OFF',
+        bg: 'from-[#0c1445] via-[#0F172A] to-[#1e3a8a]',
+        image: '/images/hero-robotics.png',
+        accentColor: '#a78bfa',
+      }
+    ],
+    megaSale: {
+      tag: 'Limited Time Offer',
+      title: 'Robo-Shop Mega Sale',
+      description: 'Get huge discounts on IoT Components, Microcontrollers & Robotics Kits!',
+      startDate: '2026-07-06T00:00:00',
+      endDate: '2026-12-31T23:59:59',
+      ctaText: 'Shop Now — Save Big!',
+      ctaLink: '/products'
+    },
+    brands: [
+      { name: 'Arduino', icon: '♾️', color: 'from-teal-500 to-cyan-600', desc: 'Microcontrollers & Shields', items: 24 },
+      { name: 'Espressif', icon: '🔲', color: 'from-blue-500 to-indigo-600', desc: 'ESP32 & ESP8266 Chips', items: 15 },
+      { name: 'Adafruit', icon: '🌸', color: 'from-pink-500 to-rose-600', desc: 'Sensors & Breakouts', items: 18 },
+      { name: 'SparkFun', icon: '🔥', color: 'from-red-500 to-orange-600', desc: 'Prototyping boards', items: 12 },
+      { name: 'Generic', icon: '⚙️', color: 'from-gray-500 to-gray-700', desc: 'Essential IoT spares', items: 42 }
+    ]
+  },
+  about: {
+    heroTag: '⚡ OUR MISSION & STORY',
+    heroTitle: 'About Us | The Maker Story',
+    heroDescription: "India's most trusted destination for authentic IoT components, microcontrollers, and robotics hardware designed for students, researchers, and professional developers.",
+    storyText: 'Robo-Shop was born out of frustration. As hobbyist makers ourselves, we struggled to find quality IoT components at fair prices in India. Long import waits, questionable quality, and high costs were the norm.\n\nIn 2020, we decided to solve this problem. We established direct partnerships with leading manufacturers like Arduino, Raspberry Pi Foundation, Espressif, and Seeed Studio to bring authentic products directly to Indian makers.',
+    quoteText: '"Empowering every Indian maker with the tools to build the future."',
+    quoteAuthor: 'Aryan Sharma, Founder',
+    stats: [
+      { label: 'Happy Customers', value: '10,000+' },
+      { label: 'Products Listed', value: '500+' },
+      { label: 'Brands Partnered', value: '50+' },
+      { label: 'Satisfaction Rate', value: '99%' }
+    ],
+    team: [
+      { name: 'Aryan Sharma', role: 'Founder & CEO', image: '', emoji: '👨‍💼', desc: 'IoT enthusiast with 10+ years in electronics.' },
+      { name: 'Priya Nair', role: 'CTO', image: '', emoji: '👩‍💻', desc: 'Embedded systems expert and open-source advocate.' },
+      { name: 'Ravi Kumar', role: 'Head of Operations', image: '', emoji: '👨‍🔧', desc: 'Supply chain & logistics specialist.' },
+      { name: 'Ananya Patel', role: 'Product Manager', image: '', emoji: '👩‍📊', desc: 'Bringing the best products to makers.' }
+    ],
+    values: [
+      { title: 'Our Vision', text: 'To be the most trusted IoT components marketplace in South Asia, enabling a generation of innovative makers and entrepreneurs.', color: 'from-blue-500 to-blue-700' },
+      { title: 'Our Mission', text: 'To provide authentic, affordable, and accessible electronics components with expert support and lightning-fast delivery across India.', color: 'from-cyan-500 to-blue-600' },
+      { title: 'Our Values', text: 'Quality, authenticity, community, and innovation. We believe in building long-term relationships with our customers and the maker ecosystem.', color: 'from-indigo-500 to-purple-600' }
+    ]
+  },
+  contact: {
+    heroTag: '📞 GET IN TOUCH',
+    heroTitle: 'Contact Us | Support Desk',
+    heroDescription: 'Have questions about product details, bulk orders, or order status? Send us a message and our technical support team will reach back within 24 hours.',
+    phone: '+91 98765 43210',
+    email: 'support@robo-shop.in',
+    address: 'Plot 282/1998, 2nd Floor, NH16, Patrapada, Bhubaneswar, Odisha 751019',
+    businessHours: 'Mon – Sat: 9AM – 6PM, Sunday: Closed'
+  },
+  header: {
+    announcement: '⚡ Welcome to Robo-Shop! Free shipping on orders above ₹999',
+    searchPlaceholder: 'Search ESP32, Arduino, Sensors...',
+    showQuickContact: true
+  },
+  footer: {
+    copyright: '© 2026 Robo-Shop. All Rights Reserved.',
+    description: 'Your one-stop destination for robotics, electronics, and IoT components. Build your dream hardware project today.',
+    facebook: 'https://facebook.com',
+    twitter: 'https://twitter.com',
+    github: 'https://github.com',
+    youtube: 'https://youtube.com'
+  }
+};
+
+// Retrieve content configurations (Public or Admin)
+exports.getContentByKey = async (req, res) => {
+  try {
+    const { key } = req.params;
+    let content = await SiteContent.findOne({ key });
+    
+    // If not found, return default
+    if (!content) {
+      const defaultData = DEFAULT_CONTENT[key] || {};
+      return res.json({ success: true, key, data: defaultData });
+    }
+    
+    res.json({ success: true, key, data: content.data });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// Save content configurations (Admin Only)
+exports.updateContentByKey = async (req, res) => {
+  try {
+    const { key } = req.params;
+    const { data } = req.body;
+    
+    if (!data) {
+      return res.status(400).json({ success: false, message: 'Data object is required' });
+    }
+
+    let content = await SiteContent.findOne({ key });
+    if (!content) {
+      content = await SiteContent.create({ key, data });
+    } else {
+      content.data = data;
+      // Mark as modified if it's mixed schema
+      content.markModified('data');
+      await content.save();
+    }
+
+    res.json({ success: true, message: `${key.toUpperCase()} configuration saved successfully!`, data: content.data });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};

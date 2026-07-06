@@ -59,21 +59,22 @@ export default function Cart() {
   const [couponInput, setCouponInput] = useState('');
   const [couponMsg, setCouponMsg] = useState('');
   const [showCoupon, setShowCoupon] = useState(false);
-  const [defaultShipping, setDefaultShipping] = useState(100);
+  const [shippingFee, setShippingFee] = useState(100);
 
   useEffect(() => {
-    const fetchDefaultFee = async () => {
+    const fetchCalculatedFee = async () => {
+      const city = selectedAddr ? selectedAddr.city : 'default';
       try {
-        const { data } = await api.get('/delivery-fees/calculate?city=default');
-        setDefaultShipping(data.fee);
+        const { data } = await api.get(`/delivery-fees/calculate?city=${encodeURIComponent(city)}`);
+        setShippingFee(data.fee);
       } catch {
-        setDefaultShipping(100);
+        setShippingFee(100);
       }
     };
-    fetchDefaultFee();
-  }, []);
+    fetchCalculatedFee();
+  }, [selectedAddr]);
 
-  const shipping = defaultShipping;
+  const shipping = shippingFee;
   const discount = couponDiscount;
   const productDiscount = items.reduce((sum, item) => {
     const d = item.oldPrice ? (item.oldPrice - item.price) * item.quantity : 0;

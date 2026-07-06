@@ -3,6 +3,8 @@ import { Provider } from 'react-redux';
 import { store } from './store/index';
 import { useState, Suspense, useEffect } from 'react';
 import axios from 'axios';
+import { motion, AnimatePresence } from 'framer-motion';
+import { FiCheck, FiAlertTriangle } from 'react-icons/fi';
 
 // Automatically handle expired/invalid tokens (401 Unauthorized)
 axios.interceptors.response.use(
@@ -21,6 +23,7 @@ axios.interceptors.response.use(
 import Header       from './components/layout/Header';
 import Footer       from './components/layout/Footer';
 import AuthModal    from './components/ui/AuthModal';
+import BackToTop    from './components/ui/BackToTop';
 
 /* ── Store Pages ── */
 import Home          from './pages/Home';
@@ -43,6 +46,12 @@ import AdminUsers       from './pages/admin/AdminUsers';
 import AdminCredentials from './pages/admin/AdminCredentials';
 import AdminDeliveryFees from './pages/admin/AdminDeliveryFees';
 import AdminDiscounts from './pages/admin/AdminDiscounts';
+import AdminContact from './pages/admin/AdminContact';
+import AdminEditHome from './pages/admin/AdminEditHome';
+import AdminEditAbout from './pages/admin/AdminEditAbout';
+import AdminEditContact from './pages/admin/AdminEditContact';
+import AdminEditHeader from './pages/admin/AdminEditHeader';
+import AdminEditFooter from './pages/admin/AdminEditFooter';
 import AdminSidebar     from './components/admin/AdminSidebar';
 
 /* ════════════════════════════════════
@@ -103,6 +112,40 @@ function App() {
   const openAuth  = (tab = 'login') => setAuthModal({ open: true, tab });
   const closeAuth = () => setAuthModal(prev => ({ ...prev, open: false }));
 
+  const [globalAlert, setGlobalAlert] = useState({ open: false, type: 'success', message: '' });
+
+  useEffect(() => {
+    const handleAlert = (e) => {
+      setGlobalAlert({
+        open: true,
+        type: e.detail?.type || 'success',
+        message: e.detail?.message || '',
+      });
+    };
+    window.addEventListener('showToast', handleAlert);
+    return () => window.removeEventListener('showToast', handleAlert);
+  }, []);
+
+  useEffect(() => {
+    if (globalAlert.open) {
+      const t = setTimeout(() => {
+        setGlobalAlert(prev => ({ ...prev, open: false }));
+      }, 3000);
+      return () => clearTimeout(t);
+    }
+  }, [globalAlert.open]);
+
+  useEffect(() => {
+    const handleTriggerAuth = (e) => {
+      const tab = e.detail?.tab || 'login';
+      openAuth(tab);
+    };
+    window.addEventListener('openAuthModal', handleTriggerAuth);
+    return () => {
+      window.removeEventListener('openAuthModal', handleTriggerAuth);
+    };
+  }, []);
+
   /* — Admin session (persisted in localStorage) — */
   const [adminAuth, setAdminAuth] = useState(() => {
     try {
@@ -138,8 +181,46 @@ function App() {
       <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <Suspense fallback={<LoadingFallback />}>
 
+          {/* ── Global Custom Animated Alert ── */}
+          <AnimatePresence>
+            {globalAlert.open && (
+              <motion.div
+                initial={{ opacity: 0, y: -50, scale: 0.9 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -20, scale: 0.95 }}
+                className="fixed top-5 left-1/2 -translate-x-1/2 z-[9999] flex items-center gap-3 bg-white/95 backdrop-blur-md px-5 py-3.5 rounded-2xl shadow-xl border border-gray-100 min-w-[300px] max-w-md pointer-events-auto"
+                style={{
+                  boxShadow: globalAlert.type === 'success' 
+                    ? '0 10px 25px -5px rgba(16,185,129,0.15), 0 8px 10px -6px rgba(16,185,129,0.15)' 
+                    : '0 10px 25px -5px rgba(244,63,94,0.15), 0 8px 10px -6px rgba(244,63,94,0.15)'
+                }}
+              >
+                <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                  globalAlert.type === 'success' ? 'bg-emerald-50 text-emerald-500' : 'bg-rose-50 text-rose-500'
+                }`}>
+                  {globalAlert.type === 'success' ? (
+                    <FiCheck className="text-base stroke-[3]" />
+                  ) : (
+                    <FiAlertTriangle className="text-base stroke-[3]" />
+                  )}
+                </div>
+                <div className="flex-1">
+                  <p className="text-xs font-bold text-gray-800 leading-tight">
+                    {globalAlert.type === 'success' ? 'Success' : 'Alert'}
+                  </p>
+                  <p className="text-[11px] text-gray-500 font-medium mt-0.5 leading-snug">
+                    {globalAlert.message}
+                  </p>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
           {/* ── Global Store Auth Modal ── */}
           <AuthModal isOpen={authModal.open} onClose={closeAuth} defaultTab={authModal.tab} />
+
+          {/* ── Back to Top Button ── */}
+          <BackToTop />
 
           <Routes>
             {/* ══════════════════════════════
@@ -235,6 +316,36 @@ function App() {
                 <Route path="/admin/credentials" element={
                   <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
                     <AdminCredentials />
+                  </AdminLayout>
+                } />
+                <Route path="/admin/contact" element={
+                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                    <AdminContact />
+                  </AdminLayout>
+                } />
+                <Route path="/admin/edit-home" element={
+                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                    <AdminEditHome />
+                  </AdminLayout>
+                } />
+                <Route path="/admin/edit-about" element={
+                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                    <AdminEditAbout />
+                  </AdminLayout>
+                } />
+                <Route path="/admin/edit-contact" element={
+                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                    <AdminEditContact />
+                  </AdminLayout>
+                } />
+                <Route path="/admin/edit-header" element={
+                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                    <AdminEditHeader />
+                  </AdminLayout>
+                } />
+                <Route path="/admin/edit-footer" element={
+                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                    <AdminEditFooter />
                   </AdminLayout>
                 } />
               </>

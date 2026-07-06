@@ -2,6 +2,7 @@ import { motion } from 'framer-motion';
 import { FiMail, FiPhone, FiMapPin, FiClock, FiSend } from 'react-icons/fi';
 import { MdElectricBolt } from 'react-icons/md';
 import { useState } from 'react';
+import api from '../lib/api';
 
 const contactInfo = [
   {
@@ -45,33 +46,49 @@ export default function Contact() {
 
   const update = (f, v) => setForm(p => ({ ...p, [f]: v }));
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!form.name || !form.email || !form.subject || !form.message) {
+      return alert('Please fill in all fields.');
+    }
     setLoading(true);
-    setTimeout(() => { setLoading(false); setSent(true); }, 1500);
+    try {
+      await api.post('/contact', form);
+      setSent(true);
+      setForm({ name: '', email: '', subject: '', message: '' });
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to send message. Please try again.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
     <div className="min-h-screen bg-gray-50">
-      {/* Hero */}
-      <div className="bg-gradient-to-r from-secondary via-blue-900 to-primary-600 py-16 text-center relative overflow-hidden">
-        <div className="absolute inset-0 opacity-10">
-          <div className="absolute w-64 h-64 bg-accent rounded-full -top-10 -left-10 blur-3xl" />
-          <div className="absolute w-64 h-64 bg-primary-300 rounded-full -bottom-10 -right-10 blur-3xl" />
+      {/* ── HERO BANNER ── */}
+      <div className="relative overflow-hidden bg-gradient-to-r from-primary-700 via-primary-600 to-cyan-600 text-white py-12 sm:py-16 px-4">
+        {/* Decorative elements */}
+        <div className="absolute top-0 right-0 w-80 h-80 bg-white/10 rounded-full translate-x-1/3 -translate-y-1/3 blur-3xl pointer-events-none" />
+        <div className="absolute bottom-0 left-0 w-60 h-60 bg-black/10 rounded-full -translate-x-1/3 translate-y-1/3 blur-2xl pointer-events-none" />
+        
+        <div className="container-custom relative z-10">
+          <motion.div
+            initial={{ opacity: 0, y: 15 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.4 }}
+            className="space-y-3.5 max-w-2xl text-left"
+          >
+            <span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-widest px-3 py-1 rounded-full bg-white/20 backdrop-blur-sm border border-white/10">
+              📞 GET IN TOUCH
+            </span>
+            <h1 className="font-display font-black text-3xl sm:text-4xl leading-tight">
+              Contact Us <span className="text-white/80 font-normal">| Support Desk</span>
+            </h1>
+            <p className="text-white/85 text-sm leading-relaxed font-medium font-sans">
+              Have questions about product details, bulk orders, or order status? Send us a message and our technical support team will reach back within 24 hours.
+            </p>
+          </motion.div>
         </div>
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="relative z-10 container-custom"
-        >
-          <div className="flex items-center justify-center gap-3 mb-3">
-            <MdElectricBolt className="text-accent text-3xl" />
-            <h1 className="font-display font-black text-4xl text-white">Contact Us</h1>
-          </div>
-          <p className="text-white/70 max-w-md mx-auto">
-            Have a question? We'd love to hear from you. Send us a message and we'll get back to you shortly.
-          </p>
-        </motion.div>
       </div>
 
       <div className="container-custom py-14">

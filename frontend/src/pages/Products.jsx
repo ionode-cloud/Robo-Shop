@@ -112,7 +112,7 @@ export default function Products() {
   return (
     <div className="min-h-screen bg-gray-50">
       {/* ── HERO BANNER ── */}
-      <div className="relative overflow-hidden bg-gradient-to-r from-primary-700 via-primary-600 to-cyan-600 text-white py-12 sm:py-16 px-4">
+      <div className="relative overflow-hidden bg-gradient-to-r from-primary-700 via-primary-600 to-cyan-600 text-white py-8 sm:py-10 px-4">
         {/* Decorative elements */}
         <div className="absolute top-0 right-0 w-80 h-80 bg-white/10 rounded-full translate-x-1/3 -translate-y-1/3 blur-3xl pointer-events-none" />
         <div className="absolute bottom-0 left-0 w-60 h-60 bg-black/10 rounded-full -translate-x-1/3 translate-y-1/3 blur-2xl pointer-events-none" />
@@ -137,7 +137,7 @@ export default function Products() {
         </div>
       </div>
 
-      <div className="container-custom py-8">
+      <div className="container-custom py-4 sm:py-5">
         <div className="flex gap-6">
           {/* Sidebar Filters */}
           <aside className={`w-64 flex-shrink-0 hidden lg:block`}>
@@ -267,8 +267,17 @@ export default function Products() {
 
             {/* Grid */}
             {loading ? (
-              <div className="flex items-center justify-center py-24">
-                <div className="w-10 h-10 border-2 border-primary-200 border-t-primary-600 rounded-full animate-spin" />
+              <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-4 animate-pulse">
+                {[1, 2, 3, 4, 5, 6, 7, 8].map(i => (
+                  <div key={i} className="bg-white rounded-2xl border border-gray-100 p-5 shadow-sm space-y-4 flex flex-col h-[320px]">
+                    <div className="bg-gray-200 rounded-xl h-44 w-full" />
+                    <div className="space-y-3 flex-grow">
+                      <div className="h-3 bg-gray-200 rounded w-1/3" />
+                      <div className="h-4 bg-gray-200 rounded w-5/6" />
+                      <div className="h-4 bg-gray-200 rounded w-2/3" />
+                    </div>
+                  </div>
+                ))}
               </div>
             ) : products.length === 0 ? (
               <div className="text-center py-20">
@@ -278,7 +287,7 @@ export default function Products() {
                 <button onClick={clearFilters} className="btn-primary">Clear Filters</button>
               </div>
             ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-4">
+              <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-4">
                 {products.map((product, i) => (
                   <motion.div
                     key={product._id || product.id}

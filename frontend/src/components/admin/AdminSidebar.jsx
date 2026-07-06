@@ -3,7 +3,7 @@ import { NavLink, useNavigate, useLocation } from 'react-router-dom';
 import {
   FiGrid, FiBox, FiShoppingBag, FiUsers,
   FiLogOut, FiChevronRight, FiExternalLink, FiKey, FiLayers,
-  FiZap, FiClock, FiStar, FiTruck, FiChevronDown, FiTag
+  FiZap, FiClock, FiStar, FiTruck, FiChevronDown, FiTag, FiMail, FiEye
 } from 'react-icons/fi';
 
 const NAV = [
@@ -13,6 +13,8 @@ const NAV = [
   { to: '/admin/orders',        icon: FiShoppingBag, label: 'Orders'            },
   { to: '/admin/discounts',     icon: FiTag,         label: 'Discount'          },
   { to: '/admin/users',         icon: FiUsers,       label: 'Users'             },
+  { to: '/admin/contact',       icon: FiMail,        label: 'Contact Us'        },
+  { to: '/admin/user-view',     icon: FiEye,         label: 'User View'         },
   { to: '/admin/credentials',   icon: FiKey,         label: 'Credentials'       },
 ];
 
@@ -29,6 +31,14 @@ export default function AdminSidebar({ user, onLogout }) {
 
   const [ordersOpen, setOrdersOpen] = useState(
     location.pathname === '/admin/orders' || location.pathname === '/admin/delivery-fees'
+  );
+
+  const [userViewOpen, setUserViewOpen] = useState(
+    location.pathname === '/admin/edit-home' ||
+    location.pathname === '/admin/edit-about' ||
+    location.pathname === '/admin/edit-contact' ||
+    location.pathname === '/admin/edit-header' ||
+    location.pathname === '/admin/edit-footer'
   );
 
   const handleLogout = () => {
@@ -208,6 +218,63 @@ export default function AdminSidebar({ user, onLogout }) {
                       <FiTruck className="text-sm shrink-0" />
                       <span>Delivery Fees</span>
                     </NavLink>
+                  </div>
+                )}
+              </div>
+            );
+          }
+
+          // ── USER VIEW COLLAPSIBLE DROPDOWN ──
+          if (item.label === 'User View') {
+            const isChildActive =
+              location.pathname === '/admin/edit-home' ||
+              location.pathname === '/admin/edit-about' ||
+              location.pathname === '/admin/edit-contact' ||
+              location.pathname === '/admin/edit-header' ||
+              location.pathname === '/admin/edit-footer';
+            return (
+              <div key="user-view-group" className="space-y-0.5">
+                <button
+                  type="button"
+                  onClick={() => setUserViewOpen(!userViewOpen)}
+                  className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 group ${
+                    isChildActive
+                      ? 'text-white bg-white/5'
+                      : 'text-gray-400 hover:text-white hover:bg-white/5'
+                  }`}
+                >
+                  <FiEye className="text-base shrink-0" />
+                  <span className="flex-1 text-left">User View</span>
+                  <FiChevronDown className={`text-xs transition-transform duration-200 ${userViewOpen ? 'rotate-180' : ''}`} />
+                </button>
+
+                {userViewOpen && (
+                  <div className="pl-4 space-y-0.5 transition-all animate-fade-in">
+                    {[
+                      { to: '/admin/edit-home', label: 'Home' },
+                      { to: '/admin/edit-about', label: 'About' },
+                      { to: '/admin/edit-contact', label: 'Contact Us' },
+                      { to: '/admin/edit-header', label: 'Header' },
+                      { to: '/admin/edit-footer', label: 'Footer' },
+                    ].map(subItem => (
+                      <NavLink
+                        key={subItem.to}
+                        to={subItem.to}
+                        className={({ isActive }) =>
+                          `flex items-center gap-3 px-4 py-2 text-xs font-medium transition-all duration-200 ${
+                            isActive
+                              ? 'text-white'
+                              : 'text-gray-400 hover:text-white hover:bg-white/5'
+                          }`
+                        }
+                        style={({ isActive }) =>
+                          isActive ? { background: 'linear-gradient(135deg,#2563EB,#06B6D4)' } : {}
+                        }
+                      >
+                        <span className="w-1.5 h-1.5 rounded-full bg-blue-400 shrink-0" />
+                        <span>{subItem.label}</span>
+                      </NavLink>
+                    ))}
                   </div>
                 )}
               </div>

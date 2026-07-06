@@ -96,6 +96,7 @@ function LoginForm({ onSwitch, onClose, onGoogleLogin, googleLoading, googleErro
         localStorage.setItem('admin_user', JSON.stringify(data.user));
         // Notify App.jsx to update admin state in same tab
         window.dispatchEvent(new Event('adminLogin'));
+        window.dispatchEvent(new CustomEvent('showToast', { detail: { type: 'success', message: 'Welcome back Admin! Logged in successfully.' } }));
         onClose();
         navigate('/admin/dashboard');
       } else {
@@ -103,6 +104,7 @@ function LoginForm({ onSwitch, onClose, onGoogleLogin, googleLoading, googleErro
         localStorage.setItem('user_token', data.token);
         localStorage.setItem('user_profile', JSON.stringify(data.user));
         window.dispatchEvent(new Event('userLogin'));
+        window.dispatchEvent(new CustomEvent('showToast', { detail: { type: 'success', message: 'Logged in successfully!' } }));
         onClose();
       }
     } catch (err) {
@@ -215,6 +217,11 @@ function LoginForm({ onSwitch, onClose, onGoogleLogin, googleLoading, googleErro
 
       {/* Google Sign In */}
       <GoogleButton label="Continue with Google" onClick={onGoogleLogin} disabled={googleLoading} />
+      {googleError && (
+        <p className="text-red-500 text-xs font-semibold text-center mt-2 bg-red-50 py-1.5 px-3 rounded-lg border border-red-100">
+          ⚠️ {googleError}
+        </p>
+      )}
 
       <p className="text-center text-gray-400 text-xs mt-4">
         Don't have an account?{' '}
@@ -449,6 +456,11 @@ function RegisterForm({ onSwitch, onClose, onGoogleLogin, googleLoading, googleE
 
       {/* Google Sign Up */}
       <GoogleButton label="Continue with Google" onClick={onGoogleLogin} disabled={googleLoading} />
+      {googleError && (
+        <p className="text-red-500 text-xs font-semibold text-center mt-2 bg-red-50 py-1.5 px-3 rounded-lg border border-red-100">
+          ⚠️ {googleError}
+        </p>
+      )}
 
       <p className="text-center text-gray-400 text-xs mt-3">
         Already have an account?{' '}
@@ -499,12 +511,14 @@ export default function AuthModal({ isOpen, onClose, defaultTab = 'login' }) {
                 localStorage.setItem('admin_token', data.token);
                 localStorage.setItem('admin_user', JSON.stringify(data.user));
                 window.dispatchEvent(new Event('adminLogin'));
+                window.dispatchEvent(new CustomEvent('showToast', { detail: { type: 'success', message: 'Welcome back Admin! Logged in successfully.' } }));
                 onClose();
                 navigate('/admin/dashboard');
               } else {
                 localStorage.setItem('user_token', data.token);
                 localStorage.setItem('user_profile', JSON.stringify(data.user));
                 window.dispatchEvent(new Event('userLogin'));
+                window.dispatchEvent(new CustomEvent('showToast', { detail: { type: 'success', message: 'Logged in successfully!' } }));
                 onClose();
               }
             } catch (err) {
