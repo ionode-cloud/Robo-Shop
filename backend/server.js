@@ -34,13 +34,16 @@ app.use(cors({
   origin: function (origin, callback) {
     if (!origin) return callback(null, true);
     
-    // Normalize origin by stripping trailing slash
-    const normalizedOrigin = origin.replace(/\/$/, '');
+    // Normalize by stripping protocol and trailing slash
+    const normalizedOrigin = origin.replace(/^https?:\/\//, '').replace(/\/$/, '');
+    
+    // Also normalize allowedOrigins list for comparison
+    const normalizedAllowed = allowedOrigins.map(url => url.replace(/^https?:\/\//, '').replace(/\/$/, ''));
     
     if (
-      allowedOrigins.includes(normalizedOrigin) ||
+      normalizedAllowed.includes(normalizedOrigin) ||
       normalizedOrigin.endsWith('.ionode.cloud') ||
-      normalizedOrigin === 'https://ionode.cloud'
+      normalizedOrigin === 'ionode.cloud'
     ) {
       callback(null, true);
     } else {
