@@ -37,6 +37,26 @@ export default function Header({ onAuthOpen }) {
   const [suggestionsLoading, setSuggestionsLoading] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
 
+  // Header dynamic settings
+  const [announcement, setAnnouncement] = useState('');
+  const [email, setEmail] = useState('support@robo-shop.in');
+  const [phone, setPhone] = useState('+91 98765 43210');
+
+  useEffect(() => {
+    const fetchHeaderData = async () => {
+      try {
+        const { data } = await api.get('/content/header');
+        const info = data.data || {};
+        if (info.announcement !== undefined) setAnnouncement(info.announcement);
+        if (info.email) setEmail(info.email);
+        if (info.phone) setPhone(info.phone);
+      } catch (err) {
+        console.error('Failed to load header data:', err);
+      }
+    };
+    fetchHeaderData();
+  }, []);
+
   useEffect(() => {
     if (!searchQuery.trim()) {
       setSuggestions([]);
@@ -244,19 +264,19 @@ export default function Header({ onAuthOpen }) {
               {/* ── Contact Info (desktop lg+) ── */}
               <div className="hidden lg:flex items-center gap-4 flex-shrink-0 text-sm text-gray-600 ml-2">
                 <a
-                  href="tel:+919876543210"
+                  href={`tel:${phone}`}
                   className="flex items-center gap-1.5 hover:text-primary-600 transition-colors whitespace-nowrap group"
                 >
                   <FiPhone className="text-primary-600 text-base group-hover:scale-110 transition-transform" />
-                  <span className="font-medium">+91 98765 43210</span>
+                  <span className="font-medium">{phone}</span>
                 </a>
                 <span className="text-gray-300 text-lg font-light select-none">|</span>
                 <a
-                  href="mailto:support@robo-shop.in"
+                  href={`mailto:${email}`}
                   className="flex items-center gap-1.5 hover:text-primary-600 transition-colors whitespace-nowrap group"
                 >
                   <FiMail className="text-primary-600 text-base group-hover:scale-110 transition-transform" />
-                  <span className="font-medium">support@robo-shop.in</span>
+                  <span className="font-medium">{email}</span>
                 </a>
               </div>
 

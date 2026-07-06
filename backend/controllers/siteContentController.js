@@ -127,16 +127,24 @@ const DEFAULT_CONTENT = {
   },
   header: {
     announcement: '⚡ Welcome to Robo-Shop! Free shipping on orders above ₹999',
-    searchPlaceholder: 'Search ESP32, Arduino, Sensors...',
-    showQuickContact: true
+    email: 'support@robo-shop.in',
+    phone: '+91 98765 43210'
   },
   footer: {
     copyright: '© 2026 Robo-Shop. All Rights Reserved.',
-    description: 'Your one-stop destination for robotics, electronics, and IoT components. Build your dream hardware project today.',
+    description: "India's premier online store for IoT components, microcontrollers, sensors, and robotics. Quality products delivered fast.",
+    address: 'Plot 282/1998, 2nd Floor, Side of NH16, Near Aradhya Medicine Store, Patrapada, Bhubaneswar, Odisha 751019',
+    phone: '+91 98765 43210',
+    email: 'support@robo-shop.in',
     facebook: 'https://facebook.com',
     twitter: 'https://twitter.com',
-    github: 'https://github.com',
-    youtube: 'https://youtube.com'
+    instagram: 'https://instagram.com',
+    youtube: 'https://youtube.com',
+    linkedin: 'https://linkedin.com',
+    playstore: 'https://play.google.com',
+    appstore: 'https://apple.com',
+    newsletterTitle: 'Subscribe to Our Newsletter',
+    newsletterSubtitle: 'Get the latest IoT project ideas, deals & tutorials in your inbox.'
   }
 };
 

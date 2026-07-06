@@ -50,8 +50,7 @@ import AdminContact from './pages/admin/AdminContact';
 import AdminEditHome from './pages/admin/AdminEditHome';
 import AdminEditAbout from './pages/admin/AdminEditAbout';
 import AdminEditContact from './pages/admin/AdminEditContact';
-import AdminEditHeader from './pages/admin/AdminEditHeader';
-import AdminEditFooter from './pages/admin/AdminEditFooter';
+import AdminEditHeaderFooter from './pages/admin/AdminEditHeaderFooter';
 import AdminSidebar     from './components/admin/AdminSidebar';
 
 /* ════════════════════════════════════
@@ -338,14 +337,9 @@ function App() {
                     <AdminEditContact />
                   </AdminLayout>
                 } />
-                <Route path="/admin/edit-header" element={
+                <Route path="/admin/edit-header-footer" element={
                   <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
-                    <AdminEditHeader />
-                  </AdminLayout>
-                } />
-                <Route path="/admin/edit-footer" element={
-                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
-                    <AdminEditFooter />
+                    <AdminEditHeaderFooter />
                   </AdminLayout>
                 } />
               </>

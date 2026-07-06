@@ -37,8 +37,7 @@ export default function AdminSidebar({ user, onLogout }) {
     location.pathname === '/admin/edit-home' ||
     location.pathname === '/admin/edit-about' ||
     location.pathname === '/admin/edit-contact' ||
-    location.pathname === '/admin/edit-header' ||
-    location.pathname === '/admin/edit-footer'
+    location.pathname === '/admin/edit-header-footer'
   );
 
   const handleLogout = () => {
@@ -230,8 +229,7 @@ export default function AdminSidebar({ user, onLogout }) {
               location.pathname === '/admin/edit-home' ||
               location.pathname === '/admin/edit-about' ||
               location.pathname === '/admin/edit-contact' ||
-              location.pathname === '/admin/edit-header' ||
-              location.pathname === '/admin/edit-footer';
+              location.pathname === '/admin/edit-header-footer';
             return (
               <div key="user-view-group" className="space-y-0.5">
                 <button
@@ -254,8 +252,7 @@ export default function AdminSidebar({ user, onLogout }) {
                       { to: '/admin/edit-home', label: 'Home' },
                       { to: '/admin/edit-about', label: 'About' },
                       { to: '/admin/edit-contact', label: 'Contact Us' },
-                      { to: '/admin/edit-header', label: 'Header' },
-                      { to: '/admin/edit-footer', label: 'Footer' },
+                      { to: '/admin/edit-header-footer', label: 'Header & Footer' },
                     ].map(subItem => (
                       <NavLink
                         key={subItem.to}
@@ -271,7 +268,6 @@ export default function AdminSidebar({ user, onLogout }) {
                           isActive ? { background: 'linear-gradient(135deg,#2563EB,#06B6D4)' } : {}
                         }
                       >
-                        <span className="w-1.5 h-1.5 rounded-full bg-blue-400 shrink-0" />
                         <span>{subItem.label}</span>
                       </NavLink>
                     ))}

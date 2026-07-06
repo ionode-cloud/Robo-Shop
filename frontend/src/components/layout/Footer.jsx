@@ -1,5 +1,7 @@
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { FiMail, FiPhone, FiMapPin, FiArrowRight } from 'react-icons/fi';
+import api from '../../lib/api';
 import {
   FaFacebookF, FaTwitter, FaInstagram, FaYoutube, FaLinkedinIn,
   FaGooglePlay, FaApple
@@ -39,6 +41,47 @@ const socialLinks = [
 ];
 
 export default function Footer() {
+  const [description, setDescription] = useState("India's premier online store for IoT components, microcontrollers, sensors, and robotics. Quality products delivered fast.");
+  const [address, setAddress] = useState("Plot 282/1998, 2nd Floor, Side of NH16, Near Aradhya Medicine Store, Patrapada, Bhubaneswar, Odisha 751019");
+  const [phone, setPhone] = useState("+91 98765 43210");
+  const [email, setEmail] = useState("support@robo-shop.in");
+  const [copyright, setCopyright] = useState("© 2026 Robo-Shop. All Rights Reserved.");
+  const [facebook, setFacebook] = useState('');
+  const [twitter, setTwitter] = useState('');
+  const [instagram, setInstagram] = useState('');
+  const [youtube, setYoutube] = useState('');
+  const [linkedin, setLinkedin] = useState('');
+  const [playstore, setPlaystore] = useState('');
+  const [appstore, setAppstore] = useState('');
+  const [newsletterTitle, setNewsletterTitle] = useState('Subscribe to Our Newsletter');
+  const [newsletterSubtitle, setNewsletterSubtitle] = useState('Get the latest IoT project ideas, deals & tutorials in your inbox.');
+
+  useEffect(() => {
+    const fetchFooterData = async () => {
+      try {
+        const { data } = await api.get('/content/footer');
+        const info = data.data || {};
+        if (info.description) setDescription(info.description);
+        if (info.address) setAddress(info.address);
+        if (info.phone) setPhone(info.phone);
+        if (info.email) setEmail(info.email);
+        if (info.copyright) setCopyright(info.copyright);
+        if (info.facebook !== undefined) setFacebook(info.facebook);
+        if (info.twitter !== undefined) setTwitter(info.twitter);
+        if (info.instagram !== undefined) setInstagram(info.instagram);
+        if (info.youtube !== undefined) setYoutube(info.youtube);
+        if (info.linkedin !== undefined) setLinkedin(info.linkedin);
+        if (info.playstore !== undefined) setPlaystore(info.playstore);
+        if (info.appstore !== undefined) setAppstore(info.appstore);
+        if (info.newsletterTitle) setNewsletterTitle(info.newsletterTitle);
+        if (info.newsletterSubtitle) setNewsletterSubtitle(info.newsletterSubtitle);
+      } catch (err) {
+        console.error('Failed to load footer data:', err);
+      }
+    };
+    fetchFooterData();
+  }, []);
+
   return (
     <footer className="bg-secondary text-gray-300">
       {/* Desktop/Tablet Footer */}
@@ -48,10 +91,10 @@ export default function Footer() {
           <div className="container-custom flex flex-col md:flex-row items-center justify-between gap-6">
             <div>
               <h3 className="font-display font-bold text-2xl text-white mb-1">
-                Subscribe to Our Newsletter
+                {newsletterTitle}
               </h3>
               <p className="text-white/80 text-sm">
-                Get the latest IoT project ideas, deals & tutorials in your inbox.
+                {newsletterSubtitle}
               </p>
             </div>
             <form className="flex w-full max-w-md gap-2" onSubmit={e => e.preventDefault()}>
@@ -84,40 +127,41 @@ export default function Footer() {
                 </span>
               </Link>
               <p className="text-gray-400 text-sm leading-relaxed mb-5">
-                India's premier online store for IoT components, microcontrollers, sensors, and robotics. Quality products delivered fast.
+                {description}
               </p>
 
               {/* Contact Info */}
               <div className="space-y-2 text-sm mb-5">
                 <div className="flex items-start gap-2 text-gray-400">
                   <FiMapPin className="text-accent flex-shrink-0 mt-0.5" />
-                  <a
-                    href="https://maps.app.goo.gl/5ggK61jueqPAkobG9"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="hover:text-accent transition leading-relaxed"
-                  >
-                    Plot 282/1998, 2nd Floor, Side of NH16,<br />
-                    Near Aradhya Medicine Store,<br />
-                    Patrapada, Bhubaneswar, Odisha 751019
-                  </a>
+                  <span className="hover:text-accent transition leading-relaxed whitespace-pre-line text-xs font-semibold">
+                    {address}
+                  </span>
                 </div>
                 <div className="flex items-center gap-2 text-gray-400">
                   <FiPhone className="text-accent flex-shrink-0" />
-                  <a href="tel:+919876543210" className="hover:text-accent transition">+91 98765 43210</a>
+                  <a href={`tel:${phone}`} className="hover:text-accent transition">{phone}</a>
                 </div>
                 <div className="flex items-center gap-2 text-gray-400">
                   <FiMail className="text-accent flex-shrink-0" />
-                  <a href="mailto:support@robo-shop.in" className="hover:text-accent transition">support@robo-shop.in</a>
+                  <a href={`mailto:${email}`} className="hover:text-accent transition">{email}</a>
                 </div>
               </div>
 
               {/* Social Links */}
               <div className="flex items-center gap-2">
-                {socialLinks.map(({ icon: Icon, href, color }, i) => (
+                {[
+                  { icon: FaFacebookF, href: facebook, color: 'hover:bg-blue-600' },
+                  { icon: FaTwitter, href: twitter, color: 'hover:bg-sky-500' },
+                  { icon: FaInstagram, href: instagram, color: 'hover:bg-pink-600' },
+                  { icon: FaYoutube, href: youtube, color: 'hover:bg-red-600' },
+                  { icon: FaLinkedinIn, href: linkedin, color: 'hover:bg-blue-700' },
+                ].map(({ icon: Icon, href, color }, i) => (
                   <a
                     key={i}
-                    href={href}
+                    href={href || '#'}
+                    target="_blank"
+                    rel="noreferrer"
                     className={`w-8 h-8 bg-white/10 rounded-lg flex items-center justify-center text-gray-400 hover:text-white ${color} transition-all duration-200`}
                   >
                     <Icon className="text-sm" />
@@ -188,7 +232,9 @@ export default function Footer() {
               </p>
               <div className="space-y-3">
                 <a
-                  href="#"
+                  href={playstore || '#'}
+                  target="_blank"
+                  rel="noreferrer"
                   className="flex items-center gap-3 bg-white/10 hover:bg-white/20 border border-white/20 rounded-xl px-4 py-3 transition-all group"
                 >
                   <FaGooglePlay className="text-2xl text-green-400" />
@@ -198,7 +244,9 @@ export default function Footer() {
                   </div>
                 </a>
                 <a
-                  href="#"
+                  href={appstore || '#'}
+                  target="_blank"
+                  rel="noreferrer"
                   className="flex items-center gap-3 bg-white/10 hover:bg-white/20 border border-white/20 rounded-xl px-4 py-3 transition-all group"
                 >
                   <FaApple className="text-2xl text-gray-300" />
@@ -216,7 +264,7 @@ export default function Footer() {
         <div className="border-t border-white/10 py-5">
           <div className="container-custom flex flex-col sm:flex-row items-center justify-between gap-3">
             <p className="text-gray-500 text-sm">
-              © 2026 <span className="text-accent font-semibold">Robo-Shop</span>. All rights reserved.
+              {copyright}
             </p>
             <div className="flex items-center gap-4 text-sm text-gray-500">
               <Link to="/privacy" className="hover:text-accent transition">Privacy</Link>
@@ -247,39 +295,41 @@ export default function Footer() {
           </Link>
         </div>
         <p className="mobile-description">
-          India's premier online store for IoT components, microcontrollers, sensors, and robotics. Quality products delivered fast.
+          {description}
         </p>
 
         {/* Contact Info */}
         <div className="mobile-contact-section">
           <div className="mobile-contact-item">
             <FiMapPin className="text-accent flex-shrink-0 mt-0.5" />
-            <a
-              href="https://maps.app.goo.gl/5ggK61jueqPAkobG9"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Plot 282/1998, 2nd Floor, Side of NH16,<br />
-              Near Aradhya Medicine Store,<br />
-              Patrapada, Bhubaneswar, Odisha 751019
-            </a>
+            <span className="leading-relaxed whitespace-pre-line text-xs font-semibold">
+              {address}
+            </span>
           </div>
           <div className="mobile-contact-item">
             <FiPhone className="text-accent flex-shrink-0" />
-            <a href="tel:+919876543210">+91 98765 43210</a>
+            <a href={`tel:${phone}`}>{phone}</a>
           </div>
           <div className="mobile-contact-item">
             <FiMail className="text-accent flex-shrink-0" />
-            <a href="mailto:support@robo-shop.in">support@robo-shop.in</a>
+            <a href={`mailto:${email}`}>{email}</a>
           </div>
         </div>
 
         {/* Social Links */}
         <div className="mobile-social-section">
-          {socialLinks.map(({ icon: Icon, href, color }, i) => (
+          {[
+            { icon: FaFacebookF, href: facebook, color: 'hover:bg-blue-600' },
+            { icon: FaTwitter, href: twitter, color: 'hover:bg-sky-500' },
+            { icon: FaInstagram, href: instagram, color: 'hover:bg-pink-600' },
+            { icon: FaYoutube, href: youtube, color: 'hover:bg-red-600' },
+            { icon: FaLinkedinIn, href: linkedin, color: 'hover:bg-blue-700' },
+          ].map(({ icon: Icon, href, color }, i) => (
             <a
               key={i}
-              href={href}
+              href={href || '#'}
+              target="_blank"
+              rel="noreferrer"
               className={`w-10 h-10 bg-white/10 rounded-lg flex items-center justify-center text-gray-400 hover:text-white ${color} transition-all duration-200`}
             >
               <Icon className="text-base" />
