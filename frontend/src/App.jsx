@@ -1,7 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Provider } from 'react-redux';
 import { store } from './store/index';
-import { useState, Suspense, useEffect } from 'react';
+import React, { useState, Suspense, useEffect } from 'react';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FiCheck, FiAlertTriangle } from 'react-icons/fi';
@@ -25,32 +25,36 @@ import Footer       from './components/layout/Footer';
 import AuthModal    from './components/ui/AuthModal';
 import BackToTop    from './components/ui/BackToTop';
 
-/* ── Store Pages ── */
-import Home          from './pages/Home';
-import About         from './pages/About';
-import Products      from './pages/Products';
-import ProductDetail from './pages/ProductDetail';
-import Wishlist      from './pages/Wishlist';
-import Cart          from './pages/Cart';
-import Checkout      from './pages/Checkout';
-import Contact       from './pages/Contact';
-import Profile       from './pages/Profile';
-import SpecialCollections from './pages/SpecialCollections';
+/* ── Store Pages (Lazy Loaded) ── */
+const Home = React.lazy(() => import('./pages/Home'));
+const About = React.lazy(() => import('./pages/About'));
+const Products = React.lazy(() => import('./pages/Products'));
+const ProductDetail = React.lazy(() => import('./pages/ProductDetail'));
+const Wishlist = React.lazy(() => import('./pages/Wishlist'));
+const Cart = React.lazy(() => import('./pages/Cart'));
+const Checkout = React.lazy(() => import('./pages/Checkout'));
+const Contact = React.lazy(() => import('./pages/Contact'));
+const Profile = React.lazy(() => import('./pages/Profile'));
+const SpecialCollections = React.lazy(() => import('./pages/SpecialCollections'));
 
-/* ── Admin ── */
-import AdminDashboard   from './pages/admin/AdminDashboard';
-import AdminProducts    from './pages/admin/AdminProducts';
-import AdminCategories  from './pages/admin/AdminCategories';
-import AdminOrders      from './pages/admin/AdminOrders';
-import AdminUsers       from './pages/admin/AdminUsers';
-import AdminCredentials from './pages/admin/AdminCredentials';
-import AdminDeliveryFees from './pages/admin/AdminDeliveryFees';
-import AdminDiscounts from './pages/admin/AdminDiscounts';
-import AdminContact from './pages/admin/AdminContact';
-import AdminEditHome from './pages/admin/AdminEditHome';
-import AdminEditAbout from './pages/admin/AdminEditAbout';
-import AdminEditContact from './pages/admin/AdminEditContact';
-import AdminEditHeaderFooter from './pages/admin/AdminEditHeaderFooter';
+/* ── Admin Pages (Lazy Loaded) ── */
+const AdminDashboard = React.lazy(() => import('./pages/admin/AdminDashboard'));
+const AdminProducts = React.lazy(() => import('./pages/admin/AdminProducts'));
+const AdminCategories = React.lazy(() => import('./pages/admin/AdminCategories'));
+const AdminOrders = React.lazy(() => import('./pages/admin/AdminOrders'));
+const AdminUsers = React.lazy(() => import('./pages/admin/AdminUsers'));
+const AdminCredentials = React.lazy(() => import('./pages/admin/AdminCredentials'));
+const AdminDeliveryFees = React.lazy(() => import('./pages/admin/AdminDeliveryFees'));
+const AdminDiscounts = React.lazy(() => import('./pages/admin/AdminDiscounts'));
+const AdminContact = React.lazy(() => import('./pages/admin/AdminContact'));
+const AdminEditHome = React.lazy(() => import('./pages/admin/AdminEditHome'));
+const AdminEditAbout = React.lazy(() => import('./pages/admin/AdminEditAbout'));
+const AdminEditContact = React.lazy(() => import('./pages/admin/AdminEditContact'));
+const AdminEditHeaderFooter = React.lazy(() => import('./pages/admin/AdminEditHeaderFooter'));
+const AdminDeliverySettings = React.lazy(() => import('./pages/admin/AdminDeliverySettings'));
+const AdminDeliveryZones = React.lazy(() => import('./pages/admin/AdminDeliveryZones'));
+const AdminCouriers = React.lazy(() => import('./pages/admin/AdminCouriers'));
+const AdminOrderDetail = React.lazy(() => import('./pages/admin/AdminOrderDetail'));
 import AdminSidebar     from './components/admin/AdminSidebar';
 
 /* ════════════════════════════════════
@@ -234,6 +238,8 @@ function App() {
             <Route path="/checkout"     element={<StoreLayout onAuthOpen={openAuth}><Checkout /></StoreLayout>} />
             <Route path="/contact"      element={<StoreLayout onAuthOpen={openAuth}><Contact /></StoreLayout>} />
             <Route path="/profile"      element={<StoreLayout onAuthOpen={openAuth}><Profile /></StoreLayout>} />
+            <Route path="/track"        element={<Navigate to="/profile?tab=orders" replace />} />
+            <Route path="/returns"      element={<Navigate to="/profile?tab=returns" replace />} />
             <Route path="/offers"       element={<StoreLayout onAuthOpen={openAuth}><SpecialCollections collectionType="offers" /></StoreLayout>} />
             <Route path="/new-arrivals" element={<StoreLayout onAuthOpen={openAuth}><SpecialCollections collectionType="new-arrivals" /></StoreLayout>} />
             <Route path="/featured"     element={<StoreLayout onAuthOpen={openAuth}><SpecialCollections collectionType="featured" /></StoreLayout>} />
@@ -297,9 +303,74 @@ function App() {
                     <AdminOrders />
                   </AdminLayout>
                 } />
+                <Route path="/admin/orders/pending" element={
+                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                    <AdminOrders status="Pending" />
+                  </AdminLayout>
+                } />
+                <Route path="/admin/orders/processing" element={
+                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                    <AdminOrders status="Processing" />
+                  </AdminLayout>
+                } />
+                <Route path="/admin/orders/packed" element={
+                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                    <AdminOrders status="Packed" />
+                  </AdminLayout>
+                } />
+                <Route path="/admin/orders/shipped" element={
+                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                    <AdminOrders status="Shipped" />
+                  </AdminLayout>
+                } />
+                <Route path="/admin/orders/out-for-delivery" element={
+                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                    <AdminOrders status="Out for Delivery" />
+                  </AdminLayout>
+                } />
+                <Route path="/admin/orders/delivered" element={
+                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                    <AdminOrders status="Delivered" />
+                  </AdminLayout>
+                } />
+                <Route path="/admin/orders/delayed" element={
+                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                    <AdminOrders status="Delayed" />
+                  </AdminLayout>
+                } />
+                <Route path="/admin/orders/cancelled" element={
+                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                    <AdminOrders status="Cancelled" />
+                  </AdminLayout>
+                } />
+                <Route path="/admin/orders/returned" element={
+                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                    <AdminOrders status="Returned" />
+                  </AdminLayout>
+                } />
+                <Route path="/admin/orders/detail/:id" element={
+                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                    <AdminOrderDetail />
+                  </AdminLayout>
+                } />
                 <Route path="/admin/delivery-fees" element={
                   <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
                     <AdminDeliveryFees />
+                  </AdminLayout>
+                } />
+                <Route path="/admin/delivery-settings" element={
+                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                    <AdminDeliverySettings />
+                  </AdminLayout>
+                } />
+                <Route path="/admin/delivery-zones" element={
+                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                    <AdminDeliveryZones />
+                  </AdminLayout>
+                } />
+                <Route path="/admin/courier-partners" element={
+                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                    <AdminCouriers />
                   </AdminLayout>
                 } />
                 <Route path="/admin/discounts" element={

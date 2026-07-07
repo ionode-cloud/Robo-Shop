@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { FiSearch, FiPlus, FiEdit2, FiTrash2, FiCheck, FiX, FiLock } from 'react-icons/fi';
 import api from '../../lib/api';
+import { getSocket } from '../../lib/socket';
 import AdminHeader from '../../components/admin/AdminHeader';
 
 /* ── Add/Edit Admin Modal ── */
@@ -124,6 +125,8 @@ export default function AdminCredentials() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [modal, setModal] = useState(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 50;
 
   const fetchAdmins = async () => {
     setLoading(true);
@@ -137,7 +140,21 @@ export default function AdminCredentials() {
     finally { setLoading(false); }
   };
 
-  useEffect(() => { fetchAdmins(); }, []);
+  useEffect(() => {
+    fetchAdmins();
+
+    // Connect socket and listen for live updates
+    const socket = getSocket();
+    socket.on('admins_update', () => {
+      fetchAdmins();
+    });
+
+    return () => {
+      socket.off('admins_update');
+    };
+  }, []);
+
+  useEffect(() => { setCurrentPage(1); }, [search]);
 
   const handleDelete = async (id) => {
     if (!confirm('Are you sure you want to delete this admin account?')) return;
@@ -200,7 +217,7 @@ export default function AdminCredentials() {
                     <tr>
                       <td colSpan={7} className="text-center py-12 text-gray-400 text-sm">No admin accounts found</td>
                     </tr>
-                  ) : filtered.map(a => (
+                  ) : filtered.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage).map(a => (
                     <motion.tr key={a._id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="hover:bg-gray-50/50 transition-colors">
                       <td className="px-5 py-3">
                         <div className="flex items-center gap-3">
@@ -238,6 +255,68 @@ export default function AdminCredentials() {
                   ))}
                 </tbody>
               </table>
+
+              {/* Pagination Controls */}
+              {filtered.length > itemsPerPage && (
+                <div className="flex items-center justify-between border-t border-gray-100 px-6 py-4 bg-white rounded-b-2xl flex-wrap gap-4">
+                  <div className="flex flex-1 justify-between sm:hidden">
+                    <button
+                      onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
+                      disabled={currentPage === 1}
+                      className="px-4 py-2 border border-gray-200 rounded-xl text-xs font-semibold text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                    >
+                      Previous
+                    </button>
+                    <button
+                      onClick={() => setCurrentPage(prev => Math.min(prev + 1, Math.ceil(filtered.length / itemsPerPage)))}
+                      disabled={currentPage === Math.ceil(filtered.length / itemsPerPage)}
+                      className="px-4 py-2 border border-gray-200 rounded-xl text-xs font-semibold text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                    >
+                      Next
+                    </button>
+                  </div>
+                  <div className="hidden sm:flex sm:flex-1 sm:items-center sm:justify-between">
+                    <div>
+                      <p className="text-xs text-gray-500 font-semibold">
+                        Showing <span className="text-gray-800 font-bold">{Math.min((currentPage - 1) * itemsPerPage + 1, filtered.length)}</span> to{' '}
+                        <span className="text-gray-800 font-bold">{Math.min(currentPage * itemsPerPage, filtered.length)}</span> of{' '}
+                        <span className="text-gray-800 font-bold">{filtered.length}</span> entries
+                      </p>
+                    </div>
+                    <div>
+                      <nav className="isolate inline-flex -space-x-px rounded-xl shadow-sm border border-gray-200 overflow-hidden" aria-label="Pagination">
+                        <button
+                          onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
+                          disabled={currentPage === 1}
+                          className="relative inline-flex items-center px-3 py-2 text-gray-400 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                        >
+                          &lt;
+                        </button>
+                        {Array.from({ length: Math.ceil(filtered.length / itemsPerPage) }, (_, i) => i + 1).map(page => (
+                          <button
+                            key={page}
+                            onClick={() => setCurrentPage(page)}
+                            className={`relative inline-flex items-center px-3.5 py-2 text-xs font-bold transition-all border-r border-gray-200 last:border-0 ${
+                              currentPage === page
+                                ? 'bg-blue-600 text-white'
+                                : 'text-gray-700 hover:bg-gray-50 bg-white'
+                            }`}
+                          >
+                            {page}
+                          </button>
+                        ))}
+                        <button
+                          onClick={() => setCurrentPage(prev => Math.min(prev + 1, Math.ceil(filtered.length / itemsPerPage)))}
+                          disabled={currentPage === Math.ceil(filtered.length / itemsPerPage)}
+                          className="relative inline-flex items-center px-3 py-2 text-gray-400 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                        >
+                          &gt;
+                        </button>
+                      </nav>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>

@@ -5,6 +5,7 @@ import {
   FiImage, FiVideo, FiTrash, FiLink, FiUploadCloud, FiAlertTriangle, FiSliders, FiList
 } from 'react-icons/fi';
 import api from '../../lib/api';
+import { getSocket } from '../../lib/socket';
 import AdminHeader from '../../components/admin/AdminHeader';
 
 /* ── Add/Edit Modal ── */
@@ -762,11 +763,13 @@ export default function AdminProducts({ filter }) {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [modal, setModal] = useState(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 50;
 
   const fetch = async () => {
     setLoading(true);
     try {
-      const { data } = await api.get(`/products?limit=100`);
+      const { data } = await api.get(`/products?limit=1000`);
       setProducts(data.products || []);
     } catch {
       setProducts([]);
@@ -775,7 +778,21 @@ export default function AdminProducts({ filter }) {
     }
   };
 
-  useEffect(() => { fetch(); }, [filter]);
+  useEffect(() => {
+    fetch();
+
+    // Connect socket and listen for live updates
+    const socket = getSocket();
+    socket.on('products_update', () => {
+      fetch();
+    });
+
+    return () => {
+      socket.off('products_update');
+    };
+  }, [filter]);
+
+  useEffect(() => { setCurrentPage(1); }, [search, filter]);
 
   const del = async (id) => {
     if (!confirm('Are you sure you want to delete this product?')) return;
@@ -854,7 +871,7 @@ export default function AdminProducts({ filter }) {
                 <tbody className="divide-y divide-gray-50">
                   {sortedAndFiltered.length===0 ? (
                     <tr><td colSpan={7} className="text-center py-12 text-gray-400 text-sm">No products found</td></tr>
-                  ) : sortedAndFiltered.map(p=>(
+                  ) : sortedAndFiltered.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage).map(p=>(
                     <motion.tr key={p._id||p.id} initial={{opacity:0}} animate={{opacity:1}} className="hover:bg-gray-50/50 transition-colors">
                       {/* Product Info */}
                       <td className="px-4 py-3 align-top">
@@ -953,6 +970,68 @@ export default function AdminProducts({ filter }) {
                   ))}
                 </tbody>
               </table>
+
+              {/* Pagination Controls */}
+              {sortedAndFiltered.length > itemsPerPage && (
+                <div className="flex items-center justify-between border-t border-gray-100 px-6 py-4 bg-white rounded-b-2xl flex-wrap gap-4">
+                  <div className="flex flex-1 justify-between sm:hidden">
+                    <button
+                      onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
+                      disabled={currentPage === 1}
+                      className="px-4 py-2 border border-gray-200 rounded-xl text-xs font-semibold text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                    >
+                      Previous
+                    </button>
+                    <button
+                      onClick={() => setCurrentPage(prev => Math.min(prev + 1, Math.ceil(sortedAndFiltered.length / itemsPerPage)))}
+                      disabled={currentPage === Math.ceil(sortedAndFiltered.length / itemsPerPage)}
+                      className="px-4 py-2 border border-gray-200 rounded-xl text-xs font-semibold text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                    >
+                      Next
+                    </button>
+                  </div>
+                  <div className="hidden sm:flex sm:flex-1 sm:items-center sm:justify-between">
+                    <div>
+                      <p className="text-xs text-gray-500 font-semibold">
+                        Showing <span className="text-gray-800 font-bold">{Math.min((currentPage - 1) * itemsPerPage + 1, sortedAndFiltered.length)}</span> to{' '}
+                        <span className="text-gray-800 font-bold">{Math.min(currentPage * itemsPerPage, sortedAndFiltered.length)}</span> of{' '}
+                        <span className="text-gray-800 font-bold">{sortedAndFiltered.length}</span> entries
+                      </p>
+                    </div>
+                    <div>
+                      <nav className="isolate inline-flex -space-x-px rounded-xl shadow-sm border border-gray-200 overflow-hidden" aria-label="Pagination">
+                        <button
+                          onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
+                          disabled={currentPage === 1}
+                          className="relative inline-flex items-center px-3 py-2 text-gray-400 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                        >
+                          &lt;
+                        </button>
+                        {Array.from({ length: Math.ceil(sortedAndFiltered.length / itemsPerPage) }, (_, i) => i + 1).map(page => (
+                          <button
+                            key={page}
+                            onClick={() => setCurrentPage(page)}
+                            className={`relative inline-flex items-center px-3.5 py-2 text-xs font-bold transition-all border-r border-gray-200 last:border-0 ${
+                              currentPage === page
+                                ? 'bg-blue-600 text-white'
+                                : 'text-gray-700 hover:bg-gray-50 bg-white'
+                            }`}
+                          >
+                            {page}
+                          </button>
+                        ))}
+                        <button
+                          onClick={() => setCurrentPage(prev => Math.min(prev + 1, Math.ceil(sortedAndFiltered.length / itemsPerPage)))}
+                          disabled={currentPage === Math.ceil(sortedAndFiltered.length / itemsPerPage)}
+                          className="relative inline-flex items-center px-3 py-2 text-gray-400 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                        >
+                          &gt;
+                        </button>
+                      </nav>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>

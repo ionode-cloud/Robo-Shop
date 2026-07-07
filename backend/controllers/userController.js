@@ -1,6 +1,7 @@
 const User = require('../models/User');
 const Order = require('../models/Order');
 const Product = require('../models/Product');
+const { emitUpdate } = require('../config/socket');
 
 /* ── GET /api/users (Admin) ── */
 const getAllUsers = async (req, res) => {
@@ -46,6 +47,7 @@ const toggleUser = async (req, res) => {
     if (!user) return res.status(404).json({ success: false, message: 'User not found' });
     user.isActive = !user.isActive;
     await user.save();
+    emitUpdate('users_update', { action: 'toggle', userId: user._id, isActive: user.isActive });
     res.status(200).json({ success: true, message: `User ${user.isActive ? 'activated' : 'deactivated'}`, user });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -186,6 +188,7 @@ const createAdmin = async (req, res) => {
     });
 
     admin.password = undefined;
+    emitUpdate('admins_update', { action: 'create', adminId: admin._id });
     res.status(201).json({ success: true, admin });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -211,6 +214,7 @@ const updateAdmin = async (req, res) => {
 
     await admin.save();
     admin.password = undefined;
+    emitUpdate('admins_update', { action: 'update', adminId: admin._id });
     res.status(200).json({ success: true, admin });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -231,7 +235,26 @@ const deleteAdmin = async (req, res) => {
     }
 
     await User.findByIdAndDelete(req.params.id);
+    emitUpdate('admins_update', { action: 'delete', adminId: req.params.id });
     res.status(200).json({ success: true, message: 'Admin deleted successfully' });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/* ── DELETE /api/admin/users/:id (Admin — Delete User) ── */
+const deleteUser = async (req, res) => {
+  try {
+    const user = await User.findById(req.params.id);
+    if (!user) return res.status(404).json({ success: false, message: 'User not found' });
+    
+    if (user.role === 'admin') {
+      return res.status(400).json({ success: false, message: 'Admins cannot be deleted from this section' });
+    }
+
+    await User.findByIdAndDelete(req.params.id);
+    emitUpdate('users_update', { action: 'delete', userId: req.params.id });
+    res.status(200).json({ success: true, message: 'User deleted successfully' });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
@@ -245,5 +268,6 @@ module.exports = {
   getAllAdmins,
   createAdmin,
   updateAdmin,
-  deleteAdmin
+  deleteAdmin,
+  deleteUser
 };

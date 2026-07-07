@@ -1,4 +1,5 @@
 const Product = require('../models/Product');
+const { emitUpdate } = require('../config/socket');
 
 /* ── GET /api/products ── */
 const getProducts = async (req, res) => {
@@ -50,6 +51,7 @@ const getProduct = async (req, res) => {
 const createProduct = async (req, res) => {
   try {
     const product = await Product.create(req.body);
+    emitUpdate('products_update', { action: 'create', productId: product._id });
     res.status(201).json({ success: true, product });
   } catch (error) {
     res.status(400).json({ success: false, message: error.message });
@@ -64,6 +66,7 @@ const updateProduct = async (req, res) => {
       runValidators: true,
     });
     if (!product) return res.status(404).json({ success: false, message: 'Product not found' });
+    emitUpdate('products_update', { action: 'update', productId: product._id });
     res.status(200).json({ success: true, product });
   } catch (error) {
     res.status(400).json({ success: false, message: error.message });
@@ -75,6 +78,7 @@ const deleteProduct = async (req, res) => {
   try {
     const product = await Product.findByIdAndUpdate(req.params.id, { isActive: false }, { new: true });
     if (!product) return res.status(404).json({ success: false, message: 'Product not found' });
+    emitUpdate('products_update', { action: 'delete', productId: req.params.id });
     res.status(200).json({ success: true, message: 'Product deleted successfully' });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });

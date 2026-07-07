@@ -121,9 +121,21 @@ const DEFAULT_CONTENT = {
     heroTitle: 'Contact Us | Support Desk',
     heroDescription: 'Have questions about product details, bulk orders, or order status? Send us a message and our technical support team will reach back within 24 hours.',
     phone: '+91 98765 43210',
+    phoneSubtitle: 'Mon–Sat, 9AM – 6PM IST',
     email: 'support@robo-shop.in',
-    address: 'Plot 282/1998, 2nd Floor, NH16, Patrapada, Bhubaneswar, Odisha 751019',
-    businessHours: 'Mon – Sat: 9AM – 6PM, Sunday: Closed'
+    emailSubtitle: 'We reply within 24 hours',
+    address: 'Plot 282/1998, 2nd Floor, NH16',
+    addressSubtitle: 'Patrapada, Bhubaneswar, Odisha 751019',
+    businessHours: 'Mon – Sat: 9AM – 6PM',
+    businessHoursSubtitle: 'Sunday: Closed',
+    mapEmbedUrl: 'https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3742.8!2d85.7602!3d20.2456!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x0%3A0x0!2zMjDCsDE0JzQ0LjIiTiA4NcKwNDUnMzYuNyJF!5e0!3m2!1sen!2sin!4v1234567890',
+    mapLink: 'https://maps.app.goo.gl/5ggK61jueqPAkobG9',
+    quickHelp: [
+      { question: 'How to track my order?', answer: 'You can track your order by visiting the "My Orders" section in your Profile page or clicking the "Track Order" link in the footer.' },
+      { question: 'What is the return policy?', answer: 'We offer a 10-day return policy for unused products in their original packaging. Visit the "Returns & Refunds" section to initiate a return.' },
+      { question: 'Do you offer bulk discounts?', answer: 'Yes, we offer bulk pricing for educational institutions and businesses. Please reach out to us via the contact form or email us with your requirements.' },
+      { question: 'How to check product compatibility?', answer: 'Detailed datasheets, wiring diagrams, and sample codes are available on each product description page. If you need assistance, please contact our support team.' }
+    ]
   },
   header: {
     announcement: '⚡ Welcome to Robo-Shop! Free shipping on orders above ₹999',
@@ -144,7 +156,33 @@ const DEFAULT_CONTENT = {
     playstore: 'https://play.google.com',
     appstore: 'https://apple.com',
     newsletterTitle: 'Subscribe to Our Newsletter',
-    newsletterSubtitle: 'Get the latest IoT project ideas, deals & tutorials in your inbox.'
+    newsletterSubtitle: 'Get the latest IoT project ideas, deals & tutorials in your inbox.',
+    categoriesLinks: [
+      { label: 'ESP32', path: '/products?category=ESP32' },
+      { label: 'Arduino', path: '/products?category=Arduino' },
+      { label: 'Sensors', path: '/products?category=Sensors' },
+      { label: 'Motors', path: '/products?category=Motors' },
+      { label: 'Displays', path: '/products?category=Displays' }
+    ],
+    usefulLinks: [
+      { label: 'Home', path: '/' },
+      { label: 'About Us', path: '/about' },
+      { label: 'Products', path: '/products' },
+      { label: 'Contact', path: '/contact' },
+      { label: 'Blog', path: '/#blog' }
+    ],
+    customerServiceLinks: [
+      { label: 'Shipping Policy', path: '/shipping' },
+      { label: 'Returns & Refunds', path: '/returns' },
+      { label: 'Privacy Policy', path: '/privacy' },
+      { label: 'Terms of Service', path: '/terms' },
+      { label: 'Track Order', path: '/track' }
+    ],
+    bottomLinks: [
+      { label: 'Privacy', path: '/privacy' },
+      { label: 'Terms', path: '/terms' },
+      { label: 'Sitemap', path: '/sitemap' }
+    ]
   }
 };
 

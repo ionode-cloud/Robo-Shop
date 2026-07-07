@@ -49,6 +49,15 @@ export default function ProductDetail() {
   const [activeMedia, setActiveMedia] = useState({ type: 'image', index: 0 });
   const [zoomed, setZoomed] = useState(false);
 
+  // Delivery Estimation State
+  const [pincode, setPincode] = useState('');
+  const [isChecking, setIsChecking] = useState(false);
+  const [checkedPincode, setCheckedPincode] = useState('');
+  const [deliveryInfo, setDeliveryInfo] = useState(null);
+  const [expressSelected, setExpressSelected] = useState(false);
+  const [validationError, setValidationError] = useState('');
+  const [settings, setSettings] = useState(null);
+
   // Fetch Product details & related products
   useEffect(() => {
     const loadProductDetails = async () => {
@@ -78,12 +87,131 @@ export default function ProductDetail() {
     loadProductDetails();
   }, [id]);
 
+  useEffect(() => {
+    const loadSettings = async () => {
+      try {
+        const { data } = await api.get('/delivery-settings');
+        if (data.success && data.settings) {
+          setSettings(data.settings);
+        }
+      } catch (err) {
+        console.error('Failed to load delivery settings:', err);
+      }
+    };
+    loadSettings();
+    
+    const savedPin = localStorage.getItem('user_pincode');
+    if (savedPin) {
+      setPincode(savedPin);
+      setCheckedPincode(savedPin);
+    }
+  }, []);
+
+  const handleCheckDelivery = async () => {
+    if (!pincode || pincode.length !== 6) {
+      setValidationError('PIN code must be 6 digits');
+      return;
+    }
+    setIsChecking(true);
+    setValidationError('');
+    try {
+      const { data } = await api.get(`/delivery-zones/match/${pincode}`);
+      if (data.success && data.zone) {
+        localStorage.setItem('user_pincode', pincode);
+        setCheckedPincode(pincode);
+        
+        const zone = data.zone;
+        const currentSettings = settings || {
+          standardDeliveryDays: 5,
+          expressDeliveryDays: 2,
+          freeDeliveryMinOrder: 500,
+          shippingCharge: 40,
+          codAvailable: true
+        };
+
+        const standardDays = zone.deliveryDays;
+        const expressDays = currentSettings.expressDeliveryDays;
+        const days = expressSelected ? expressDays : standardDays;
+        const estDate = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+        
+        const options = { weekday: 'long', day: 'numeric', month: 'long' };
+        const dateStr = `Delivery by ${estDate.toLocaleDateString('en-IN', options)}`;
+        
+        const productPrice = product?.price || 0;
+        const shippingFee = productPrice >= currentSettings.freeDeliveryMinOrder ? 0 : currentSettings.shippingCharge;
+        
+        setDeliveryInfo({
+          city: zone.city,
+          state: zone.state,
+          days,
+          dateStr,
+          shippingFee,
+          codAvailable: currentSettings.codAvailable,
+          expressAvailable: standardDays > expressDays
+        });
+      }
+    } catch (err) {
+      setValidationError(err.response?.data?.message || 'Delivery not available for this PIN code');
+      setDeliveryInfo(null);
+    } finally {
+      setIsChecking(false);
+    }
+  };
+
+  useEffect(() => {
+    if (checkedPincode && settings) {
+      handleCheckDelivery();
+    }
+  }, [expressSelected, checkedPincode, settings, product]);
+
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <div className="text-center flex flex-col items-center gap-3">
-          <div className="w-12 h-12 border-4 border-primary-200 border-t-primary-600 rounded-full animate-spin" />
-          <p className="text-sm font-semibold text-gray-500">Loading Product Details...</p>
+      <div className="min-h-screen bg-gray-50 py-3 sm:py-5 animate-pulse">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          {/* Breadcrumb Skeleton */}
+          <div className="flex gap-2 mb-5">
+            <div className="h-4 bg-gray-200 rounded w-16" />
+            <div className="h-4 bg-gray-200 rounded w-4" />
+            <div className="h-4 bg-gray-200 rounded w-16" />
+            <div className="h-4 bg-gray-200 rounded w-4" />
+            <div className="h-4 bg-gray-200 rounded w-32" />
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 bg-white rounded-3xl p-6 shadow-sm border border-gray-100">
+            {/* Left Column: Media Skeleton */}
+            <div className="lg:col-span-6 space-y-4">
+              <div className="bg-gray-200 rounded-2xl h-80 sm:h-96 w-full" />
+              <div className="flex gap-2">
+                {[1, 2, 3, 4].map(x => (
+                  <div key={x} className="bg-gray-200 rounded-xl h-16 w-16 shrink-0" />
+                ))}
+              </div>
+            </div>
+
+            {/* Right Column: Text & Actions Skeleton */}
+            <div className="lg:col-span-6 space-y-6">
+              <div className="space-y-3">
+                <div className="h-4 bg-gray-200 rounded w-20" />
+                <div className="h-8 bg-gray-200 rounded w-3/4" />
+                <div className="h-5 bg-gray-200 rounded w-1/3" />
+              </div>
+              <hr className="border-gray-100" />
+              <div className="space-y-2">
+                <div className="h-6 bg-gray-200 rounded w-1/4" />
+                <div className="h-4 bg-gray-200 rounded w-1/3" />
+              </div>
+              <div className="space-y-2">
+                <div className="h-4 bg-gray-200 rounded w-full" />
+                <div className="h-4 bg-gray-200 rounded w-5/6" />
+                <div className="h-4 bg-gray-200 rounded w-2/3" />
+              </div>
+              <hr className="border-gray-100" />
+              <div className="flex gap-4">
+                <div className="h-12 bg-gray-200 rounded-xl w-32" />
+                <div className="h-12 bg-gray-200 rounded-xl flex-grow" />
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     );
@@ -360,6 +488,89 @@ export default function ProductDetail() {
                 >
                   <FiHeart className={isWishlisted ? 'fill-red-500' : ''} />
                 </button>
+              </div>
+
+              {/* ── Delivery Estimation Widget ── */}
+              <div className="border border-gray-100 rounded-2xl p-4 bg-gray-50/50 my-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-gray-500 uppercase tracking-wide">Approx Delivery</span>
+                  {deliveryInfo && (
+                    <span className="text-[10px] bg-green-100 text-green-700 px-2 py-0.5 rounded-full font-bold">
+                      In Stock
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    placeholder="Enter PIN Code"
+                    maxLength={6}
+                    value={pincode}
+                    onChange={e => setPincode(e.target.value.replace(/\D/g, ''))}
+                    className="flex-1 px-3.5 py-2 bg-white border border-gray-200 rounded-lg text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-primary-500/20"
+                  />
+                  <button
+                    onClick={handleCheckDelivery}
+                    disabled={isChecking || pincode.length !== 6}
+                    className="px-4 py-2 bg-gray-800 hover:bg-gray-900 text-white rounded-lg text-xs font-bold transition-all disabled:opacity-60"
+                  >
+                    {isChecking ? 'Checking...' : 'Check'}
+                  </button>
+                </div>
+
+                {validationError && (
+                  <p className="text-[10px] text-red-500 font-semibold">{validationError}</p>
+                )}
+
+                {deliveryInfo && (
+                  <div className="space-y-2.5 pt-1 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="text-gray-500">Deliver to:</span>
+                      <span className="font-bold text-gray-800 capitalize">
+                        {deliveryInfo.city ? `${deliveryInfo.city}, ${deliveryInfo.state}` : 'PIN ' + checkedPincode}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between">
+                      <span className="text-gray-500">Estimated Delivery:</span>
+                      <span className="font-extrabold text-blue-600">
+                        {deliveryInfo.dateStr}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between">
+                      <span className="text-gray-500">Delivery Charge:</span>
+                      <span className={`font-bold ${deliveryInfo.shippingFee === 0 ? 'text-green-600' : 'text-gray-800'}`}>
+                        {deliveryInfo.shippingFee === 0 ? 'FREE Delivery' : `₹${deliveryInfo.shippingFee}`}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between">
+                      <span className="text-gray-500">Cash on Delivery:</span>
+                      <span className={`font-bold ${deliveryInfo.codAvailable ? 'text-green-600' : 'text-amber-600'}`}>
+                        {deliveryInfo.codAvailable ? 'Available' : 'Not Available'}
+                      </span>
+                    </div>
+
+                    {deliveryInfo.expressAvailable && (
+                      <div className="border-t border-gray-100 pt-2 flex items-center justify-between">
+                        <label className="flex items-center gap-2 cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={expressSelected}
+                            onChange={e => setExpressSelected(e.target.checked)}
+                            className="rounded border-gray-300 text-primary-600 focus:ring-primary-500/20"
+                          />
+                          <span className="text-[10px] font-bold text-gray-700">Upgrade to Express Shipping</span>
+                        </label>
+                        <span className="text-[9px] bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded font-bold uppercase">
+                          Fastest
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* Trust badges */}

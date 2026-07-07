@@ -1,48 +1,109 @@
 import { motion } from 'framer-motion';
 import { FiMail, FiPhone, FiMapPin, FiClock, FiSend } from 'react-icons/fi';
 import { MdElectricBolt } from 'react-icons/md';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import api from '../lib/api';
 
-const contactInfo = [
-  {
-    icon: FiPhone,
-    label: 'Phone',
-    value: '+91 98765 43210',
-    sub: 'Mon–Sat, 9AM – 6PM IST',
-    href: 'tel:+919876543210',
-    color: 'from-blue-500 to-blue-700',
-  },
-  {
-    icon: FiMail,
-    label: 'Email',
-    value: 'support@robo-shop.in',
-    sub: 'We reply within 24 hours',
-    href: 'mailto:support@robo-shop.in',
-    color: 'from-cyan-500 to-blue-600',
-  },
-  {
-    icon: FiMapPin,
-    label: 'Address',
-    value: 'Plot 282/1998, 2nd Floor, NH16',
-    sub: 'Patrapada, Bhubaneswar, Odisha 751019',
-    href: 'https://maps.app.goo.gl/5ggK61jueqPAkobG9',
-    color: 'from-indigo-500 to-purple-600',
-  },
-  {
-    icon: FiClock,
-    label: 'Business Hours',
-    value: 'Mon – Sat: 9AM – 6PM',
-    sub: 'Sunday: Closed',
-    href: null,
-    color: 'from-teal-500 to-cyan-600',
-  },
-];
-
 export default function Contact() {
+  const [heroTag, setHeroTag] = useState('📞 GET IN TOUCH');
+  const [heroTitle, setHeroTitle] = useState('Contact Us | Support Desk');
+  const [heroDescription, setHeroDescription] = useState('Have questions about product details, bulk orders, or order status? Send us a message and our technical support team will reach back within 24 hours.');
+
+  const [phone, setPhone] = useState('+91 98765 43210');
+  const [phoneSub, setPhoneSub] = useState('Mon–Sat, 9AM – 6PM IST');
+  const [email, setEmail] = useState('support@robo-shop.in');
+  const [emailSub, setEmailSub] = useState('We reply within 24 hours');
+  const [address, setAddress] = useState('Plot 282/1998, 2nd Floor, NH16');
+  const [addressSub, setAddressSub] = useState('Patrapada, Bhubaneswar, Odisha 751019');
+  const [businessHours, setBusinessHours] = useState('Mon – Sat: 9AM – 6PM');
+  const [businessHoursSub, setBusinessHoursSub] = useState('Sunday: Closed');
+  const [mapEmbedUrl, setMapEmbedUrl] = useState('https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3742.8!2d85.7602!3d20.2456!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x0%3A0x0!2zMjDCsDE0JzQ0LjIiTiA4NcKwNDUnMzYuNyJF!5e0!3m2!1sen!2sin!4v1234567890');
+  const [mapLink, setMapLink] = useState('https://maps.app.goo.gl/5ggK61jueqPAkobG9');
+  const [quickHelp, setQuickHelp] = useState([
+    { question: 'How to track my order?', answer: 'You can track your order by visiting the "My Orders" section in your Profile page or clicking the "Track Order" link in the footer.' },
+    { question: 'What is the return policy?', answer: 'We offer a 10-day return policy for unused products in their original packaging. Visit the "Returns & Refunds" section to initiate a return.' },
+    { question: 'Do you offer bulk discounts?', answer: 'Yes, we offer bulk pricing for educational institutions and businesses. Please reach out to us via the contact form or email us with your requirements.' },
+    { question: 'How to check product compatibility?', answer: 'Detailed datasheets, wiring diagrams, and sample codes are available on each product description page. If you need assistance, please contact our support team.' }
+  ]);
+  const [activeFaqIndex, setActiveFaqIndex] = useState(null);
+
+  const [loadingConfig, setLoadingConfig] = useState(true);
   const [form, setForm] = useState({ name: '', email: '', subject: '', message: '' });
   const [sent, setSent] = useState(false);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const fetchContactData = async () => {
+      setLoadingConfig(true);
+      try {
+        const { data } = await api.get('/content/contact');
+        const info = data.data || {};
+        if (info.heroTag) setHeroTag(info.heroTag);
+        if (info.heroTitle) setHeroTitle(info.heroTitle);
+        if (info.heroDescription) setHeroDescription(info.heroDescription);
+        if (info.phone) setPhone(info.phone);
+        if (info.phoneSubtitle) setPhoneSub(info.phoneSubtitle);
+        if (info.email) setEmail(info.email);
+        if (info.emailSubtitle) setEmailSub(info.emailSubtitle);
+        if (info.address) setAddress(info.address);
+        if (info.addressSubtitle) setAddressSub(info.addressSubtitle);
+        if (info.businessHours) setBusinessHours(info.businessHours);
+        if (info.businessHoursSubtitle) setBusinessHoursSub(info.businessHoursSubtitle);
+        if (info.mapEmbedUrl) {
+          let cleanedUrl = info.mapEmbedUrl;
+          if (cleanedUrl.includes('<iframe')) {
+            const match = cleanedUrl.match(/src=["']([^"']+)["']/);
+            if (match && match[1]) {
+              cleanedUrl = match[1];
+            }
+          }
+          setMapEmbedUrl(cleanedUrl);
+        }
+        if (info.mapLink) setMapLink(info.mapLink);
+        if (info.quickHelp) setQuickHelp(info.quickHelp);
+      } catch (err) {
+        console.error('Failed to load Contact configuration data:', err);
+      } finally {
+        setLoadingConfig(false);
+      }
+    };
+    fetchContactData();
+  }, []);
+
+  const infoCards = [
+    {
+      icon: FiPhone,
+      label: 'Phone',
+      value: phone,
+      sub: phoneSub,
+      href: `tel:${phone.replace(/\s+/g, '')}`,
+      color: 'from-blue-500 to-blue-700',
+    },
+    {
+      icon: FiMail,
+      label: 'Email',
+      value: email,
+      sub: emailSub,
+      href: `mailto:${email}`,
+      color: 'from-cyan-500 to-blue-600',
+    },
+    {
+      icon: FiMapPin,
+      label: 'Address',
+      value: address,
+      sub: addressSub,
+      href: 'https://maps.app.goo.gl/5ggK61jueqPAkobG9',
+      color: 'from-indigo-500 to-purple-600',
+    },
+    {
+      icon: FiClock,
+      label: 'Business Hours',
+      value: businessHours,
+      sub: businessHoursSub,
+      href: null,
+      color: 'from-teal-500 to-cyan-600',
+    },
+  ];
 
   const update = (f, v) => setForm(p => ({ ...p, [f]: v }));
 
@@ -63,6 +124,47 @@ export default function Contact() {
     }
   };
 
+  if (loadingConfig) {
+    return (
+      <div className="min-h-screen bg-gray-50 animate-pulse">
+        {/* Hero Banner Skeleton */}
+        <div className="bg-gradient-to-r from-gray-200 to-gray-300 py-16 px-4">
+          <div className="max-w-4xl mx-auto space-y-4">
+            <div className="h-4 bg-gray-300 rounded w-28" />
+            <div className="h-8 bg-gray-300 rounded w-3/4" />
+            <div className="h-4 bg-gray-300 rounded w-5/6" />
+          </div>
+        </div>
+
+        {/* Info Cards Row Skeleton */}
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {[1, 2, 3, 4].map(x => (
+              <div key={x} className="bg-white rounded-3xl p-6 shadow-sm border border-gray-105 h-32 flex gap-4 items-center">
+                <div className="w-12 h-12 bg-gray-200 rounded-full shrink-0" />
+                <div className="space-y-2 flex-grow">
+                  <div className="h-4 bg-gray-200 rounded w-1/3" />
+                  <div className="h-4 bg-gray-200 rounded w-full" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Form and Map Skeleton */}
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            <div className="lg:col-span-7 bg-white rounded-3xl p-6 shadow-sm border border-gray-100 h-[480px]" />
+            <div className="lg:col-span-5 space-y-6">
+              <div className="bg-white rounded-3xl p-6 shadow-sm border border-gray-100 h-64" />
+              <div className="bg-white rounded-3xl p-6 shadow-sm border border-gray-100 h-44" />
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-gray-50">
       {/* ── HERO BANNER ── */}
@@ -79,13 +181,13 @@ export default function Contact() {
             className="space-y-3.5 max-w-2xl text-left"
           >
             <span className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-widest px-3 py-1 rounded-full bg-white/20 backdrop-blur-sm border border-white/10">
-              📞 GET IN TOUCH
+              {heroTag}
             </span>
             <h1 className="font-display font-black text-3xl sm:text-4xl leading-tight">
-              Contact Us <span className="text-white/80 font-normal">| Support Desk</span>
+              {heroTitle}
             </h1>
             <p className="text-white/85 text-sm leading-relaxed font-medium font-sans">
-              Have questions about product details, bulk orders, or order status? Send us a message and our technical support team will reach back within 24 hours.
+              {heroDescription}
             </p>
           </motion.div>
         </div>
@@ -94,7 +196,7 @@ export default function Contact() {
       <div className="container-custom py-14">
         {/* Contact Info Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-12">
-          {contactInfo.map(({ icon: Icon, label, value, sub, href, color }, i) => (
+          {infoCards.map(({ icon: Icon, label, value, sub, href, color }, i) => (
             <motion.div
               key={i}
               initial={{ opacity: 0, y: 20 }}
@@ -226,7 +328,7 @@ export default function Contact() {
             <div className="flex-1 bg-white rounded-2xl shadow-card overflow-hidden min-h-64 relative">
               <iframe
                 title="Robo-Shop Location"
-                src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3742.8!2d85.7602!3d20.2456!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x0%3A0x0!2zMjDCsDE0JzQ0LjIiTiA4NcKwNDUnMzYuNyJF!5e0!3m2!1sen!2sin!4v1234567890"
+                src={mapEmbedUrl}
                 width="100%"
                 height="100%"
                 style={{ border: 0, minHeight: '260px' }}
@@ -235,7 +337,7 @@ export default function Contact() {
                 referrerPolicy="no-referrer-when-downgrade"
               />
               <a
-                href="https://maps.app.goo.gl/5ggK61jueqPAkobG9"
+                href={mapLink}
                 target="_blank"
                 rel="noreferrer"
                 className="absolute bottom-3 right-3 btn-primary text-xs py-1.5 px-3 shadow-lg"
@@ -248,20 +350,28 @@ export default function Contact() {
             <div className="bg-white rounded-2xl shadow-card p-6">
               <h3 className="font-display font-bold text-gray-800 mb-4">Quick Help</h3>
               <div className="space-y-2">
-                {[
-                  'How to track my order?',
-                  'What is the return policy?',
-                  'Do you offer bulk discounts?',
-                  'How to check product compatibility?',
-                ].map((q, i) => (
-                  <button
-                    key={i}
-                    className="w-full text-left text-sm text-gray-600 hover:text-primary-600 py-2 border-b border-gray-50 last:border-0 flex items-center justify-between group transition-colors"
-                  >
-                    <span>{q}</span>
-                    <span className="text-gray-300 group-hover:text-primary-600 transition-colors">→</span>
-                  </button>
-                ))}
+                {quickHelp.map((item, i) => {
+                  const isOpen = activeFaqIndex === i;
+                  return (
+                    <div key={i} className="border-b border-gray-50 last:border-0 py-2">
+                      <button
+                        type="button"
+                        onClick={() => setActiveFaqIndex(isOpen ? null : i)}
+                        className="w-full text-left text-sm font-semibold text-gray-600 hover:text-primary-600 flex items-center justify-between group transition-colors focus:outline-none"
+                      >
+                        <span>{item.question}</span>
+                        <span className={`text-gray-400 group-hover:text-primary-600 transition-transform duration-200 ${isOpen ? 'rotate-90' : ''}`}>
+                          →
+                        </span>
+                      </button>
+                      {isOpen && (
+                        <p className="mt-2 text-xs text-gray-500 leading-relaxed bg-gray-50/50 p-2.5 rounded-xl border border-gray-100">
+                          {item.answer}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           </motion.div>

@@ -56,6 +56,33 @@ export default function Footer() {
   const [newsletterTitle, setNewsletterTitle] = useState('Subscribe to Our Newsletter');
   const [newsletterSubtitle, setNewsletterSubtitle] = useState('Get the latest IoT project ideas, deals & tutorials in your inbox.');
 
+  const [categoriesLinks, setCategoriesLinks] = useState([
+    { label: 'ESP32', path: '/products?category=ESP32' },
+    { label: 'Arduino', path: '/products?category=Arduino' },
+    { label: 'Sensors', path: '/products?category=Sensors' },
+    { label: 'Motors', path: '/products?category=Motors' },
+    { label: 'Displays', path: '/products?category=Displays' }
+  ]);
+  const [usefulLinks, setUsefulLinks] = useState([
+    { label: 'Home', path: '/' },
+    { label: 'About Us', path: '/about' },
+    { label: 'Products', path: '/products' },
+    { label: 'Contact', path: '/contact' },
+    { label: 'Blog', path: '/#blog' }
+  ]);
+  const [customerServiceLinks, setCustomerServiceLinks] = useState([
+    { label: 'Shipping Policy', path: '/shipping' },
+    { label: 'Returns & Refunds', path: '/returns' },
+    { label: 'Privacy Policy', path: '/privacy' },
+    { label: 'Terms of Service', path: '/terms' },
+    { label: 'Track Order', path: '/track' }
+  ]);
+  const [bottomLinks, setBottomLinks] = useState([
+    { label: 'Privacy', path: '/privacy' },
+    { label: 'Terms', path: '/terms' },
+    { label: 'Sitemap', path: '/sitemap' }
+  ]);
+
   useEffect(() => {
     const fetchFooterData = async () => {
       try {
@@ -75,6 +102,10 @@ export default function Footer() {
         if (info.appstore !== undefined) setAppstore(info.appstore);
         if (info.newsletterTitle) setNewsletterTitle(info.newsletterTitle);
         if (info.newsletterSubtitle) setNewsletterSubtitle(info.newsletterSubtitle);
+        if (info.categoriesLinks && info.categoriesLinks.length > 0) setCategoriesLinks(info.categoriesLinks);
+        if (info.usefulLinks && info.usefulLinks.length > 0) setUsefulLinks(info.usefulLinks);
+        if (info.customerServiceLinks && info.customerServiceLinks.length > 0) setCustomerServiceLinks(info.customerServiceLinks);
+        if (info.bottomLinks && info.bottomLinks.length > 0) setBottomLinks(info.bottomLinks);
       } catch (err) {
         console.error('Failed to load footer data:', err);
       }
@@ -174,8 +205,8 @@ export default function Footer() {
             <div>
               <h4 className="font-display font-bold text-white mb-4 text-base">Categories</h4>
               <ul className="space-y-2.5">
-                {footerLinks.categories.map(link => (
-                  <li key={link.label}>
+                {categoriesLinks.map((link, idx) => (
+                  <li key={idx}>
                     <Link
                       to={link.path}
                       className="text-sm text-gray-400 hover:text-accent transition-colors flex items-center gap-1.5 group"
@@ -192,8 +223,8 @@ export default function Footer() {
             <div>
               <h4 className="font-display font-bold text-white mb-4 text-base">Useful Links</h4>
               <ul className="space-y-2.5">
-                {footerLinks.usefulLinks.map(link => (
-                  <li key={link.label}>
+                {usefulLinks.map((link, idx) => (
+                  <li key={idx}>
                     <Link
                       to={link.path}
                       className="text-sm text-gray-400 hover:text-accent transition-colors flex items-center gap-1.5 group"
@@ -210,8 +241,8 @@ export default function Footer() {
             <div>
               <h4 className="font-display font-bold text-white mb-4 text-base">Customer Service</h4>
               <ul className="space-y-2.5">
-                {footerLinks.customerService.map(link => (
-                  <li key={link.label}>
+                {customerServiceLinks.map((link, idx) => (
+                  <li key={idx}>
                     <Link
                       to={link.path}
                       className="text-sm text-gray-400 hover:text-accent transition-colors flex items-center gap-1.5 group"
@@ -267,9 +298,11 @@ export default function Footer() {
               {copyright}
             </p>
             <div className="flex items-center gap-4 text-sm text-gray-500">
-              <Link to="/privacy" className="hover:text-accent transition">Privacy</Link>
-              <Link to="/terms" className="hover:text-accent transition">Terms</Link>
-              <Link to="/sitemap" className="hover:text-accent transition">Sitemap</Link>
+              {bottomLinks.map((link, idx) => (
+                <Link key={idx} to={link.path} className="hover:text-accent transition">
+                  {link.label}
+                </Link>
+              ))}
             </div>
             {/* Payment Icons */}
             <div className="flex items-center gap-2 text-xs text-gray-500">

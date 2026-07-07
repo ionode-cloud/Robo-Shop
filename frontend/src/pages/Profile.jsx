@@ -3,13 +3,15 @@ import { useSearchParams, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   FiUser, FiShoppingBag, FiMapPin, FiHeart, FiLogOut, FiEdit2, FiCheck, FiUploadCloud, FiMail, FiPhone, FiLock,
-  FiChevronDown, FiChevronUp, FiDownload, FiHome, FiBriefcase, FiMoreHorizontal, FiPlus, FiNavigation, FiLoader, FiTrash2
+  FiChevronDown, FiChevronUp, FiDownload, FiHome, FiBriefcase, FiMoreHorizontal, FiPlus, FiNavigation, FiLoader, FiTrash2, FiRotateCcw,
+  FiAlertTriangle, FiTruck, FiXCircle
 } from 'react-icons/fi';
 import api, { getMediaUrl } from '../lib/api';
 
 const TABS = [
   { id: 'profile', label: 'My Profile', icon: FiUser },
   { id: 'orders', label: 'My Orders', icon: FiShoppingBag },
+  { id: 'returns', label: 'Returns & Refunds', icon: FiRotateCcw },
   { id: 'address', label: 'My Address', icon: FiMapPin }
 ];
 
@@ -41,6 +43,21 @@ export default function Profile() {
   const [msg, setMsg] = useState({ type: '', text: '' });
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef(null);
+
+  // Return Modal states
+  const [showReturnModal, setShowReturnModal] = useState(false);
+  const [returningOrderId, setReturningOrderId] = useState(null);
+  const [returnReason, setReturnReason] = useState('');
+  const [returnImage, setReturnImage] = useState('');
+  const [refundMethod, setRefundMethod] = useState('Original');
+  const [bankDetails, setBankDetails] = useState({
+    accountHolderName: '',
+    bankName: '',
+    accountNumber: '',
+    ifscCode: ''
+  });
+  const [uploadingReturnImg, setUploadingReturnImg] = useState(false);
+  const [submittingReturn, setSubmittingReturn] = useState(false);
 
   const ADDR_STORAGE_KEY = 'robo_shop_addresses';
 
@@ -112,9 +129,9 @@ export default function Profile() {
     }
   };
 
-  // Load orders if "orders" tab is active
+  // Load orders if "orders" or "returns" tab is active
   useEffect(() => {
-    if (activeTab === 'orders' && user) {
+    if ((activeTab === 'orders' || activeTab === 'returns') && user) {
       loadUserOrders();
     }
   }, [activeTab, user]);
@@ -139,19 +156,96 @@ export default function Profile() {
     }
   };
 
-  const handleReturnOrder = async (orderId) => {
-    if (!window.confirm('Are you sure you want to return this order?')) return;
+  const triggerReturnFlow = (orderId) => {
+    setReturningOrderId(orderId);
+    setReturnReason('');
+    setReturnImage('');
+    setRefundMethod('Original');
+    setBankDetails({
+      accountHolderName: '',
+      bankName: '',
+      accountNumber: '',
+      ifscCode: ''
+    });
+    setShowReturnModal(true);
+  };
+
+  const handleReturnImageUpload = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    if (file.size > 5 * 1024 * 1024) {
+      alert('Return product image size exceeds 5MB limit!');
+      return;
+    }
+
+    setUploadingReturnImg(true);
+    const token = localStorage.getItem('user_token');
+    const formData = new FormData();
+    formData.append('file', file);
+
     try {
-      const token = localStorage.getItem('user_token');
-      const { data } = await api.put(`/orders/${orderId}/user-status`, { status: 'Returned' }, {
-        headers: { Authorization: `Bearer ${token}` }
+      const { data } = await api.post('/upload', formData, {
+        headers: {
+          'Content-Type': 'multipart/form-data',
+          Authorization: `Bearer ${token}`
+        }
       });
       if (data.success) {
-        alert('Return request registered successfully.');
+        setReturnImage(data.url);
+      }
+    } catch (err) {
+      alert('Product photo upload failed. Please try again.');
+    } finally {
+      setUploadingReturnImg(false);
+    }
+  };
+
+  const submitReturnRequest = async (e) => {
+    e.preventDefault();
+    if (!returnReason) {
+      alert('Please select a reason for the return.');
+      return;
+    }
+    if (!returnImage) {
+      alert('Product condition photo is mandatory for verification.');
+      return;
+    }
+
+    if (refundMethod === 'Bank') {
+      if (!bankDetails.accountHolderName.trim() ||
+          !bankDetails.bankName.trim() ||
+          !bankDetails.accountNumber.trim() ||
+          !bankDetails.ifscCode.trim()) {
+        alert('Please fill out all bank transfer details.');
+        return;
+      }
+    }
+
+    setSubmittingReturn(true);
+    try {
+      const token = localStorage.getItem('user_token');
+      const payload = {
+        status: 'Returned',
+        returnReason,
+        returnImage,
+        refundMethod,
+        bankDetails: refundMethod === 'Bank' ? bankDetails : undefined
+      };
+
+      const { data } = await api.put(`/orders/${returningOrderId}/user-status`, payload, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+
+      if (data.success) {
+        alert('Your return request has been submitted successfully.');
+        setShowReturnModal(false);
         loadUserOrders();
       }
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to request return.');
+      alert(err.response?.data?.message || 'Failed to submit return request.');
+    } finally {
+      setSubmittingReturn(false);
     }
   };
 
@@ -525,8 +619,17 @@ export default function Profile() {
                           const isExpanded = expandedOrderId === order._id;
                           const addressObj = order.shippingAddress;
                           const hasTimeline = !['Cancelled', 'Returned'].includes(order.orderStatus);
-                          const steps = ['Placed', 'Confirmed', 'Processing', 'Shipped', 'Delivered'];
+                          const steps = ['Placed', 'Confirmed', 'Processing', 'Packed', 'Shipped', 'Out for Delivery', 'Delivered'];
                           const currentStepIdx = steps.indexOf(order.orderStatus);
+
+                          // Calculate remaining days
+                          const getRemainingDays = (estDate) => {
+                            if (!estDate || order.orderStatus === 'Delivered') return 0;
+                            const est = new Date(estDate);
+                            const diff = est.getTime() - Date.now();
+                            return Math.ceil(diff / (1000 * 60 * 60 * 24));
+                          };
+                          const daysLeft = getRemainingDays(order.estimatedDeliveryDate);
 
                           return (
                             <div key={order._id} className="border border-gray-100 rounded-2xl overflow-hidden bg-white shadow-sm transition-all duration-300 hover:shadow-md">
@@ -535,10 +638,10 @@ export default function Profile() {
                                 onClick={() => toggleOrderExpand(order._id)}
                                 className="flex justify-between items-center flex-wrap gap-4 p-5 bg-gray-50/70 hover:bg-gray-50 border-b border-gray-100 cursor-pointer select-none"
                               >
-                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 flex-1">
+                                <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 flex-1">
                                   <div>
                                     <span className="text-[10px] text-gray-400 font-bold uppercase block tracking-wider mb-0.5">Order Reference</span>
-                                    <span className="font-mono text-xs font-bold text-gray-700">#{order._id.slice(-8).toUpperCase()}</span>
+                                    <span className="font-mono text-xs font-bold text-gray-700 text-xs">#{order._id.slice(-6).toUpperCase()}</span>
                                   </div>
                                   <div>
                                     <span className="text-[10px] text-gray-400 font-bold uppercase block tracking-wider mb-0.5">Order Date</span>
@@ -549,8 +652,19 @@ export default function Profile() {
                                     <span className="text-xs font-extrabold text-[#2563eb]">₹{order.totalAmount?.toLocaleString('en-IN')}.00</span>
                                   </div>
                                   <div>
+                                    <span className="text-[10px] text-gray-400 font-bold uppercase block tracking-wider mb-0.5">Est. Delivery</span>
+                                    <span className="text-xs font-bold text-blue-600 block">
+                                      {order.estimatedDeliveryDate ? new Date(order.estimatedDeliveryDate).toLocaleDateString('en-IN') : 'N/A'}
+                                      {daysLeft > 0 && (
+                                        <span className="text-[9px] font-bold text-green-600 bg-green-50 px-1 py-0.5 rounded ml-1">
+                                          {daysLeft}d left
+                                        </span>
+                                      )}
+                                    </span>
+                                  </div>
+                                  <div>
                                     <span className="text-[10px] text-gray-400 font-bold uppercase block tracking-wider mb-0.5">Status</span>
-                                    <span className={`inline-flex px-2.5 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider ${
+                                    <span className={`inline-flex px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider ${
                                       order.orderStatus === 'Delivered' ? 'bg-green-50 text-green-700 border border-green-200' :
                                       order.orderStatus === 'Cancelled' ? 'bg-red-50 text-red-700 border border-red-200' :
                                       order.orderStatus === 'Returned' ? 'bg-amber-50 text-amber-700 border border-amber-200' :
@@ -594,6 +708,106 @@ export default function Profile() {
                                     className="border-t border-gray-100"
                                   >
                                     <div className="p-5 space-y-6">
+                                      {/* Delay alert banner */}
+                                      {order.delayDays > 0 && (
+                                        <div className="bg-red-50 border border-red-200 p-4 rounded-xl flex items-start gap-3">
+                                          <FiAlertTriangle className="text-red-500 text-lg mt-0.5 shrink-0" />
+                                          <div className="text-xs">
+                                            <p className="font-bold text-red-700">⚠ Delivery Delayed</p>
+                                            <p className="text-red-600 mt-0.5">
+                                              <strong>Reason:</strong> {order.delayReason}. {order.delayMessage}
+                                            </p>
+                                            <p className="text-[10px] text-red-500 font-semibold mt-1">
+                                              Delayed by {order.delayDays} days. New delivery target is {new Date(order.estimatedDeliveryDate).toLocaleDateString('en-IN')}.
+                                            </p>
+                                          </div>
+                                        </div>
+                                      )}
+
+                                      {/* Return Rejection Reason Banner */}
+                                      {order.returnRejectReason && (
+                                        <div className="bg-red-50 border border-red-200 p-4 rounded-xl flex items-start gap-3">
+                                          <FiXCircle className="text-red-500 text-lg mt-0.5 shrink-0" />
+                                          <div className="text-xs">
+                                            <p className="font-bold text-red-700">↺ Return Request Cancelled / Rejected</p>
+                                            <p className="text-red-600 mt-1">
+                                              <strong>Reason for cancellation:</strong> {order.returnRejectReason}
+                                            </p>
+                                            <p className="text-[10px] text-red-400 mt-1.5 font-medium">Your request for a refund has been rejected by the support admin.</p>
+                                          </div>
+                                        </div>
+                                      )}
+
+                                      {/* Return Details (Flipkart style) */}
+                                      {order.orderStatus === 'Returned' && (
+                                        <div className="bg-amber-50/50 border border-amber-200 p-4 rounded-xl space-y-3 text-xs">
+                                          <p className="font-bold text-amber-800 flex items-center gap-1.5">
+                                            <span>↺ Return & Refund Details</span>
+                                            <span className="text-[10px] bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full font-bold uppercase">
+                                              Requested
+                                            </span>
+                                          </p>
+                                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                            <div className="space-y-1">
+                                              <p className="text-gray-500">Reason for Return:</p>
+                                              <p className="font-bold text-gray-800 bg-white border border-gray-100 p-2 rounded-lg leading-tight">
+                                                {order.returnReason || 'No reason specified'}
+                                              </p>
+                                            </div>
+                                            {order.returnImage && (
+                                              <div>
+                                                <p className="text-gray-500 mb-1">Product Photo Proof:</p>
+                                                <a href={getMediaUrl(order.returnImage)} target="_blank" rel="noopener noreferrer">
+                                                  <img 
+                                                    src={getMediaUrl(order.returnImage)} 
+                                                    alt="Return Proof" 
+                                                    className="w-16 h-16 object-contain bg-white rounded-lg border border-gray-200 p-1 hover:border-blue-400 transition" 
+                                                  />
+                                                </a>
+                                              </div>
+                                            )}
+                                          </div>
+                                          
+                                          <div className="border-t border-amber-200/50 pt-2.5 space-y-1">
+                                            <p className="text-gray-500">Refund Destination:</p>
+                                            {order.refundMethod === 'Bank' && order.bankDetails ? (
+                                              <div className="bg-white border border-gray-100 p-2.5 rounded-lg grid grid-cols-2 gap-2 text-gray-700">
+                                                <div><span className="text-[10px] text-gray-400 block">Bank Name</span> <strong className="font-semibold">{order.bankDetails.bankName}</strong></div>
+                                                <div><span className="text-[10px] text-gray-400 block">Account Holder</span> <strong className="font-semibold">{order.bankDetails.accountHolderName}</strong></div>
+                                                <div><span className="text-[10px] text-gray-400 block">Account Number</span> <strong className="font-mono">{order.bankDetails.accountNumber}</strong></div>
+                                                <div><span className="text-[10px] text-gray-400 block">IFSC Code</span> <strong className="font-mono uppercase">{order.bankDetails.ifscCode}</strong></div>
+                                              </div>
+                                            ) : (
+                                              <p className="font-bold text-gray-800">Original Payment Method ({order.paymentMethod})</p>
+                                            )}
+                                          </div>
+                                        </div>
+                                      )}
+
+                                      {/* Courier logistics log details */}
+                                      {order.courierPartner && (
+                                        <div className="bg-gray-50 border border-gray-200 p-4 rounded-xl flex items-start gap-3 text-xs">
+                                          <FiTruck className="text-primary-600 text-lg mt-0.5 shrink-0" />
+                                          <div className="space-y-1">
+                                            <p className="font-bold text-gray-800">Logistics Information</p>
+                                            <p className="text-gray-600">Courier Partner: <strong className="capitalize text-gray-800">{order.courierPartner}</strong></p>
+                                            {order.trackingNumber && (
+                                              <p className="text-gray-600">
+                                                Tracking Number:{' '}
+                                                <strong className="font-mono text-gray-800">
+                                                  {order.courierId?.trackingUrl ? (
+                                                    <a href={`${order.courierId.trackingUrl}${order.trackingNumber}`} target="_blank" rel="noopener noreferrer" className="text-primary-600 hover:underline">
+                                                      {order.trackingNumber}
+                                                    </a>
+                                                  ) : (
+                                                    order.trackingNumber
+                                                  )}
+                                                </strong>
+                                              </p>
+                                            )}
+                                          </div>
+                                        </div>
+                                      )}
                                       
                                       {/* ── TRACKING TIMELINE ── */}
                                       <div className="bg-gray-50/50 rounded-xl p-4 border border-gray-100">
@@ -727,9 +941,9 @@ export default function Profile() {
                                           </button>
                                         )}
 
-                                        {order.orderStatus === 'Delivered' && (
+                                        {order.orderStatus === 'Delivered' && !order.returnRejectReason && (
                                           <button
-                                            onClick={() => handleReturnOrder(order._id)}
+                                            onClick={() => triggerReturnFlow(order._id)}
                                             className="flex items-center gap-2 text-xs font-bold text-amber-600 border border-amber-100 bg-amber-50/30 px-4 py-2.5 rounded-lg hover:bg-amber-50 transition"
                                           >
                                             ↺ Return Order
@@ -744,6 +958,155 @@ export default function Profile() {
                             </div>
                           );
                         })}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* ── TAB: RETURNS & REFUNDS ── */}
+                {activeTab === 'returns' && (
+                  <div>
+                    <h2 className="font-display font-black text-xl text-gray-800 mb-6 flex items-center gap-2">
+                      <FiRotateCcw className="text-primary-600" /> Returns & Refunds History
+                    </h2>
+
+                    {loadingOrders ? (
+                      <div className="flex items-center justify-center py-12">
+                        <div className="w-8 h-8 border-2 border-primary-200 border-t-primary-600 rounded-full animate-spin" />
+                      </div>
+                    ) : orders.filter(o => o.orderStatus === 'Returned' || o.paymentStatus === 'Refunded').length === 0 ? (
+                      <div className="text-center py-10 bg-gray-50 rounded-2xl border border-gray-100">
+                        <p className="text-sm text-gray-400 italic">No returned or refunded items found 📦</p>
+                      </div>
+                    ) : (
+                      <div className="space-y-4">
+                        {orders
+                          .filter(o => o.orderStatus === 'Returned' || o.paymentStatus === 'Refunded')
+                          .map(order => {
+                            const isExpanded = expandedOrderId === order._id;
+                            const addressObj = order.shippingAddress;
+
+                            return (
+                              <div key={order._id} className="border border-gray-100 rounded-2xl overflow-hidden bg-white shadow-sm transition-all duration-300 hover:shadow-md">
+                                {/* Order Card Header */}
+                                <div 
+                                  onClick={() => toggleOrderExpand(order._id)}
+                                  className="flex justify-between items-center flex-wrap gap-4 p-5 bg-gray-50/70 hover:bg-gray-50 border-b border-gray-100 cursor-pointer select-none"
+                                >
+                                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 flex-1">
+                                    <div>
+                                      <span className="text-[10px] text-gray-400 font-bold uppercase block tracking-wider mb-0.5">Order Reference</span>
+                                      <span className="font-mono text-xs font-bold text-gray-700">#{order._id.slice(-8).toUpperCase()}</span>
+                                    </div>
+                                    <div>
+                                      <span className="text-[10px] text-gray-400 font-bold uppercase block tracking-wider mb-0.5">Order Date</span>
+                                      <span className="text-xs text-gray-700 font-semibold">{new Date(order.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+                                    </div>
+                                    <div>
+                                      <span className="text-[10px] text-gray-400 font-bold uppercase block tracking-wider mb-0.5">Refund Amount</span>
+                                      <span className="text-xs font-extrabold text-green-600">₹{order.totalAmount?.toLocaleString('en-IN')}.00</span>
+                                    </div>
+                                    <div>
+                                      <span className="text-[10px] text-gray-400 font-bold uppercase block tracking-wider mb-0.5">Status</span>
+                                      <span className={`inline-flex px-2.5 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider ${
+                                        order.paymentStatus === 'Refunded'
+                                          ? 'bg-green-50 text-green-700 border border-green-200'
+                                          : 'bg-amber-50 text-amber-700 border border-amber-200'
+                                      }`}>
+                                        {order.paymentStatus === 'Refunded' ? 'Refunded' : 'Returned'}
+                                      </span>
+                                    </div>
+                                  </div>
+                                  <div className="text-gray-400 hover:text-gray-600 pr-1">
+                                    {isExpanded ? <FiChevronUp className="text-lg" /> : <FiChevronDown className="text-lg" />}
+                                  </div>
+                                </div>
+
+                                {/* Order Simple Summary */}
+                                {!isExpanded && (
+                                  <div className="p-4 flex items-center justify-between text-xs text-gray-500">
+                                    <div className="flex gap-2 items-center">
+                                      <span className="font-semibold text-gray-700">{order.items?.length || 0} Item(s)</span>
+                                      <span>•</span>
+                                      <span className="truncate max-w-[200px] sm:max-w-sm">
+                                        {order.items?.map(i => i.name).join(', ')}
+                                      </span>
+                                    </div>
+                                    <button 
+                                      onClick={(e) => { e.stopPropagation(); toggleOrderExpand(order._id); }}
+                                      className="text-xs text-[#2563eb] font-bold hover:underline"
+                                    >
+                                      View Details
+                                    </button>
+                                  </div>
+                                )}
+
+                                {/* Expanded View */}
+                                <AnimatePresence>
+                                  {isExpanded && (
+                                    <motion.div
+                                      initial={{ opacity: 0, height: 0 }}
+                                      animate={{ opacity: 1, height: 'auto' }}
+                                      exit={{ opacity: 0, height: 0 }}
+                                      className="border-t border-gray-100"
+                                    >
+                                      <div className="p-5 space-y-6">
+                                        {/* Status banner */}
+                                        <div className={`flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-semibold border ${
+                                          order.paymentStatus === 'Refunded'
+                                            ? 'bg-green-50 border-green-100 text-green-700'
+                                            : 'bg-amber-50 border-amber-100 text-amber-700'
+                                        }`}>
+                                          {order.paymentStatus === 'Refunded' ? (
+                                            <>✓ Refund of ₹{order.totalAmount} has been processed successfully.</>
+                                          ) : (
+                                            <>↺ Product has been returned. Refund is under process.</>
+                                          )}
+                                        </div>
+
+                                        {/* Items list */}
+                                        <div>
+                                          <h4 className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-3">Returned Items</h4>
+                                          <div className="divide-y divide-gray-100 border border-gray-100 rounded-xl overflow-hidden bg-white">
+                                            {order.items?.map((item, idx) => (
+                                              <div key={idx} className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 hover:bg-gray-50/40">
+                                                <div className="flex items-center gap-4">
+                                                  <img 
+                                                    src={getMediaUrl(item.image) || '/favicon.svg'} 
+                                                    alt={item.name} 
+                                                    className="w-14 h-14 object-contain bg-gray-50 rounded-lg border border-gray-100 p-1 shrink-0" 
+                                                    onError={(e) => { e.target.src = '/favicon.svg'; }}
+                                                  />
+                                                  <div className="min-w-0">
+                                                    <h5 className="text-sm font-bold text-gray-800 leading-tight mb-1 truncate max-w-xs sm:max-w-md">{item.name}</h5>
+                                                    <p className="text-xs text-gray-400 font-medium">Quantity: {item.quantity}</p>
+                                                  </div>
+                                                </div>
+                                                <div className="flex items-baseline sm:flex-col items-end gap-2 sm:gap-0.5 justify-between">
+                                                  <span className="text-xs text-gray-400 sm:text-right">Unit Price: ₹{item.price.toLocaleString('en-IN')}</span>
+                                                  <span className="text-sm font-extrabold text-gray-800 sm:text-right">₹{(item.price * item.quantity).toLocaleString('en-IN')}.00</span>
+                                                </div>
+                                              </div>
+                                            ))}
+                                          </div>
+                                        </div>
+
+                                        {/* Actions */}
+                                        <div className="flex justify-end pt-2 border-t border-gray-100">
+                                          <button
+                                            onClick={() => downloadInvoice(order)}
+                                            className="flex items-center gap-2 text-xs font-bold text-gray-600 border border-gray-200 px-4 py-2.5 rounded-lg hover:bg-gray-50 transition"
+                                          >
+                                            <FiDownload /> Download Invoice
+                                          </button>
+                                        </div>
+                                      </div>
+                                    </motion.div>
+                                  )}
+                                </AnimatePresence>
+                              </div>
+                            );
+                          })}
                       </div>
                     )}
                   </div>
@@ -822,6 +1185,217 @@ export default function Profile() {
 
         </div>
       </div>
+
+      {/* ── FLIPKART STYLE RETURN MODAL ── */}
+      <AnimatePresence>
+        {showReturnModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm overflow-y-auto">
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="bg-white rounded-2xl shadow-xl w-full max-w-lg overflow-hidden border border-gray-100 max-h-[90vh] flex flex-col"
+            >
+              {/* Modal Header */}
+              <div className="px-6 py-4 bg-gray-50 border-b border-gray-100 flex items-center justify-between">
+                <div>
+                  <h3 className="font-display font-black text-gray-800 text-sm">Request Product Return</h3>
+                  <p className="text-[10px] text-gray-400 font-bold uppercase mt-0.5">Order ID: #{returningOrderId?.slice(-6).toUpperCase()}</p>
+                </div>
+                <button
+                  onClick={() => setShowReturnModal(false)}
+                  className="text-gray-400 hover:text-gray-600 font-bold text-sm"
+                >
+                  ✕
+                </button>
+              </div>
+
+              {/* Modal Body */}
+              <form onSubmit={submitReturnRequest} className="p-6 space-y-4 overflow-y-auto flex-1 text-xs">
+                
+                {/* 1. Reason Selection */}
+                <div>
+                  <label className="block font-bold text-gray-700 mb-1.5">Reason for Return *</label>
+                  <select
+                    value={returnReason}
+                    onChange={(e) => setReturnReason(e.target.value)}
+                    required
+                    className="w-full text-xs px-3.5 py-2.5 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:border-blue-500 font-medium"
+                  >
+                    <option value="">-- Select a reason --</option>
+                    <option value="Item is physically damaged / broken">Item is physically damaged / broken</option>
+                    <option value="Missing accessories / parts">Missing accessories / parts</option>
+                    <option value="Received completely wrong item">Received completely wrong item</option>
+                    <option value="Defective / product not working">Defective / product not working</option>
+                    <option value="Item does not match descriptions / images">Item does not match descriptions / images</option>
+                    <option value="Quality was not as expected">Quality was not as expected</option>
+                  </select>
+                </div>
+
+                {/* 2. Mandatory Image Upload */}
+                <div>
+                  <label className="block font-bold text-gray-700 mb-1">Upload Product Image (Mandatory) *</label>
+                  <p className="text-[10px] text-gray-400 mb-2">Please upload a clear photo of the product showing its current condition to verify your claim.</p>
+                  
+                  <div className="flex items-center gap-3">
+                    <label className="flex flex-col items-center justify-center w-24 h-24 border-2 border-dashed border-gray-200 rounded-xl cursor-pointer hover:border-blue-400 transition bg-gray-50/50 shrink-0">
+                      <FiUploadCloud className="text-gray-400 text-lg mb-1" />
+                      <span className="text-[9px] text-gray-400 font-bold">Choose File</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleReturnImageUpload}
+                        className="hidden"
+                      />
+                    </label>
+
+                    {/* Image Preview / Loader */}
+                    {uploadingReturnImg ? (
+                      <div className="w-24 h-24 rounded-xl border border-gray-100 flex items-center justify-center bg-gray-50">
+                        <div className="w-5 h-5 border-2 border-blue-200 border-t-blue-600 rounded-full animate-spin" />
+                      </div>
+                    ) : returnImage ? (
+                      <div className="relative w-24 h-24 rounded-xl border border-gray-200 overflow-hidden bg-white p-1">
+                        <img src={getMediaUrl(returnImage)} alt="Preview" className="w-full h-full object-contain" />
+                        <button
+                          type="button"
+                          onClick={() => setReturnImage('')}
+                          className="absolute top-1 right-1 w-5 h-5 rounded-full bg-red-500 text-white text-[9px] font-bold flex items-center justify-center hover:bg-red-600 shadow-md"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="text-[10px] text-red-500 font-semibold italic">
+                        ⚠️ No file selected
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* 3. Refund Mode Select */}
+                <div>
+                  <label className="block font-bold text-gray-700 mb-2">Refund Destination Option *</label>
+                  <div className="grid grid-cols-2 gap-3">
+                    <label className={`border rounded-xl p-3 flex flex-col gap-1 cursor-pointer select-none transition ${
+                      refundMethod === 'Original' ? 'border-blue-500 bg-blue-50/20' : 'border-gray-200 bg-white hover:bg-gray-50'
+                    }`}>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="radio"
+                          name="refundMethod"
+                          checked={refundMethod === 'Original'}
+                          onChange={() => setRefundMethod('Original')}
+                          className="text-blue-600 focus:ring-blue-500"
+                        />
+                        <span className="font-bold text-gray-800">Original Payment</span>
+                      </div>
+                      <span className="text-[10px] text-gray-400 pl-5">Refund back to original source</span>
+                    </label>
+
+                    <label className={`border rounded-xl p-3 flex flex-col gap-1 cursor-pointer select-none transition ${
+                      refundMethod === 'Bank' ? 'border-blue-500 bg-blue-50/20' : 'border-gray-200 bg-white hover:bg-gray-50'
+                    }`}>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="radio"
+                          name="refundMethod"
+                          checked={refundMethod === 'Bank'}
+                          onChange={() => setRefundMethod('Bank')}
+                          className="text-blue-600 focus:ring-blue-500"
+                        />
+                        <span className="font-bold text-gray-800">Bank Transfer</span>
+                      </div>
+                      <span className="text-[10px] text-gray-400 pl-5">Transfer directly to bank account</span>
+                    </label>
+                  </div>
+                </div>
+
+                {/* 4. Bank Transfer Details Form */}
+                {refundMethod === 'Bank' && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: 'auto' }}
+                    className="border border-blue-100 rounded-xl p-4 bg-blue-50/10 space-y-3"
+                  >
+                    <p className="font-bold text-blue-800 text-[11px]">Enter Bank Account Credentials</p>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[10px] font-semibold text-gray-500 mb-1">Account Holder Name *</label>
+                        <input
+                          type="text"
+                          value={bankDetails.accountHolderName}
+                          onChange={(e) => setBankDetails({ ...bankDetails, accountHolderName: e.target.value })}
+                          required={refundMethod === 'Bank'}
+                          placeholder="e.g. Rahul Kumar"
+                          className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:border-blue-500 font-medium"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-semibold text-gray-500 mb-1">Bank Name *</label>
+                        <input
+                          type="text"
+                          value={bankDetails.bankName}
+                          onChange={(e) => setBankDetails({ ...bankDetails, bankName: e.target.value })}
+                          required={refundMethod === 'Bank'}
+                          placeholder="e.g. HDFC Bank"
+                          className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:border-blue-500 font-medium"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-semibold text-gray-500 mb-1">Account Number *</label>
+                        <input
+                          type="text"
+                          value={bankDetails.accountNumber}
+                          onChange={(e) => setBankDetails({ ...bankDetails, accountNumber: e.target.value.replace(/\D/g, '') })}
+                          required={refundMethod === 'Bank'}
+                          placeholder="Account Number"
+                          className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:border-blue-500 font-medium"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-semibold text-gray-500 mb-1">IFSC Code *</label>
+                        <input
+                          type="text"
+                          value={bankDetails.ifscCode}
+                          onChange={(e) => setBankDetails({ ...bankDetails, ifscCode: e.target.value.toUpperCase().slice(0, 11) })}
+                          required={refundMethod === 'Bank'}
+                          placeholder="e.g. HDFC0001234"
+                          className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:outline-none focus:border-blue-500 font-medium uppercase"
+                        />
+                      </div>
+                    </div>
+                  </motion.div>
+                )}
+
+                {/* Modal Action Buttons */}
+                <div className="flex gap-3 justify-end pt-3 border-t border-gray-100">
+                  <button
+                    type="button"
+                    onClick={() => setShowReturnModal(false)}
+                    className="px-5 py-2.5 border border-gray-200 rounded-xl text-gray-600 font-bold hover:bg-gray-50 transition"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submittingReturn || uploadingReturnImg || !returnImage}
+                    className="px-7 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl transition disabled:opacity-50 flex items-center gap-2"
+                  >
+                    {submittingReturn ? (
+                      <>
+                        <FiLoader className="animate-spin text-sm" /> Registering...
+                      </>
+                    ) : (
+                      'Request Return'
+                    )}
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

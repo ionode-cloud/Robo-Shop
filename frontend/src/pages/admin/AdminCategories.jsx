@@ -480,6 +480,14 @@ export default function AdminCategories() {
   const [showAdd, setShowAdd]       = useState(false);
   const [showAddBadge, setShowAddBadge] = useState(false);
   const [toast, setToast]           = useState(null); // { msg, type }
+  const [categoriesPage, setCategoriesPage] = useState(1);
+  const [badgesPage, setBadgesPage] = useState(1);
+  const itemsPerPage = 50;
+
+  useEffect(() => {
+    setCategoriesPage(1);
+    setBadgesPage(1);
+  }, [search, activeTab]);
 
   const notify = (msg, type = 'error') => {
     setToast({ msg, type });
@@ -638,18 +646,82 @@ export default function AdminCategories() {
                 {!search && <p className="text-sm mt-1">Click <strong>Add Category</strong> to create your first one</p>}
               </div>
             ) : (
-              <div className="space-y-2">
-                <AnimatePresence>
-                  {filteredCategories.map(cat => (
-                    <CategoryCard
-                      key={cat._id}
-                      cat={cat}
-                      onUpdated={handleUpdated}
-                      onDeleted={handleDeleted}
-                      onError={msg => notify(msg, 'error')}
-                    />
-                  ))}
-                </AnimatePresence>
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <AnimatePresence>
+                    {filteredCategories.slice((categoriesPage - 1) * itemsPerPage, categoriesPage * itemsPerPage).map(cat => (
+                      <CategoryCard
+                        key={cat._id}
+                        cat={cat}
+                        onUpdated={handleUpdated}
+                        onDeleted={handleDeleted}
+                        onError={msg => notify(msg, 'error')}
+                      />
+                    ))}
+                  </AnimatePresence>
+                </div>
+
+                {/* Categories Pagination Controls */}
+                {filteredCategories.length > itemsPerPage && (
+                  <div className="flex items-center justify-between border-t border-gray-150 pt-4 bg-transparent flex-wrap gap-4">
+                    <div className="flex flex-1 justify-between sm:hidden">
+                      <button
+                        onClick={() => setCategoriesPage(prev => Math.max(prev - 1, 1))}
+                        disabled={categoriesPage === 1}
+                        className="px-4 py-2 border border-gray-200 rounded-xl text-xs font-semibold text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                      >
+                        Previous
+                      </button>
+                      <button
+                        onClick={() => setCategoriesPage(prev => Math.min(prev + 1, Math.ceil(filteredCategories.length / itemsPerPage)))}
+                        disabled={categoriesPage === Math.ceil(filteredCategories.length / itemsPerPage)}
+                        className="px-4 py-2 border border-gray-200 rounded-xl text-xs font-semibold text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                      >
+                        Next
+                      </button>
+                    </div>
+                    <div className="hidden sm:flex sm:flex-1 sm:items-center sm:justify-between">
+                      <div>
+                        <p className="text-xs text-gray-500 font-semibold">
+                          Showing <span className="text-gray-800 font-bold">{Math.min((categoriesPage - 1) * itemsPerPage + 1, filteredCategories.length)}</span> to{' '}
+                          <span className="text-gray-800 font-bold">{Math.min(categoriesPage * itemsPerPage, filteredCategories.length)}</span> of{' '}
+                          <span className="text-gray-800 font-bold">{filteredCategories.length}</span> entries
+                        </p>
+                      </div>
+                      <div>
+                        <nav className="isolate inline-flex -space-x-px rounded-xl shadow-sm border border-gray-200 overflow-hidden" aria-label="Pagination">
+                          <button
+                            onClick={() => setCategoriesPage(prev => Math.max(prev - 1, 1))}
+                            disabled={categoriesPage === 1}
+                            className="relative inline-flex items-center px-3 py-2 text-gray-400 hover:bg-gray-50 bg-white disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                          >
+                            &lt;
+                          </button>
+                          {Array.from({ length: Math.ceil(filteredCategories.length / itemsPerPage) }, (_, i) => i + 1).map(page => (
+                            <button
+                              key={page}
+                              onClick={() => setCategoriesPage(page)}
+                              className={`relative inline-flex items-center px-3.5 py-2 text-xs font-bold transition-all border-r border-gray-200 last:border-0 ${
+                                categoriesPage === page
+                                  ? 'bg-blue-600 text-white'
+                                  : 'text-gray-700 hover:bg-gray-50 bg-white'
+                              }`}
+                            >
+                              {page}
+                            </button>
+                          ))}
+                          <button
+                            onClick={() => setCategoriesPage(prev => Math.min(prev + 1, Math.ceil(filteredCategories.length / itemsPerPage)))}
+                            disabled={categoriesPage === Math.ceil(filteredCategories.length / itemsPerPage)}
+                            className="relative inline-flex items-center px-3 py-2 text-gray-400 hover:bg-gray-50 bg-white disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                          >
+                            &gt;
+                          </button>
+                        </nav>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </>
@@ -668,18 +740,82 @@ export default function AdminCategories() {
                 {!search && <p className="text-sm mt-1">Click <strong>Add Badge</strong> to create your first custom badge</p>}
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <AnimatePresence>
-                  {filteredBadges.map(badge => (
-                    <BadgeCard
-                      key={badge._id}
-                      badge={badge}
-                      onUpdated={handleBadgeUpdated}
-                      onDeleted={handleBadgeDeleted}
-                      onError={msg => notify(msg, 'error')}
-                    />
-                  ))}
-                </AnimatePresence>
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <AnimatePresence>
+                    {filteredBadges.slice((badgesPage - 1) * itemsPerPage, badgesPage * itemsPerPage).map(badge => (
+                      <BadgeCard
+                        key={badge._id}
+                        badge={badge}
+                        onUpdated={handleBadgeUpdated}
+                        onDeleted={handleBadgeDeleted}
+                        onError={msg => notify(msg, 'error')}
+                      />
+                    ))}
+                  </AnimatePresence>
+                </div>
+
+                {/* Badges Pagination Controls */}
+                {filteredBadges.length > itemsPerPage && (
+                  <div className="flex items-center justify-between border-t border-gray-150 pt-4 bg-transparent flex-wrap gap-4">
+                    <div className="flex flex-1 justify-between sm:hidden">
+                      <button
+                        onClick={() => setBadgesPage(prev => Math.max(prev - 1, 1))}
+                        disabled={badgesPage === 1}
+                        className="px-4 py-2 border border-gray-200 rounded-xl text-xs font-semibold text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                      >
+                        Previous
+                      </button>
+                      <button
+                        onClick={() => setBadgesPage(prev => Math.min(prev + 1, Math.ceil(filteredBadges.length / itemsPerPage)))}
+                        disabled={badgesPage === Math.ceil(filteredBadges.length / itemsPerPage)}
+                        className="px-4 py-2 border border-gray-200 rounded-xl text-xs font-semibold text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                      >
+                        Next
+                      </button>
+                    </div>
+                    <div className="hidden sm:flex sm:flex-1 sm:items-center sm:justify-between">
+                      <div>
+                        <p className="text-xs text-gray-500 font-semibold">
+                          Showing <span className="text-gray-800 font-bold">{Math.min((badgesPage - 1) * itemsPerPage + 1, filteredBadges.length)}</span> to{' '}
+                          <span className="text-gray-800 font-bold">{Math.min(badgesPage * itemsPerPage, filteredBadges.length)}</span> of{' '}
+                          <span className="text-gray-800 font-bold">{filteredBadges.length}</span> entries
+                        </p>
+                      </div>
+                      <div>
+                        <nav className="isolate inline-flex -space-x-px rounded-xl shadow-sm border border-gray-200 overflow-hidden" aria-label="Pagination">
+                          <button
+                            onClick={() => setBadgesPage(prev => Math.max(prev - 1, 1))}
+                            disabled={badgesPage === 1}
+                            className="relative inline-flex items-center px-3 py-2 text-gray-400 hover:bg-gray-50 bg-white disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                          >
+                            &lt;
+                          </button>
+                          {Array.from({ length: Math.ceil(filteredBadges.length / itemsPerPage) }, (_, i) => i + 1).map(page => (
+                            <button
+                              key={page}
+                              onClick={() => setBadgesPage(page)}
+                              className={`relative inline-flex items-center px-3.5 py-2 text-xs font-bold transition-all border-r border-gray-200 last:border-0 ${
+                                badgesPage === page
+                                  ? 'bg-blue-600 text-white'
+                                  : 'text-gray-700 hover:bg-gray-50 bg-white'
+                              }`}
+                            >
+                              {page}
+                            </button>
+                          ))}
+                          <button
+                            onClick={() => setBadgesPage(prev => Math.min(prev + 1, Math.ceil(filteredBadges.length / itemsPerPage)))}
+                            disabled={badgesPage === Math.ceil(filteredBadges.length / itemsPerPage)}
+                            className="relative inline-flex items-center px-3 py-2 text-gray-400 hover:bg-gray-50 bg-white disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                          >
+                            &gt;
+                          </button>
+                        </nav>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </>

@@ -59,8 +59,41 @@ export default function About() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="w-10 h-10 border-4 border-primary-200 border-t-primary-600 rounded-full animate-spin" />
+      <div className="min-h-screen bg-gray-50 animate-pulse">
+        {/* Hero Banner Skeleton */}
+        <div className="bg-gradient-to-r from-gray-200 to-gray-300 py-16 px-4">
+          <div className="max-w-4xl mx-auto space-y-4">
+            <div className="h-4 bg-gray-300 rounded w-28 mx-auto" />
+            <div className="h-8 bg-gray-300 rounded w-3/4 mx-auto" />
+            <div className="h-4 bg-gray-300 rounded w-5/6 mx-auto" />
+          </div>
+        </div>
+
+        {/* Vision/Mission/Values Cards Skeleton */}
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-6">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {[1, 2, 3].map(x => (
+              <div key={x} className="bg-white rounded-3xl p-6 shadow-sm border border-gray-105 h-44 space-y-3">
+                <div className="w-10 h-10 bg-gray-200 rounded-full" />
+                <div className="h-5 bg-gray-200 rounded w-1/3" />
+                <div className="h-4 bg-gray-200 rounded w-full" />
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Story Section Skeleton */}
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12">
+            <div className="lg:col-span-7 space-y-4">
+              <div className="h-6 bg-gray-200 rounded w-1/4" />
+              <div className="h-4 bg-gray-200 rounded w-full" />
+              <div className="h-4 bg-gray-200 rounded w-5/6" />
+              <div className="h-4 bg-gray-200 rounded w-4/5" />
+            </div>
+            <div className="lg:col-span-5 bg-white rounded-3xl p-6 shadow-sm border border-gray-100 h-44 shrink-0" />
+          </div>
+        </div>
       </div>
     );
   }

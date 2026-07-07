@@ -204,6 +204,72 @@ export default function Home() {
     loadHomeData();
   }, []);
 
+  if (loading) {
+    return (
+      <div className="bg-white min-h-screen animate-pulse">
+        {/* Hero Section Skeleton */}
+        <section className="pt-3 pb-6">
+          <div className="w-full px-4 lg:px-6">
+            <div className="flex flex-col lg:flex-row gap-4 items-stretch">
+              <div className="flex-1 rounded-3xl bg-gray-200 h-[480px] md:h-[560px] lg:h-[520px]" />
+              <div className="w-full lg:w-[380px] flex flex-col gap-4">
+                <div className="bg-gray-200 rounded-3xl h-[252px] lg:h-[252px]" />
+                <div className="bg-gray-200 rounded-3xl h-[252px] lg:h-[252px]" />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Feature Badges Skeleton */}
+        <section className="py-8 bg-gray-50 border-y border-gray-100">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
+              {[1, 2, 3, 4].map(x => (
+                <div key={x} className="flex items-center gap-3">
+                  <div className="w-10.5 h-10.5 bg-gray-200 rounded-full shrink-0" />
+                  <div className="space-y-1.5 flex-grow">
+                    <div className="h-4 bg-gray-200 rounded w-2/3" />
+                    <div className="h-3 bg-gray-200 rounded w-1/2" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Categories Section Skeleton */}
+        <section className="py-12">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="h-6 bg-gray-200 rounded w-48 mb-8" />
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
+              {[1, 2, 3, 4, 5, 6].map(x => (
+                <div key={x} className="bg-gray-200 rounded-2xl h-24" />
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Featured Products Section Skeleton */}
+        <section className="py-12 bg-gray-50">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="h-6 bg-gray-200 rounded w-48 mb-8" />
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+              {[1, 2, 3, 4].map(x => (
+                <div key={x} className="bg-white border border-gray-100 rounded-2xl p-5 h-[320px] space-y-4">
+                  <div className="bg-gray-200 rounded-xl h-44 w-full" />
+                  <div className="space-y-2">
+                    <div className="h-3 bg-gray-200 rounded w-1/3" />
+                    <div className="h-4 bg-gray-200 rounded w-3/4" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      </div>
+    );
+  }
+
   return (
     <div className="bg-white min-h-screen">
       {/* ── HERO & PROMO SECTION ── */}

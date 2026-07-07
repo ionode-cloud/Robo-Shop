@@ -465,22 +465,61 @@ export default function Checkout() {
   const [orderDone, setOrderDone] = useState(false);
   const [orderId, setOrderId] = useState('');
   const [deliveryFee, setDeliveryFee] = useState(100);
+  const [isExpress, setIsExpress] = useState(false);
+  const [estDays, setEstDays] = useState(4);
+  const [delZone, setDelZone] = useState('');
 
   useEffect(() => {
     const fetchCalculatedFee = async () => {
       const selectedAddress = addresses[selectedIdx];
-      const city = selectedAddress ? selectedAddress.city : 'default';
+      if (!selectedAddress) return;
       try {
-        const { data } = await api.get(`/delivery-fees/calculate?city=${encodeURIComponent(city)}`);
-        setDeliveryFee(data.fee);
+        // Fetch Settings & Zone Details
+        const [settingsRes, zoneRes] = await Promise.allSettled([
+          api.get('/delivery-settings'),
+          api.get(`/delivery-zones/match/${selectedAddress.pincode}`)
+        ]);
+
+        let fee = 40;
+        let days = 4;
+        let zone = 'Rest of India';
+        let freeMin = 500;
+
+        if (settingsRes.status === 'fulfilled') {
+          const s = settingsRes.value.data.settings;
+          fee = s.shippingCharge;
+          days = s.standardDeliveryDays;
+          freeMin = s.freeDeliveryMinOrder;
+          if (isExpress) {
+            days = s.expressDeliveryDays;
+          }
+        }
+
+        if (zoneRes.status === 'fulfilled' && zoneRes.value.data?.zone) {
+          const z = zoneRes.value.data.zone;
+          zone = z.state;
+          if (!isExpress) {
+            days = z.deliveryDays;
+          }
+        }
+
+        // Apply Free Delivery rule
+        if (subtotal >= freeMin) {
+          setDeliveryFee(0);
+        } else {
+          setDeliveryFee(fee);
+        }
+        setEstDays(days);
+        setDelZone(zone);
       } catch (err) {
-        console.error('Failed to calculate delivery fee:', err);
-        setDeliveryFee(100); // Fallback
+        console.error('Failed to calculate delivery details:', err);
+        setDeliveryFee(40);
+        setEstDays(4);
       }
     };
 
     fetchCalculatedFee();
-  }, [addresses, selectedIdx]);
+  }, [addresses, selectedIdx, isExpress, subtotal]);
 
   const shipping = deliveryFee;
   const couponAmt = couponDiscount;
@@ -538,6 +577,7 @@ export default function Checkout() {
         },
         paymentMethod: 'COD',
         couponCode: coupon || '',
+        isExpress: isExpress,
       };
 
       if (token) {
@@ -816,6 +856,27 @@ export default function Checkout() {
                             </div>
                           );
                         })}
+                      </div>
+
+                      {/* Express Shipping Option */}
+                      <div className="border border-gray-100 rounded-lg p-4 bg-gray-50/50 mb-4 flex items-center justify-between">
+                        <label className="flex items-center gap-3 cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={isExpress}
+                            onChange={e => setIsExpress(e.target.checked)}
+                            className="rounded border-gray-300 text-primary-600 focus:ring-primary-500/20 w-4 h-4"
+                          />
+                          <div>
+                            <p className="text-sm font-bold text-gray-800">Upgrade to Express Delivery</p>
+                            <p className="text-xs text-gray-500 mt-0.5">
+                              Deliver in <strong>{estDays} Days</strong> ({delZone ? `Zone: ${delZone}` : 'Rest of India'})
+                            </p>
+                          </div>
+                        </label>
+                        <span className="text-[10px] bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full font-bold uppercase tracking-wider">
+                          Fastest
+                        </span>
                       </div>
 
                       {/* Order summary inline */}

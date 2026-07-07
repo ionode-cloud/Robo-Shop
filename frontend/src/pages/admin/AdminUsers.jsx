@@ -1,33 +1,55 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { FiSearch, FiUserCheck, FiUserX } from 'react-icons/fi';
+import { FiSearch, FiTrash2 } from 'react-icons/fi';
 import api from '../../lib/api';
+import { getSocket } from '../../lib/socket';
 import AdminHeader from '../../components/admin/AdminHeader';
 
 export default function AdminUsers() {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 50;
 
   const fetchUsers = async (q = '') => {
     setLoading(true);
     try {
       const token = localStorage.getItem('admin_token');
-      const url = q ? `/admin/users?search=${q}` : `/admin/users`;
+      const url = q ? `/admin/users?search=${q}&limit=1000` : `/admin/users?limit=1000`;
       const { data } = await api.get(url, { headers: { Authorization: `Bearer ${token}` } });
       setUsers(data.users || []);
     } catch { setUsers([]); }
     finally { setLoading(false); }
   };
 
-  useEffect(() => { fetchUsers(); }, []);
+  useEffect(() => {
+    fetchUsers();
+    
+    // Connect socket and listen for live updates
+    const socket = getSocket();
+    socket.on('users_update', () => {
+      fetchUsers(search);
+    });
 
-  const toggle = async (id) => {
+    return () => {
+      socket.off('users_update');
+    };
+  }, [search]);
+
+  useEffect(() => { setCurrentPage(1); }, [search]);
+
+  const removeUser = async (id) => {
+    if (!window.confirm('Are you sure you want to permanently delete this user? This action cannot be undone.')) {
+      return;
+    }
     try {
       const token = localStorage.getItem('admin_token');
-      await api.patch(`/admin/users/${id}/toggle`, {}, { headers: { Authorization: `Bearer ${token}` } });
+      await api.delete(`/admin/users/${id}`, { headers: { Authorization: `Bearer ${token}` } });
       fetchUsers(search);
-    } catch { alert('Failed'); }
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to delete user');
+    }
   };
 
   const filtered = users.filter(u =>
@@ -73,7 +95,7 @@ export default function AdminUsers() {
                 <tbody className="divide-y divide-gray-50">
                   {filtered.length===0 ? (
                     <tr><td colSpan={7} className="text-center py-12 text-gray-400 text-sm">No users found</td></tr>
-                  ) : filtered.map(u=>(
+                  ) : filtered.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage).map(u=>(
                     <motion.tr key={u._id} initial={{opacity:0}} animate={{opacity:1}} className="hover:bg-gray-50/50 transition-colors">
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-3">
@@ -94,15 +116,77 @@ export default function AdminUsers() {
                       </td>
                       <td className="px-4 py-3 text-gray-400 text-xs">{new Date(u.createdAt).toLocaleDateString('en-IN')}</td>
                       <td className="px-4 py-3">
-                        <button onClick={()=>toggle(u._id)} title={u.isActive?'Deactivate':'Activate'}
-                          className={`w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${u.isActive?'bg-red-50 text-red-500 hover:bg-red-100':'bg-green-50 text-green-600 hover:bg-green-100'}`}>
-                          {u.isActive ? <FiUserX className="text-sm"/> : <FiUserCheck className="text-sm"/>}
+                        <button onClick={()=>removeUser(u._id)} title="Delete User"
+                          className="w-8 h-8 rounded-lg flex items-center justify-center bg-red-50 text-red-500 hover:bg-red-100 transition-colors">
+                          <FiTrash2 className="text-sm"/>
                         </button>
                       </td>
                     </motion.tr>
                   ))}
                 </tbody>
               </table>
+              
+              {/* Pagination Controls */}
+              {filtered.length > itemsPerPage && (
+                <div className="flex items-center justify-between border-t border-gray-100 px-6 py-4 bg-white rounded-b-2xl flex-wrap gap-4">
+                  <div className="flex flex-1 justify-between sm:hidden">
+                    <button
+                      onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
+                      disabled={currentPage === 1}
+                      className="px-4 py-2 border border-gray-200 rounded-xl text-xs font-semibold text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                    >
+                      Previous
+                    </button>
+                    <button
+                      onClick={() => setCurrentPage(prev => Math.min(prev + 1, Math.ceil(filtered.length / itemsPerPage)))}
+                      disabled={currentPage === Math.ceil(filtered.length / itemsPerPage)}
+                      className="px-4 py-2 border border-gray-200 rounded-xl text-xs font-semibold text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                    >
+                      Next
+                    </button>
+                  </div>
+                  <div className="hidden sm:flex sm:flex-1 sm:items-center sm:justify-between">
+                    <div>
+                      <p className="text-xs text-gray-500 font-semibold">
+                        Showing <span className="text-gray-800 font-bold">{Math.min((currentPage - 1) * itemsPerPage + 1, filtered.length)}</span> to{' '}
+                        <span className="text-gray-800 font-bold">{Math.min(currentPage * itemsPerPage, filtered.length)}</span> of{' '}
+                        <span className="text-gray-800 font-bold">{filtered.length}</span> entries
+                      </p>
+                    </div>
+                    <div>
+                      <nav className="isolate inline-flex -space-x-px rounded-xl shadow-sm border border-gray-200 overflow-hidden" aria-label="Pagination">
+                        <button
+                          onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
+                          disabled={currentPage === 1}
+                          className="relative inline-flex items-center px-3 py-2 text-gray-400 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                        >
+                          &lt;
+                        </button>
+                        {Array.from({ length: Math.ceil(filtered.length / itemsPerPage) }, (_, i) => i + 1).map(page => (
+                          <button
+                            key={page}
+                            onClick={() => setCurrentPage(page)}
+                            className={`relative inline-flex items-center px-3.5 py-2 text-xs font-bold transition-all border-r border-gray-200 last:border-0 ${
+                              currentPage === page
+                                ? 'bg-blue-600 text-white'
+                                : 'text-gray-700 hover:bg-gray-50 bg-white'
+                            }`}
+                          >
+                            {page}
+                          </button>
+                        ))}
+                        <button
+                          onClick={() => setCurrentPage(prev => Math.min(prev + 1, Math.ceil(filtered.length / itemsPerPage)))}
+                          disabled={currentPage === Math.ceil(filtered.length / itemsPerPage)}
+                          className="relative inline-flex items-center px-3 py-2 text-gray-400 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                        >
+                          &gt;
+                        </button>
+                      </nav>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
