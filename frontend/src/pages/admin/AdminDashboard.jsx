@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { FiUsers, FiBox, FiShoppingBag, FiDollarSign, FiClock, FiDownload, FiTrendingUp } from 'react-icons/fi';
 import api from '../../lib/api';
+import { getSocket } from '../../lib/socket';
 import AdminHeader from '../../components/admin/AdminHeader';
 
 const STATUS_COLORS = {
@@ -314,19 +315,34 @@ export default function AdminDashboard() {
   const [soldMonths, setSoldMonths] = useState(6);
   const [loadingSold, setLoadingSold] = useState(true);
 
-  // Fetch basic overall card stats and recent orders
+  // Fetch basic overall card stats and recent orders + Socket.IO real-time refresh
   useEffect(() => {
-    setLoadingOrders(true);
-    const token = localStorage.getItem('admin_token');
-    api.get(`/admin/stats`, { headers: { Authorization: `Bearer ${token}` } })
-      .then(({ data }) => {
-        setStats(data.stats);
-        setRecentOrders(data.recentOrders || []);
-      })
-      .catch(() => {
-        setStats({ totalUsers: 0, totalProducts: 0, totalOrders: 0, totalRevenue: 0 });
-      })
-      .finally(() => setLoadingOrders(false));
+    const loadMainStats = () => {
+      setLoadingOrders(true);
+      const token = localStorage.getItem('admin_token');
+      api.get(`/admin/stats`, { headers: { Authorization: `Bearer ${token}` } })
+        .then(({ data }) => {
+          setStats(data.stats);
+          setRecentOrders(data.recentOrders || []);
+        })
+        .catch(() => {
+          setStats({ totalUsers: 0, totalProducts: 0, totalOrders: 0, totalRevenue: 0 });
+        })
+        .finally(() => setLoadingOrders(false));
+    };
+
+    loadMainStats();
+
+    const socket = getSocket();
+    const handleUpdate = () => loadMainStats();
+    socket.on('orders_update', handleUpdate);
+    socket.on('products_update', handleUpdate);
+    socket.on('users_update', handleUpdate);
+    return () => {
+      socket.off('orders_update', handleUpdate);
+      socket.off('products_update', handleUpdate);
+      socket.off('users_update', handleUpdate);
+    };
   }, []);
 
   // Fetch Monthly Revenue (runs on range dropdown changes)
@@ -446,7 +462,7 @@ export default function AdminDashboard() {
                 <tbody className="divide-y divide-gray-50">
                   {recentOrders.map(o => (
                     <tr key={o._id} className="hover:bg-gray-50/50 transition-colors">
-                      <td className="px-5 py-3 font-mono text-xs text-gray-500">#{o._id.slice(-6).toUpperCase()}</td>
+                      <td className="px-5 py-3 font-mono text-xs font-bold text-primary-600">{o.orderNumber || `RoBo-IND-${o._id.slice(-6).toUpperCase()}`}</td>
                       <td className="px-5 py-3 font-medium text-gray-800">{o.user?.fullName || '—'}</td>
                       <td className="px-5 py-3 font-semibold text-gray-800">₹{o.totalAmount?.toLocaleString('en-IN')}</td>
                       <td className="px-5 py-3">

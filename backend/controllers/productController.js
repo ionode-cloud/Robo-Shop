@@ -61,11 +61,21 @@ const createProduct = async (req, res) => {
 /* ── PUT /api/products/:id (Admin) ── */
 const updateProduct = async (req, res) => {
   try {
+    const { createLowStockNotification } = require('./notificationController');
     const product = await Product.findByIdAndUpdate(req.params.id, req.body, {
       new: true,
       runValidators: true,
     });
     if (!product) return res.status(404).json({ success: false, message: 'Product not found' });
+
+    if (product.stockQty !== undefined) {
+      if (product.stockQty === 0) product.stock = 'Out of Stock';
+      else if (product.stockQty <= 5) product.stock = 'Limited';
+      else product.stock = 'In Stock';
+      await product.save();
+      await createLowStockNotification(product, product.stockQty);
+    }
+
     emitUpdate('products_update', { action: 'update', productId: product._id });
     res.status(200).json({ success: true, product });
   } catch (error) {

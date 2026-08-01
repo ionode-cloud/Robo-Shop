@@ -260,11 +260,75 @@ const deleteUser = async (req, res) => {
   }
 };
 
+/* ── GET /api/admin/revenue (Admin — Revenue, Payment Bills & Returns) ── */
+const getRevenueStats = async (req, res) => {
+  try {
+    const orders = await Order.find()
+      .populate('user', 'fullName email mobile')
+      .sort({ createdAt: -1 });
+
+    let grossRevenue = 0;
+    let refundedAmount = 0;
+    let pendingAmount = 0;
+    let paidCount = 0;
+    let pendingCount = 0;
+    let refundedCount = 0;
+
+    const payments = [];
+    const returns = [];
+
+    orders.forEach(o => {
+      const isReturned = o.orderStatus === 'Returned';
+      const isCancelled = o.orderStatus === 'Cancelled';
+
+      if (!isCancelled) {
+        grossRevenue += (o.totalAmount || 0);
+      }
+
+      if (isReturned || o.paymentStatus === 'Refunded') {
+        refundedAmount += (o.totalAmount || 0);
+        refundedCount++;
+        returns.push(o);
+      }
+
+      if (o.paymentStatus === 'Paid') {
+        paidCount++;
+      } else if (o.paymentStatus === 'Pending') {
+        pendingAmount += (o.totalAmount || 0);
+        pendingCount++;
+      }
+
+      payments.push(o);
+    });
+
+    const netRevenue = Math.max(0, grossRevenue - refundedAmount);
+
+    res.status(200).json({
+      success: true,
+      stats: {
+        grossRevenue,
+        netRevenue,
+        refundedAmount,
+        pendingAmount,
+        paidCount,
+        pendingCount,
+        refundedCount,
+        totalOrders: orders.length
+      },
+      payments,
+      returns
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
 module.exports = {
   getAllUsers,
   getUser,
   toggleUser,
   getDashboardStats,
+  getRevenueStats,
   getAllAdmins,
   createAdmin,
   updateAdmin,

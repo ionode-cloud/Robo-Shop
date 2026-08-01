@@ -1,4 +1,5 @@
 const SiteContent = require('../models/SiteContent');
+const { emitUpdate } = require('../config/socket');
 
 // Default page configurations
 const DEFAULT_CONTENT = {
@@ -224,6 +225,7 @@ exports.updateContentByKey = async (req, res) => {
       await content.save();
     }
 
+    emitUpdate('site_content_update', { key, action: 'update' });
     res.json({ success: true, message: `${key.toUpperCase()} configuration saved successfully!`, data: content.data });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });

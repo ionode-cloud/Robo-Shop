@@ -32,9 +32,12 @@ const orderSchema = new mongoose.Schema(
     shippingAddress: addressSchema,
     paymentMethod: {
       type: String,
-      enum: ['COD', 'UPI', 'Card', 'NetBanking'],
+      enum: ['COD', 'Razorpay', 'UPI', 'Card', 'NetBanking'],
       default: 'COD',
     },
+    razorpayOrderId: { type: String, default: '' },
+    razorpayPaymentId: { type: String, default: '' },
+    razorpaySignature: { type: String, default: '' },
     paymentStatus: {
       type: String,
       enum: ['Pending', 'Paid', 'Failed', 'Refunded'],
@@ -45,6 +48,7 @@ const orderSchema = new mongoose.Schema(
       enum: ['Placed', 'Confirmed', 'Processing', 'Packed', 'Shipped', 'Out for Delivery', 'Delivered', 'Delayed', 'Cancelled', 'Returned'],
       default: 'Placed',
     },
+    orderNumber: { type: String, default: '' },
     subtotal: { type: Number, required: true },
     couponCode: { type: String, default: '' },
     couponDiscount: { type: Number, default: 0 },
@@ -52,9 +56,12 @@ const orderSchema = new mongoose.Schema(
     totalAmount: { type: Number, required: true },
     notes: { type: String, default: '' },
     
-    // Delivery Management & Estimated Calculations
+    // Delivery & Workflow Dates
     orderDate: { type: Date, default: Date.now },
+    shippingDate: { type: Date },
+    expectedDeliveryDate: { type: Date },
     estimatedDeliveryDate: { type: Date },
+    deliveredDate: { type: Date },
     actualDeliveryDate: { type: Date },
     deliveryDays: { type: Number, default: 4 },
     delayDays: { type: Number, default: 0 },
@@ -68,6 +75,17 @@ const orderSchema = new mongoose.Schema(
     city: { type: String, default: '' },
     state: { type: String, default: '' },
     isExpress: { type: Boolean, default: false },
+
+    // Cancellation & Return workflow fields
+    cancelledDate: { type: Date },
+    cancelledBy: { type: String, default: '' },
+    cancellationReason: { type: String, default: '' },
+    returnRequestDate: { type: Date },
+    returnDate: { type: Date },
+    returnCompletedDate: { type: Date },
+    returnReason: { type: String, default: '' },
+    returnStatus: { type: String, enum: ['None', 'Requested', 'Approved', 'Rejected', 'Completed'], default: 'None' },
+    refundStatus: { type: String, enum: ['N/A', 'Pending', 'Processed', 'Refunded'], default: 'N/A' },
 
     // Tracking & Delay logs
     trackingHistory: [
@@ -87,7 +105,6 @@ const orderSchema = new mongoose.Schema(
         updatedAt: { type: Date, default: Date.now }
       }
     ],
-    returnReason: { type: String, default: '' },
     returnImage: { type: String, default: '' },
     returnRejectReason: { type: String, default: '' },
     refundMethod: { type: String, enum: ['Original', 'Bank'], default: 'Original' },
@@ -100,5 +117,12 @@ const orderSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+orderSchema.pre('save', function (next) {
+  if (!this.orderNumber && this._id) {
+    this.orderNumber = `RoBo-IND-${this._id.toString().slice(-6).toUpperCase()}`;
+  }
+  next();
+});
 
 module.exports = mongoose.model('Order', orderSchema);

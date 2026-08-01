@@ -1,29 +1,29 @@
 import { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { FiSearch, FiEye, FiTruck, FiAlertTriangle, FiCheck, FiX, FiLayers } from 'react-icons/fi';
+import { motion } from 'framer-motion';
+import { FiSearch, FiEye, FiAlertTriangle, FiX, FiShoppingBag, FiBox, FiClock, FiCheckCircle } from 'react-icons/fi';
 import { useNavigate } from 'react-router-dom';
 import api from '../../lib/api';
 import { getSocket } from '../../lib/socket';
 import AdminHeader from '../../components/admin/AdminHeader';
 
 const STATUS_STYLE = {
-  Placed: 'bg-blue-100 text-blue-700',
-  Confirmed: 'bg-indigo-100 text-indigo-700',
-  Processing: 'bg-amber-100 text-amber-700',
-  Packed: 'bg-orange-100 text-orange-700',
-  Shipped: 'bg-purple-100 text-purple-700',
-  'Out for Delivery': 'bg-pink-100 text-pink-700',
-  Delivered: 'bg-green-100 text-green-700',
-  Delayed: 'bg-red-100 text-red-700',
-  Cancelled: 'bg-gray-100 text-gray-700',
-  Returned: 'bg-rose-100 text-rose-700',
+  Placed: 'bg-blue-50 text-blue-700 border border-blue-200/60',
+  Confirmed: 'bg-indigo-50 text-indigo-700 border border-indigo-200/60',
+  Processing: 'bg-amber-50 text-amber-700 border border-amber-200/60',
+  Packed: 'bg-orange-50 text-orange-700 border border-orange-200/60',
+  Shipped: 'bg-purple-50 text-purple-700 border border-purple-200/60',
+  'Out for Delivery': 'bg-pink-50 text-pink-700 border border-pink-200/60',
+  Delivered: 'bg-emerald-50 text-emerald-700 border border-emerald-200/60',
+  Delayed: 'bg-rose-50 text-rose-700 border border-rose-200/60',
+  Cancelled: 'bg-gray-100 text-gray-600 border border-gray-200/60',
+  Returned: 'bg-rose-50 text-rose-700 border border-rose-200/60',
 };
 
 const PAY_STYLE = {
-  Pending: 'bg-amber-100 text-amber-700',
-  Paid: 'bg-green-100 text-green-700',
-  Failed: 'bg-red-100 text-red-700',
-  Refunded: 'bg-gray-100 text-gray-700',
+  Pending: 'bg-amber-50 text-amber-700 border border-amber-200/60',
+  Paid: 'bg-emerald-50 text-emerald-700 border border-emerald-200/60',
+  Failed: 'bg-rose-50 text-rose-700 border border-rose-200/60',
+  Refunded: 'bg-gray-100 text-gray-600 border border-gray-200/60',
 };
 
 export default function AdminOrders({ status }) {
@@ -32,7 +32,7 @@ export default function AdminOrders({ status }) {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 50;
+  const itemsPerPage = 25;
 
   const fetchOrders = async () => {
     setLoading(true);
@@ -44,10 +44,10 @@ export default function AdminOrders({ status }) {
       }
       const { data } = await api.get(url, { headers: { Authorization: `Bearer ${token}` } });
       setOrders(data.orders || []);
-    } catch { 
-      setOrders([]); 
-    } finally { 
-      setLoading(false); 
+    } catch {
+      setOrders([]);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -59,15 +59,15 @@ export default function AdminOrders({ status }) {
     const handleUpdate = () => {
       fetchOrders();
     };
-    
+
     socket.on('orders_update', handleUpdate);
     return () => {
       socket.off('orders_update', handleUpdate);
     };
   }, [status]);
 
-  useEffect(() => { 
-    setCurrentPage(1); 
+  useEffect(() => {
+    setCurrentPage(1);
   }, [search, status]);
 
   const handleCancelOrder = async (id) => {
@@ -85,8 +85,8 @@ export default function AdminOrders({ status }) {
 
   const filtered = orders.filter(o => {
     const term = search.toLowerCase();
-    const orderId = o._id.toLowerCase();
-    const customer = (o.user?.fullName || '').toLowerCase();
+    const orderId = (o.orderNumber || `robo-ind-${o._id.slice(-6)}`).toLowerCase();
+    const customer = (o.user?.fullName || o.shippingAddress?.fullName || '').toLowerCase();
     const mobile = (o.user?.mobile || o.shippingAddress?.mobile || '').toLowerCase();
     const city = (o.shippingAddress?.city || '').toLowerCase();
     const state = (o.shippingAddress?.state || '').toLowerCase();
@@ -103,145 +103,184 @@ export default function AdminOrders({ status }) {
     return Math.ceil(diff / (1000 * 60 * 60 * 24));
   };
 
+  const totalPages = Math.ceil(filtered.length / itemsPerPage);
+  const currentOrders = filtered.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+
   return (
     <div className="min-h-screen bg-gray-50/50">
-      <AdminHeader title={status ? `${status} Orders` : 'All Orders'} />
-      
-      <div className="p-6">
+      <AdminHeader title={status ? `${status} Orders` : 'All Orders & Logistics'} />
+
+      <div className="p-4 sm:p-6 max-w-[1600px] mx-auto space-y-5">
         
-        {/* Searchbar */}
-        <div className="relative max-w-sm w-full mb-5">
-          <FiSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 text-sm" />
-          <input
-            className="w-full pl-10 pr-4 py-2.5 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all shadow-sm font-semibold"
-            placeholder="Search ID, customer, PIN, mobile, city..."
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-          />
+        {/* Top Control Bar: Search + Stats Badges */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-gray-200/80 shadow-xs">
+          {/* Search Box */}
+          <div className="relative flex-1 max-w-md">
+            <FiSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 text-base" />
+            <input
+              className="w-full pl-10 pr-4 py-2.5 bg-gray-50/80 border border-gray-200 rounded-xl text-xs font-semibold text-gray-800 placeholder-gray-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all"
+              placeholder="Search by Order ID, Customer, Phone, City or PIN..."
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+            />
+            {search && (
+              <button
+                onClick={() => setSearch('')}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-xs"
+              >
+                <FiX />
+              </button>
+            )}
+          </div>
+
+          {/* Stat Pills */}
+          <div className="flex items-center gap-2.5 overflow-x-auto pb-1 sm:pb-0 shrink-0">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 text-blue-700 text-xs font-bold border border-blue-100">
+              <FiShoppingBag className="text-sm" />
+              Total: {orders.length}
+            </span>
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-bold border border-emerald-100">
+              <FiCheckCircle className="text-sm" />
+              Delivered: {orders.filter(o => o.orderStatus === 'Delivered').length}
+            </span>
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 text-amber-700 text-xs font-bold border border-amber-100">
+              <FiClock className="text-sm" />
+              Pending: {orders.filter(o => o.orderStatus === 'Placed' || o.orderStatus === 'Processing').length}
+            </span>
+          </div>
         </div>
 
         {/* Orders Table Container */}
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+        <div className="bg-white rounded-2xl border border-gray-200/80 shadow-xs overflow-hidden">
           {loading ? (
-            <div className="flex items-center justify-center py-16">
-              <div className="w-8 h-8 border-2 border-primary-200 border-t-primary-600 rounded-full animate-spin" />
+            <div className="flex flex-col items-center justify-center py-20 gap-3">
+              <div className="w-9 h-9 border-3 border-primary-200 border-t-primary-600 rounded-full animate-spin" />
+              <p className="text-xs text-gray-500 font-semibold">Loading orders data...</p>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-gray-50 border-b border-gray-100 text-xs text-gray-400 uppercase tracking-wide">
-                  <tr>
-                    {['Order ID', 'Customer', 'Products', 'Total Amount', 'Payment', 'Logistics', 'Delivery Location', 'Target Date', 'Days Left', 'Status', 'Actions'].map(h => (
-                      <th key={h} className="text-left px-4 py-3.5 font-semibold whitespace-nowrap">{h}</th>
-                    ))}
+            <div className="overflow-x-auto overflow-y-auto w-full max-h-[350px] admin-sidebar-scroll">
+              <table className="w-full text-left border-collapse">
+                <thead className="sticky top-0 z-10 bg-gray-50/95 backdrop-blur-xs shadow-xs">
+                  <tr className="border-b border-gray-200/80 text-[11px] font-black text-gray-500 uppercase tracking-wider">
+                    <th className="px-3 py-3.5 align-middle text-left whitespace-nowrap">Order ID</th>
+                    <th className="px-3 py-3.5 align-middle text-left whitespace-nowrap">Customer</th>
+                    <th className="px-3 py-3.5 align-middle text-left whitespace-nowrap">Items</th>
+                    <th className="px-3 py-3.5 align-middle text-left whitespace-nowrap">Total Amount</th>
+                    <th className="px-3 py-3.5 align-middle text-left whitespace-nowrap">Payment</th>
+                    <th className="px-3 py-3.5 align-middle text-left whitespace-nowrap">Courier Partner</th>
+                    <th className="px-3 py-3.5 align-middle text-left whitespace-nowrap">Destination</th>
+                    <th className="px-3 py-3.5 align-middle text-center whitespace-nowrap">Target Date</th>
+                    <th className="px-3 py-3.5 align-middle text-center whitespace-nowrap">Status</th>
+                    <th className="px-3 py-3.5 align-middle text-center whitespace-nowrap">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-50">
+                <tbody className="divide-y divide-gray-100 text-xs">
                   {filtered.length === 0 ? (
                     <tr>
-                      <td colSpan={11} className="text-center py-12 text-gray-400 text-sm font-medium">
-                        No orders matching search filter found
+                      <td colSpan={10} className="text-center py-16 text-gray-400 font-medium">
+                        <div className="flex flex-col items-center gap-2">
+                          <FiBox className="text-3xl text-gray-300" />
+                          <p className="text-sm font-bold text-gray-600">No orders found</p>
+                          <p className="text-xs text-gray-400">Try adjusting your search keyword or filters.</p>
+                        </div>
                       </td>
                     </tr>
-                  ) : filtered.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage).map(order => {
-                    const daysLeft = getRemainingDays(order.estimatedDeliveryDate, order.orderStatus);
+                  ) : currentOrders.map(order => {
+                    const customerName = order.user?.fullName || order.shippingAddress?.fullName || 'Guest User';
+                    const customerPhone = order.user?.mobile || order.shippingAddress?.mobile || 'N/A';
+
                     return (
-                      <motion.tr
+                      <tr
                         key={order._id}
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        className="hover:bg-gray-50/50 transition-colors"
+                        className="hover:bg-blue-50/30 transition-colors group"
                       >
-                        {/* ID */}
-                        <td className="px-4 py-3.5">
-                          <span className="font-mono text-xs font-bold text-gray-800 uppercase">
-                            #{order._id.slice(-6)}
-                          </span>
+                        {/* Order ID */}
+                        <td className="px-3 py-3.5 align-middle font-mono text-xs font-bold text-primary-600 whitespace-nowrap">
+                          {order.orderNumber || `RoBo-IND-${order._id.slice(-6).toUpperCase()}`}
                         </td>
-                        {/* Customer */}
-                        <td className="px-4 py-3.5">
+
+                        {/* Customer Info */}
+                        <td className="px-3 py-3.5 align-middle">
                           <div>
-                            <p className="font-bold text-gray-900 leading-none">{order.user?.fullName || order.shippingAddress?.fullName || 'Guest User'}</p>
-                            <p className="text-[10px] text-gray-400 font-semibold mt-1">{order.user?.mobile || order.shippingAddress?.mobile || 'N/A'}</p>
+                            <p className="font-bold text-gray-900 leading-snug">{customerName}</p>
+                            <p className="text-[11px] text-gray-500 font-medium mt-0.5">{customerPhone}</p>
                           </div>
                         </td>
-                        {/* Products / Qty */}
-                        <td className="px-4 py-3.5">
+
+                        {/* Products */}
+                        <td className="px-3 py-3.5 align-middle">
                           <div className="max-w-[180px]">
-                            <p className="font-semibold text-gray-700 leading-snug truncate">
-                              {order.items?.map(i => i.name).join(', ')}
+                            <p className="font-semibold text-gray-800 leading-snug truncate">
+                              {order.items?.map(i => i.name).join(', ') || 'No Items'}
                             </p>
                             <p className="text-[10px] text-gray-400 font-bold mt-0.5">
-                              Qty: {order.items?.reduce((s, i) => s + i.quantity, 0)} Items
+                              {order.items?.reduce((s, i) => s + i.quantity, 0) || 0} Items
                             </p>
                           </div>
                         </td>
-                        {/* Total Amount */}
-                        <td className="px-4 py-3.5 font-extrabold text-gray-900">
-                          ₹{order.totalAmount?.toLocaleString('en-IN')}
+
+                        {/* Amount */}
+                        <td className="px-3 py-3.5 align-middle font-extrabold text-gray-900 text-sm whitespace-nowrap">
+                          ₹{order.totalAmount?.toLocaleString('en-IN') || 0}
                         </td>
+
                         {/* Payment */}
-                        <td className="px-4 py-3.5">
-                          <div>
-                            <span className="text-[10px] font-bold text-gray-500 uppercase bg-gray-100 px-1.5 py-0.5 rounded mr-1">
-                              {order.paymentMethod}
+                        <td className="px-3 py-3.5 align-middle">
+                          <div className="flex flex-col gap-1 items-start">
+                            <span className="text-[10px] font-black text-gray-600 uppercase bg-gray-100 px-2 py-0.5 rounded-md">
+                              {order.paymentMethod || 'COD'}
                             </span>
-                            <span className={`inline-flex px-1.5 py-0.5 rounded text-[10px] font-bold ${PAY_STYLE[order.paymentStatus] || 'bg-gray-100'}`}>
-                              {order.paymentStatus}
+                            <span className={`inline-flex px-2 py-0.5 rounded-md text-[10px] font-extrabold ${PAY_STYLE[order.paymentStatus] || 'bg-gray-100 text-gray-600'}`}>
+                              {order.paymentStatus || 'Pending'}
                             </span>
                           </div>
                         </td>
+
                         {/* Logistics */}
-                        <td className="px-4 py-3.5">
+                        <td className="px-3 py-3.5 align-middle">
                           <div>
-                            <p className="font-bold text-gray-800 text-xs capitalize leading-none">
+                            <p className="font-bold text-gray-800 text-xs capitalize leading-tight">
                               {order.courierPartner || 'Not Assigned'}
                             </p>
                             {order.trackingNumber && (
-                              <p className="text-[9px] font-mono text-gray-400 mt-1">ID: {order.trackingNumber}</p>
+                              <p className="text-[10px] font-mono text-gray-400 mt-0.5 truncate max-w-[120px]">
+                                {order.trackingNumber}
+                              </p>
                             )}
                           </div>
                         </td>
-                        {/* Location */}
-                        <td className="px-4 py-3.5">
+
+                        {/* Destination */}
+                        <td className="px-3 py-3.5 align-middle">
                           <div>
-                            <p className="font-semibold text-gray-700 leading-none capitalize">
-                              {order.shippingAddress?.city || 'Default'}
+                            <p className="font-bold text-gray-800 text-xs capitalize leading-tight">
+                              {order.shippingAddress?.city || 'N/A'}
                             </p>
-                            <p className="text-[9px] text-gray-400 font-bold mt-1">PIN: {order.shippingAddress?.pincode}</p>
+                            <p className="text-[10px] text-gray-400 font-semibold mt-0.5">
+                              PIN: {order.shippingAddress?.pincode || 'N/A'}
+                            </p>
                           </div>
                         </td>
-                        {/* Estimated Delivery Date */}
-                        <td className="px-4 py-3.5 font-semibold text-xs text-gray-700">
+
+                        {/* Target Date */}
+                        <td className="px-3 py-3.5 align-middle text-center font-semibold text-xs text-gray-700 whitespace-nowrap">
                           {order.estimatedDeliveryDate ? new Date(order.estimatedDeliveryDate).toLocaleDateString('en-IN') : 'N/A'}
                         </td>
-                        {/* Remaining Days */}
-                        <td className="px-4 py-3.5">
-                          {order.orderStatus === 'Delivered' ? (
-                            <span className="text-[10px] text-green-700 font-bold bg-green-50 px-2 py-0.5 rounded-full">Completed</span>
-                          ) : order.orderStatus === 'Cancelled' ? (
-                            <span className="text-[10px] text-gray-500 font-bold bg-gray-100 px-2 py-0.5 rounded-full">Cancelled</span>
-                          ) : daysLeft <= 0 ? (
-                            <span className="text-[10px] text-red-600 font-bold bg-red-50 px-2 py-0.5 rounded-full flex items-center gap-0.5">
-                              <FiAlertTriangle /> Delayed
-                            </span>
-                          ) : (
-                            <span className="text-[10px] text-blue-600 font-bold bg-blue-50 px-2 py-0.5 rounded-full">{daysLeft} Days</span>
-                          )}
-                        </td>
+
                         {/* Order Status */}
-                        <td className="px-4 py-3.5">
-                          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap ${STATUS_STYLE[order.orderStatus] || 'bg-gray-100'}`}>
+                        <td className="px-3 py-3.5 align-middle text-center whitespace-nowrap">
+                          <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-extrabold ${STATUS_STYLE[order.orderStatus] || 'bg-gray-100 text-gray-600'}`}>
                             {order.orderStatus}
                           </span>
                         </td>
+
                         {/* Actions */}
-                        <td className="px-4 py-3.5">
-                          <div className="flex items-center gap-1.5">
+                        <td className="px-3 py-3.5 align-middle text-center whitespace-nowrap">
+                          <div className="flex items-center justify-center gap-1.5">
                             <button
                               onClick={() => navigate(`/admin/orders/detail/${order._id}`)}
-                              title="View Order"
-                              className="w-8 h-8 rounded-lg flex items-center justify-center bg-gray-50 text-gray-500 hover:bg-primary-50 hover:text-primary-600 transition-colors"
+                              title="View Order Details"
+                              className="w-8 h-8 rounded-xl flex items-center justify-center bg-gray-100 text-gray-600 hover:bg-primary-600 hover:text-white transition-all shadow-xs"
                             >
                               <FiEye className="text-sm" />
                             </button>
@@ -249,77 +288,58 @@ export default function AdminOrders({ status }) {
                               <button
                                 onClick={() => handleCancelOrder(order._id)}
                                 title="Cancel Order"
-                                className="w-8 h-8 rounded-lg flex items-center justify-center bg-red-50 text-red-500 hover:bg-red-100 transition-colors"
+                                className="w-8 h-8 rounded-xl flex items-center justify-center bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white transition-all shadow-xs"
                               >
                                 <FiX className="text-sm" />
                               </button>
                             )}
                           </div>
                         </td>
-                      </motion.tr>
+                      </tr>
                     );
                   })}
                 </tbody>
               </table>
 
-              {/* Pagination controls */}
-              {filtered.length > itemsPerPage && (
-                <div className="flex items-center justify-between border-t border-gray-100 px-6 py-4 bg-white rounded-b-2xl flex-wrap gap-4">
-                  <div className="flex flex-1 justify-between sm:hidden">
+              {/* Pagination Controls */}
+              {totalPages > 1 && (
+                <div className="flex items-center justify-between border-t border-gray-200/80 px-6 py-4 bg-gray-50/50 flex-wrap gap-4">
+                  <p className="text-xs text-gray-500 font-semibold">
+                    Showing <span className="text-gray-900 font-bold">{(currentPage - 1) * itemsPerPage + 1}</span> to{' '}
+                    <span className="text-gray-900 font-bold">{Math.min(currentPage * itemsPerPage, filtered.length)}</span> of{' '}
+                    <span className="text-gray-900 font-bold">{filtered.length}</span> orders
+                  </p>
+
+                  <div className="flex items-center gap-1.5">
                     <button
                       onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
                       disabled={currentPage === 1}
-                      className="px-4 py-2 border border-gray-200 rounded-xl text-xs font-semibold text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50 transition-all"
+                      className="px-3 py-1.5 rounded-lg border border-gray-200 text-xs font-bold text-gray-700 bg-white hover:bg-gray-100 disabled:opacity-40 transition-all shadow-xs"
                     >
-                      Previous
+                      Prev
                     </button>
+                    
+                    {Array.from({ length: totalPages }, (_, i) => i + 1).map(page => (
+                      <button
+                        key={page}
+                        onClick={() => setCurrentPage(page)}
+                        className={`w-8 h-8 rounded-lg text-xs font-bold transition-all ${
+                          currentPage === page
+                            ? 'bg-primary-600 text-white shadow-xs'
+                            : 'bg-white border border-gray-200 text-gray-700 hover:bg-gray-100'
+                        }`}
+                      >
+                        {page}
+                      </button>
+                    ))}
+
                     <button
-                      onClick={() => setCurrentPage(prev => Math.min(prev + 1, Math.ceil(filtered.length / itemsPerPage)))}
-                      disabled={currentPage === Math.ceil(filtered.length / itemsPerPage)}
-                      className="px-4 py-2 border border-gray-200 rounded-xl text-xs font-semibold text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50 transition-all"
+                      onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
+                      disabled={currentPage === totalPages}
+                      className="px-3 py-1.5 rounded-lg border border-gray-200 text-xs font-bold text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-40 transition-all shadow-xs"
                     >
                       Next
                     </button>
-                  </div>
-                  <div className="hidden sm:flex sm:flex-1 sm:items-center sm:justify-between">
-                    <div>
-                      <p className="text-xs text-gray-500 font-semibold">
-                        Showing <span className="text-gray-800 font-bold">{Math.min((currentPage - 1) * itemsPerPage + 1, filtered.length)}</span> to{' '}
-                        <span className="text-gray-800 font-bold">{Math.min(currentPage * itemsPerPage, filtered.length)}</span> of{' '}
-                        <span className="text-gray-800 font-bold">{filtered.length}</span> entries
-                      </p>
-                    </div>
-                    <div>
-                      <nav className="isolate inline-flex -space-x-px rounded-xl shadow-sm border border-gray-200 overflow-hidden" aria-label="Pagination">
-                        <button
-                          onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
-                          disabled={currentPage === 1}
-                          className="relative inline-flex items-center px-3 py-2 text-gray-400 hover:bg-gray-50 bg-white disabled:opacity-50 transition-all"
-                        >
-                          &lt;
-                        </button>
-                        {Array.from({ length: Math.ceil(filtered.length / itemsPerPage) }, (_, i) => i + 1).map(page => (
-                          <button
-                            key={page}
-                            onClick={() => setCurrentPage(page)}
-                            className={`relative inline-flex items-center px-3.5 py-2 text-xs font-bold transition-all border-r border-gray-200 last:border-0 ${
-                              currentPage === page
-                                ? 'bg-blue-600 text-white'
-                                : 'text-gray-700 hover:bg-gray-50 bg-white'
-                            }`}
-                          >
-                            {page}
-                          </button>
-                        ))}
-                        <button
-                          onClick={() => setCurrentPage(prev => Math.min(prev + 1, Math.ceil(filtered.length / itemsPerPage)))}
-                          disabled={currentPage === Math.ceil(filtered.length / itemsPerPage)}
-                          className="relative inline-flex items-center px-3 py-2 text-gray-400 hover:bg-gray-50 bg-white disabled:opacity-50 transition-all"
-                        >
-                          &gt;
-                        </button>
-                      </nav>
-                    </div>
                   </div>
                 </div>
               )}

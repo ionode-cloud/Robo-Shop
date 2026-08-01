@@ -10,6 +10,7 @@ import { MdElectricBolt } from 'react-icons/md';
 import { selectCartCount } from '../../store/cartSlice';
 import { selectWishlistCount } from '../../store/wishlistSlice';
 import api, { getMediaUrl } from '../../lib/api';
+import { getSocket } from '../../lib/socket';
 
 const navItems = [
   { label: 'Home', path: '/' },
@@ -55,6 +56,13 @@ export default function Header({ onAuthOpen }) {
       }
     };
     fetchHeaderData();
+
+    const socket = getSocket();
+    const handleUpdate = () => fetchHeaderData();
+    socket.on('site_content_update', handleUpdate);
+    return () => {
+      socket.off('site_content_update', handleUpdate);
+    };
   }, []);
 
   useEffect(() => {

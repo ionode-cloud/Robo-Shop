@@ -16,6 +16,41 @@ const createOrder = async (req, res) => {
       return res.status(400).json({ success: false, message: 'No order items' });
     }
 
+    // 0. STOCK & QUANTITY VALIDATION BEFORE CREATING ORDER
+    for (const item of items) {
+      if (!item.product) {
+        return res.status(400).json({ success: false, message: 'Invalid product in order items.' });
+      }
+      const prod = await Product.findById(item.product);
+      if (!prod) {
+        return res.status(400).json({ success: false, message: 'Product not found.' });
+      }
+
+      // Requirement 1: Max 10 per product check
+      if (item.quantity > 10) {
+        return res.status(400).json({
+          success: false,
+          message: 'Maximum 10 units can be purchased per product.'
+        });
+      }
+
+      // Requirement 2 & 6: Out of stock or Insufficient stock check
+      const currentStock = prod.stockQty !== undefined ? prod.stockQty : 0;
+      if (currentStock <= 0 || prod.stock === 'Out of Stock') {
+        return res.status(400).json({
+          success: false,
+          message: `Out of Stock: Product '${prod.name}' is out of stock.`
+        });
+      }
+
+      if (currentStock < item.quantity) {
+        return res.status(400).json({
+          success: false,
+          message: `Only ${currentStock} items are available in stock.`
+        });
+      }
+    }
+
     const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
 
     // 1. Resolve Delivery Settings and Shipping Charge
@@ -29,7 +64,7 @@ const createOrder = async (req, res) => {
       shippingCharge = 0; // FREE Delivery threshold reached
     }
 
-    // 2. Automatic Delivery Calculation based on Pincode / Zone
+    // 2. Automatic Delivery & Fee Calculation based on Pincode / District Zone
     const targetPincode = (shippingAddress?.pincode || '').trim();
     let deliveryDays = settings.standardDeliveryDays;
     let zoneName = 'Rest of India';
@@ -38,8 +73,15 @@ const createOrder = async (req, res) => {
       const zone = await DeliveryZone.findOne({ pincode: targetPincode, isActive: true });
       if (zone) {
         deliveryDays = zone.deliveryDays;
-        zoneName = zone.state;
+        if (zone.deliveryFee !== undefined && zone.deliveryFee !== null) {
+          shippingCharge = zone.deliveryFee;
+        }
+        zoneName = zone.district ? `${zone.district}, ${zone.state}` : zone.state;
       }
+    }
+
+    if (subtotal >= settings.freeDeliveryMinOrder) {
+      shippingCharge = 0; // FREE Delivery threshold reached
     }
 
     // Adjust if Express Shipping is chosen
@@ -65,13 +107,25 @@ const createOrder = async (req, res) => {
     }
 
     const totalAmount = subtotal - couponDiscount + shippingCharge;
+    const mongoose = require('mongoose');
+    const newOrderId = new mongoose.Types.ObjectId();
+    const orderNumber = `RoBo-IND-${newOrderId.toString().slice(-6).toUpperCase()}`;
+
+    const finalPaymentMethod = (paymentMethod || '').toLowerCase() === 'razorpay' ? 'Razorpay' : 'COD';
+    const finalPaymentStatus = (paymentMethod || '').toLowerCase() === 'razorpay' || req.body.paymentStatus === 'Paid' ? 'Paid' : 'Pending';
 
     // 4. Create the Order
     const order = await Order.create({
+      _id: newOrderId,
+      orderNumber,
       user: req.user._id,
       items,
       shippingAddress,
-      paymentMethod,
+      paymentMethod: finalPaymentMethod,
+      paymentStatus: finalPaymentStatus,
+      razorpayOrderId: req.body.razorpayOrderId || '',
+      razorpayPaymentId: req.body.razorpayPaymentId || '',
+      razorpaySignature: req.body.razorpaySignature || '',
       subtotal,
       couponCode: validCoupon ? validCoupon.code : '',
       couponDiscount,
@@ -87,29 +141,50 @@ const createOrder = async (req, res) => {
       trackingHistory: [
         {
           status: 'Placed',
-          notes: 'Your order has been placed successfully.'
+          notes: finalPaymentMethod === 'Razorpay' 
+            ? 'Order placed successfully via Razorpay Online Payment.' 
+            : 'Your order has been placed successfully via Cash on Delivery.'
         }
       ]
     });
 
-    // 5. Decrement stock quantity for each ordered item
+    // 5. Decrement stock quantity atomically for each ordered item with race condition protection
+    const { createLowStockNotification } = require('./notificationController');
+    const decrementedItems = [];
+
     for (const item of items) {
-      const prod = await Product.findById(item.product);
-      if (prod) {
-        let newQty = (prod.stockQty || 0) - item.quantity;
-        if (newQty < 0) newQty = 0;
-        prod.stockQty = newQty;
-        
-        // Auto update stock status string
-        if (newQty === 0) {
-          prod.stock = 'Out of Stock';
-        } else if (newQty <= 5) {
-          prod.stock = 'Limited';
-        } else {
-          prod.stock = 'In Stock';
+      const updatedProd = await Product.findOneAndUpdate(
+        { _id: item.product, stockQty: { $gte: item.quantity } },
+        { $inc: { stockQty: -item.quantity } },
+        { new: true }
+      );
+
+      if (!updatedProd) {
+        // Rollback any previously decremented items in this order loop
+        for (const dec of decrementedItems) {
+          await Product.findByIdAndUpdate(dec.product, { $inc: { stockQty: dec.quantity } });
         }
-        await prod.save();
+        await Order.findByIdAndDelete(newOrderId);
+        return res.status(400).json({
+          success: false,
+          message: 'Stock reservation failed due to concurrent order updates. Please try again.'
+        });
       }
+
+      decrementedItems.push(item);
+
+      // Auto update stock enum string
+      if (updatedProd.stockQty === 0) {
+        updatedProd.stock = 'Out of Stock';
+      } else if (updatedProd.stockQty <= 5) {
+        updatedProd.stock = 'Limited';
+      } else {
+        updatedProd.stock = 'In Stock';
+      }
+      await updatedProd.save();
+
+      // Trigger Low Stock Notification if stock <= 5 or === 0
+      await createLowStockNotification(updatedProd, updatedProd.stockQty);
     }
 
     emitUpdate('orders_update', { action: 'create', orderId: order._id });
@@ -135,30 +210,43 @@ const getMyOrders = async (req, res) => {
   }
 };
 
-/* ── GET /api/orders (Admin — all orders) ── */
+/* ── GET /api/orders (Admin — all orders with status/search filters) ── */
 const getAllOrders = async (req, res) => {
   try {
-    const { status, page = 1, limit = 20, search } = req.query;
+    const { status, page = 1, limit = 1000, search, courierPartner, paymentStatus } = req.query;
     const filter = {};
 
     // Map query status parameter
     if (status) {
       if (status === 'Pending') {
-        filter.orderStatus = { $in: ['Placed', 'Confirmed'] };
-      } else if (status === 'Delayed') {
-        filter.delayDays = { $gt: 0 };
+        filter.orderStatus = { $in: ['Placed', 'Confirmed', 'Pending'] };
+      } else if (status === 'Delayed' || status === 'Delivery Delayed') {
+        filter.$or = [{ orderStatus: 'Delayed' }, { delayDays: { $gt: 0 } }];
       } else {
         filter.orderStatus = status;
       }
     }
 
+    if (courierPartner) {
+      filter.courierPartner = courierPartner;
+    }
+
+    if (paymentStatus) {
+      filter.paymentStatus = paymentStatus;
+    }
+
     // Dynamic search filtering
     if (search) {
+      const term = search.trim();
       filter.$or = [
-        { _id: { $regex: search, $options: 'i' } },
-        { customerPincode: { $regex: search, $options: 'i' } },
-        { city: { $regex: search, $options: 'i' } },
-        { state: { $regex: search, $options: 'i' } }
+        { _id: { $regex: term, $options: 'i' } },
+        { trackingNumber: { $regex: term, $options: 'i' } },
+        { customerPincode: { $regex: term, $options: 'i' } },
+        { city: { $regex: term, $options: 'i' } },
+        { state: { $regex: term, $options: 'i' } },
+        { 'shippingAddress.fullName': { $regex: term, $options: 'i' } },
+        { 'shippingAddress.mobile': { $regex: term, $options: 'i' } },
+        { 'shippingAddress.city': { $regex: term, $options: 'i' } }
       ];
     }
 
@@ -190,7 +278,7 @@ const getOrder = async (req, res) => {
     if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
 
     // Only admin or owner can see it
-    if (order.user._id.toString() !== req.user._id.toString() && req.user.role !== 'admin') {
+    if (order.user && order.user._id.toString() !== req.user._id.toString() && req.user.role !== 'admin') {
       return res.status(403).json({ success: false, message: 'Not authorized' });
     }
 
@@ -203,7 +291,7 @@ const getOrder = async (req, res) => {
 /* ── PUT /api/orders/:id/status (Admin - Status Update) ── */
 const updateOrderStatus = async (req, res) => {
   try {
-    const { orderStatus, paymentStatus, trackingNumber, notes } = req.body;
+    const { orderStatus, paymentStatus, trackingNumber, notes, cancellationReason, returnReason } = req.body;
     
     const order = await Order.findById(req.params.id);
     if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
@@ -212,16 +300,38 @@ const updateOrderStatus = async (req, res) => {
     if (paymentStatus) order.paymentStatus = paymentStatus;
     if (trackingNumber) order.trackingNumber = trackingNumber;
 
+    // Date & Workflow handling
+    if (orderStatus === 'Packed') {
+      order.orderStatus = 'Packed';
+    } else if (orderStatus === 'Shipped') {
+      order.shippingDate = order.shippingDate || new Date();
+    } else if (orderStatus === 'Delivered') {
+      order.deliveredDate = new Date();
+      order.actualDeliveryDate = new Date();
+      if (order.paymentMethod === 'COD') {
+        order.paymentStatus = 'Paid';
+      }
+    } else if (orderStatus === 'Cancelled') {
+      order.cancelledDate = new Date();
+      order.cancelledBy = req.user?.role === 'admin' ? 'Admin' : 'Customer';
+      if (cancellationReason || notes) {
+        order.cancellationReason = cancellationReason || notes;
+      }
+    } else if (orderStatus === 'Returned') {
+      order.returnDate = new Date();
+      order.returnRequestDate = order.returnRequestDate || new Date();
+      order.returnStatus = 'Requested';
+      if (returnReason || notes) {
+        order.returnReason = returnReason || notes;
+      }
+    }
+
     // Save history log
     if (orderStatus) {
       order.trackingHistory.push({
         status: orderStatus,
-        notes: notes || `Order updated to: ${orderStatus}`
+        notes: notes || `Order status updated to: ${orderStatus}`
       });
-
-      if (orderStatus === 'Delivered') {
-        order.actualDeliveryDate = new Date();
-      }
     }
 
     await order.save();
@@ -236,25 +346,41 @@ const updateOrderStatus = async (req, res) => {
   }
 };
 
-/* ── PUT /api/orders/:id/courier (Admin - Assign Courier) ── */
+/* ── PUT /api/orders/:id/courier (Admin - Assign Courier & Ship) ── */
 const assignCourier = async (req, res) => {
   try {
-    const { courierId, trackingNumber } = req.body;
+    const { courierId, courierPartner, trackingNumber, shippingDate, expectedDeliveryDate } = req.body;
 
     const order = await Order.findById(req.params.id);
     if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
 
-    const courier = await CourierPartner.findById(courierId);
-    if (!courier) return res.status(404).json({ success: false, message: 'Courier partner not found' });
+    let partnerName = courierPartner;
+    if (courierId) {
+      const courier = await CourierPartner.findById(courierId);
+      if (courier) {
+        order.courierId = courier._id;
+        partnerName = courier.name;
+      }
+    }
 
-    order.courierId = courier._id;
-    order.courierPartner = courier.name;
-    order.trackingNumber = trackingNumber || '';
+    if (partnerName) {
+      order.courierPartner = partnerName;
+    }
+
+    order.trackingNumber = trackingNumber || order.trackingNumber || '';
+    if (shippingDate) order.shippingDate = new Date(shippingDate);
+    else order.shippingDate = order.shippingDate || new Date();
+
+    if (expectedDeliveryDate) {
+      order.expectedDeliveryDate = new Date(expectedDeliveryDate);
+      order.estimatedDeliveryDate = new Date(expectedDeliveryDate);
+    }
+
     order.orderStatus = 'Shipped';
     
     order.trackingHistory.push({
       status: 'Shipped',
-      notes: `Shipped via ${courier.name}. Tracking ID: ${trackingNumber || 'N/A'}`
+      notes: `Shipped via ${order.courierPartner || 'Courier'}. Tracking ID: ${order.trackingNumber || 'N/A'}`
     });
 
     await order.save();

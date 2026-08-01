@@ -18,11 +18,17 @@ const cartSlice = createSlice({
   reducers: {
     addToCart: (state, action) => {
       const product = normalise(action.payload);
+      const addQty = Number(action.payload.quantity) || 1;
+      const maxStock = product.stockQty !== undefined ? Number(product.stockQty) : 100;
+      const allowedMax = Math.min(10, maxStock);
+
       const existing = state.items.find(item => item.id === product.id);
       if (existing) {
-        existing.quantity += 1;
+        const newQty = existing.quantity + addQty;
+        existing.quantity = Math.min(allowedMax, newQty);
+        existing.stockQty = maxStock;
       } else {
-        state.items.push({ ...product, quantity: 1 });
+        state.items.push({ ...product, quantity: Math.min(allowedMax, addQty), stockQty: maxStock });
       }
     },
     removeFromCart: (state, action) => {
@@ -37,7 +43,9 @@ const cartSlice = createSlice({
         if (quantity <= 0) {
           state.items = state.items.filter(i => i.id !== id);
         } else {
-          item.quantity = quantity;
+          const maxStock = item.stockQty !== undefined ? Number(item.stockQty) : 100;
+          const allowedMax = Math.min(10, maxStock);
+          item.quantity = Math.min(allowedMax, quantity);
         }
       }
     },

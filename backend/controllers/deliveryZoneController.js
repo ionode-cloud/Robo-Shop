@@ -1,4 +1,5 @@
 const DeliveryZone = require('../models/DeliveryZone');
+const { emitUpdate } = require('../config/socket');
 
 // Get all zones
 exports.getAllZones = async (req, res) => {
@@ -28,6 +29,7 @@ exports.createZone = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Delivery zone for this PIN code already exists' });
     }
     const zone = await DeliveryZone.create(req.body);
+    emitUpdate('delivery_zones_update', { action: 'create', zoneId: zone._id });
     res.status(201).json({ success: true, zone, message: 'Delivery zone created' });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message });
@@ -39,6 +41,7 @@ exports.updateZone = async (req, res) => {
   try {
     const zone = await DeliveryZone.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
     if (!zone) return res.status(404).json({ success: false, message: 'Zone not found' });
+    emitUpdate('delivery_zones_update', { action: 'update', zoneId: zone._id });
     res.json({ success: true, zone, message: 'Delivery zone updated' });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message });
@@ -50,6 +53,7 @@ exports.deleteZone = async (req, res) => {
   try {
     const zone = await DeliveryZone.findByIdAndDelete(req.params.id);
     if (!zone) return res.status(404).json({ success: false, message: 'Zone not found' });
+    emitUpdate('delivery_zones_update', { action: 'delete', zoneId: req.params.id });
     res.json({ success: true, message: 'Delivery zone deleted successfully' });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
@@ -62,7 +66,7 @@ exports.matchPincode = async (req, res) => {
     const { pincode } = req.params;
     const zone = await DeliveryZone.findOne({ pincode, isActive: true });
     if (!zone) {
-      return res.status(404).json({ success: false, message: 'Delivery not available for this PIN code' });
+      return res.status(200).json({ success: true, zone: null, message: 'Default regional delivery applies for this PIN code' });
     }
     res.json({ success: true, zone });
   } catch (err) {

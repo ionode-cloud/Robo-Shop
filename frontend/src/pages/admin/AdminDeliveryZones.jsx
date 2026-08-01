@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { FiSearch, FiPlus, FiEdit, FiTrash2, FiX, FiMapPin, FiCheckCircle, FiAlertCircle } from 'react-icons/fi';
+import { FiSearch, FiPlus, FiEdit, FiTrash2, FiX, FiMapPin, FiClock, FiDollarSign, FiGlobe, FiAlertCircle } from 'react-icons/fi';
 import api from '../../lib/api';
+import { getSocket } from '../../lib/socket';
 import AdminHeader from '../../components/admin/AdminHeader';
 
 export default function AdminDeliveryZones() {
@@ -18,6 +19,7 @@ export default function AdminDeliveryZones() {
     district: '',
     city: '',
     pincode: '',
+    deliveryFee: 40,
     deliveryDays: 3,
     isActive: true
   });
@@ -25,7 +27,7 @@ export default function AdminDeliveryZones() {
   
   // Pagination
   const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 50;
+  const itemsPerPage = 25;
 
   const fetchZones = async () => {
     setLoading(true);
@@ -44,6 +46,13 @@ export default function AdminDeliveryZones() {
 
   useEffect(() => {
     fetchZones();
+
+    const socket = getSocket();
+    const handleUpdate = () => fetchZones();
+    socket.on('delivery_zones_update', handleUpdate);
+    return () => {
+      socket.off('delivery_zones_update', handleUpdate);
+    };
   }, []);
 
   const openAddModal = () => {
@@ -54,6 +63,7 @@ export default function AdminDeliveryZones() {
       district: '',
       city: '',
       pincode: '',
+      deliveryFee: 40,
       deliveryDays: 3,
       isActive: true
     });
@@ -65,12 +75,13 @@ export default function AdminDeliveryZones() {
     setEditingId(zone._id);
     setForm({
       country: zone.country || 'India',
-      state: zone.state,
+      state: zone.state || '',
       district: zone.district || '',
-      city: zone.city,
-      pincode: zone.pincode,
-      deliveryDays: zone.deliveryDays,
-      isActive: zone.isActive
+      city: zone.city || '',
+      pincode: zone.pincode || '',
+      deliveryFee: zone.deliveryFee !== undefined ? zone.deliveryFee : 40,
+      deliveryDays: zone.deliveryDays || 3,
+      isActive: zone.isActive !== undefined ? zone.isActive : true
     });
     setError('');
     setShowModal(true);
@@ -90,318 +101,363 @@ export default function AdminDeliveryZones() {
       setShowModal(false);
       fetchZones();
     } catch (err) {
-      setError(err.response?.data?.message || 'Error saving delivery zone');
+      setError(err.response?.data?.message || 'Error saving delivery configuration');
     }
   };
 
   const handleDelete = async (id) => {
-    if (!window.confirm('Are you sure you want to delete this delivery zone?')) return;
+    if (!window.confirm('Are you sure you want to delete this district delivery configuration?')) return;
     try {
       const token = localStorage.getItem('admin_token');
       await api.delete(`/delivery-zones/${id}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       fetchZones();
-    } catch (err) {
+    } catch {
       alert('Failed to delete zone');
     }
   };
 
   const filtered = zones.filter(z =>
-    z.pincode.toLowerCase().includes(search.toLowerCase()) ||
-    z.city.toLowerCase().includes(search.toLowerCase()) ||
-    z.state.toLowerCase().includes(search.toLowerCase())
+    (z.district || '').toLowerCase().includes(search.toLowerCase()) ||
+    (z.pincode || '').toLowerCase().includes(search.toLowerCase()) ||
+    (z.city || '').toLowerCase().includes(search.toLowerCase()) ||
+    (z.state || '').toLowerCase().includes(search.toLowerCase())
   );
+
+  const totalPages = Math.ceil(filtered.length / itemsPerPage);
+  const currentZones = filtered.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
 
   return (
     <div className="min-h-screen bg-gray-50/50">
-      <AdminHeader title="Delivery Zone Management" />
-      <div className="p-6">
+      <AdminHeader title="District Delivery & Fees Management" />
+
+      <div className="p-4 sm:p-6 max-w-[1600px] mx-auto space-y-5">
         
-        {/* Toolbar */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 mb-5">
-          <div className="relative max-w-xs w-full">
-            <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm" />
+        {/* Top Control Bar */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-gray-200/80 shadow-xs">
+          {/* Search Box */}
+          <div className="relative flex-1 max-w-md">
+            <FiSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 text-base" />
             <input
-              className="w-full pl-9 pr-4 py-2.5 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all shadow-sm"
-              placeholder="Search by PIN, city, state..."
+              className="w-full pl-10 pr-4 py-2.5 bg-gray-50/80 border border-gray-200 rounded-xl text-xs font-semibold text-gray-800 placeholder-gray-400 focus:outline-none focus:bg-white focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all"
+              placeholder="Search by District, City, State or PIN code..."
               value={search}
               onChange={e => { setSearch(e.target.value); setCurrentPage(1); }}
             />
+            {search && (
+              <button
+                onClick={() => setSearch('')}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-xs"
+              >
+                <FiX />
+              </button>
+            )}
           </div>
           
-          <button
-            onClick={openAddModal}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-lg text-white text-sm font-bold transition-all hover:opacity-90 shadow-sm shrink-0"
-            style={{ background: 'linear-gradient(135deg,#2563EB,#06B6D4)' }}
-          >
-            <FiPlus /> Add Delivery Zone
-          </button>
+          <div className="flex items-center gap-3 shrink-0">
+            <span className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 text-blue-700 text-xs font-bold border border-blue-100">
+              <FiGlobe className="text-sm" /> Total Districts: {zones.length}
+            </span>
+            <button
+              onClick={openAddModal}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-white text-xs font-bold transition-all hover:opacity-90 shadow-xs"
+              style={{ background: 'linear-gradient(135deg,#2563EB,#06B6D4)' }}
+            >
+              <FiPlus className="text-sm" /> Assign District Fee &amp; Estimate
+            </button>
+          </div>
         </div>
 
         {/* Zone Registry Table */}
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+        <div className="bg-white rounded-2xl border border-gray-200/80 shadow-xs overflow-hidden">
           {loading ? (
-            <div className="flex items-center justify-center py-16">
-              <div className="w-8 h-8 border-2 border-primary-200 border-t-primary-600 rounded-full animate-spin" />
+            <div className="flex flex-col items-center justify-center py-20 gap-3">
+              <div className="w-9 h-9 border-3 border-primary-200 border-t-primary-600 rounded-full animate-spin" />
+              <p className="text-xs text-gray-500 font-semibold">Loading district delivery data...</p>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-gray-50 border-b border-gray-100 text-xs text-gray-400 uppercase tracking-wide">
-                  <tr>
-                    {['PIN Code', 'City', 'State', 'District', 'Delivery Days', 'Status', 'Actions'].map(h => (
-                      <th key={h} className="text-left px-5 py-3.5 font-semibold">{h}</th>
-                    ))}
+            <div className="overflow-x-auto overflow-y-auto w-full max-h-[420px] admin-sidebar-scroll">
+              <table className="w-full text-left border-collapse min-w-[900px]">
+                <thead className="sticky top-0 z-10 bg-gray-50/95 backdrop-blur-xs shadow-xs">
+                  <tr className="border-b border-gray-200/80 text-[11px] font-black text-gray-500 uppercase tracking-wider">
+                    <th className="px-4 py-3.5 align-middle text-left whitespace-nowrap">District / Region</th>
+                    <th className="px-4 py-3.5 align-middle text-left whitespace-nowrap">City &amp; State</th>
+                    <th className="px-4 py-3.5 align-middle text-left whitespace-nowrap">PIN Code</th>
+                    <th className="px-4 py-3.5 align-middle text-center whitespace-nowrap">Delivery Fee (₹ Rupees)</th>
+                    <th className="px-4 py-3.5 align-middle text-center whitespace-nowrap">Estimated Delivery</th>
+                    <th className="px-4 py-3.5 align-middle text-center whitespace-nowrap">Status</th>
+                    <th className="px-4 py-3.5 align-middle text-center whitespace-nowrap">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-50">
+                <tbody className="divide-y divide-gray-100 text-xs">
                   {filtered.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="text-center py-12 text-gray-400 text-sm">
-                        No delivery zone configurations found
-                      </td>
-                    </tr>
-                  ) : filtered.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage).map(zone => (
-                    <motion.tr
-                      key={zone._id}
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      className="hover:bg-gray-50/50 transition-colors"
-                    >
-                      <td className="px-5 py-3">
-                        <div className="flex items-center gap-2">
-                          <FiMapPin className="text-primary-500 text-xs shrink-0" />
-                          <span className="font-bold text-gray-800 tracking-wider">
-                            {zone.pincode}
-                          </span>
+                      <td colSpan={7} className="text-center py-16 text-gray-400 font-medium">
+                        <div className="flex flex-col items-center gap-2">
+                          <FiMapPin className="text-3xl text-gray-300" />
+                          <p className="text-sm font-bold text-gray-600">No district delivery records configured</p>
+                          <p className="text-xs text-gray-400">Click &quot;Assign District Fee &amp; Estimate&quot; to add new entries.</p>
                         </div>
                       </td>
-                      <td className="px-5 py-3 text-gray-700 capitalize font-medium">
-                        {zone.city}
+                    </tr>
+                  ) : currentZones.map(zone => (
+                    <tr
+                      key={zone._id}
+                      className="hover:bg-blue-50/30 transition-colors group"
+                    >
+                      {/* District */}
+                      <td className="px-4 py-3.5 align-middle">
+                        <div>
+                          <p className="font-bold text-gray-900 capitalize">{zone.district || zone.city}</p>
+                          <p className="text-[10px] text-gray-400 font-semibold">{zone.country || 'India'}</p>
+                        </div>
                       </td>
-                      <td className="px-5 py-3 text-gray-500 font-semibold text-xs capitalize">
-                        {zone.state}
+
+                      {/* City & State */}
+                      <td className="px-4 py-3.5 align-middle">
+                        <p className="font-semibold text-gray-800 capitalize leading-snug">{zone.city}</p>
+                        <p className="text-[10px] text-gray-500 font-medium capitalize">{zone.state}</p>
                       </td>
-                      <td className="px-5 py-3 text-gray-400 text-xs">
-                        {zone.district || '—'}
-                      </td>
-                      <td className="px-5 py-3 font-semibold text-gray-700">
-                        {zone.deliveryDays} Days
-                      </td>
-                      <td className="px-5 py-3">
-                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${zone.isActive ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-600'}`}>
-                          {zone.isActive ? 'Active' : 'Inactive'}
+
+                      {/* PIN Code */}
+                      <td className="px-4 py-3.5 align-middle whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1 font-mono text-xs font-bold text-primary-600 bg-primary-50 border border-primary-100 px-2 py-0.5 rounded-md">
+                          <FiMapPin className="text-[10px]" /> {zone.pincode}
                         </span>
                       </td>
-                      <td className="px-5 py-3">
-                        <div className="flex items-center gap-2">
+
+                      {/* Delivery Fee */}
+                      <td className="px-4 py-3.5 align-middle text-center whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1 font-extrabold text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full">
+                          ₹{zone.deliveryFee ?? 40} Rupees
+                        </span>
+                      </td>
+
+                      {/* Estimated Days */}
+                      <td className="px-4 py-3.5 align-middle text-center whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1 font-extrabold text-xs text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-1 rounded-full">
+                          <FiClock className="text-xs" /> {zone.deliveryDays} Days Estimate
+                        </span>
+                      </td>
+
+                      {/* Status */}
+                      <td className="px-4 py-3.5 align-middle text-center whitespace-nowrap">
+                        <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-extrabold ${zone.isActive ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200'}`}>
+                          {zone.isActive ? 'Active' : 'Disabled'}
+                        </span>
+                      </td>
+
+                      {/* Actions */}
+                      <td className="px-4 py-3.5 align-middle text-center whitespace-nowrap">
+                        <div className="flex items-center justify-center gap-1.5">
                           <button
                             onClick={() => openEditModal(zone)}
-                            title="Edit"
-                            className="w-8 h-8 rounded-lg flex items-center justify-center bg-gray-50 text-gray-500 hover:bg-primary-50 hover:text-primary-600 transition-colors"
+                            title="Edit Configuration"
+                            className="w-8 h-8 rounded-xl flex items-center justify-center bg-gray-100 text-gray-600 hover:bg-primary-600 hover:text-white transition-all shadow-xs"
                           >
                             <FiEdit className="text-sm" />
                           </button>
                           <button
                             onClick={() => handleDelete(zone._id)}
                             title="Delete"
-                            className="w-8 h-8 rounded-lg flex items-center justify-center bg-red-50 text-red-500 hover:bg-red-100 transition-colors"
+                            className="w-8 h-8 rounded-xl flex items-center justify-center bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white transition-all shadow-xs"
                           >
                             <FiTrash2 className="text-sm" />
                           </button>
                         </div>
                       </td>
-                    </motion.tr>
+                    </tr>
                   ))}
                 </tbody>
               </table>
+            </div>
+          )}
 
-              {/* Pagination controls */}
-              {filtered.length > itemsPerPage && (
-                <div className="flex items-center justify-between border-t border-gray-100 px-6 py-4 bg-white rounded-b-2xl flex-wrap gap-4">
-                  <div className="flex flex-1 justify-between sm:hidden">
-                    <button
-                      onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
-                      disabled={currentPage === 1}
-                      className="px-4 py-2 border border-gray-200 rounded-xl text-xs font-semibold text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50 transition-all"
-                    >
-                      Previous
-                    </button>
-                    <button
-                      onClick={() => setCurrentPage(prev => Math.min(prev + 1, Math.ceil(filtered.length / itemsPerPage)))}
-                      disabled={currentPage === Math.ceil(filtered.length / itemsPerPage)}
-                      className="px-4 py-2 border border-gray-200 rounded-xl text-xs font-semibold text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50 transition-all"
-                    >
-                      Next
-                    </button>
-                  </div>
-                  <div className="hidden sm:flex sm:flex-1 sm:items-center sm:justify-between">
-                    <div>
-                      <p className="text-xs text-gray-500 font-semibold">
-                        Showing <span className="text-gray-800 font-bold">{Math.min((currentPage - 1) * itemsPerPage + 1, filtered.length)}</span> to{' '}
-                        <span className="text-gray-800 font-bold">{Math.min(currentPage * itemsPerPage, filtered.length)}</span> of{' '}
-                        <span className="text-gray-800 font-bold">{filtered.length}</span> entries
-                      </p>
-                    </div>
-                    <div>
-                      <nav className="isolate inline-flex -space-x-px rounded-xl shadow-sm border border-gray-200 overflow-hidden" aria-label="Pagination">
-                        <button
-                          onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
-                          disabled={currentPage === 1}
-                          className="relative inline-flex items-center px-3 py-2 text-gray-400 hover:bg-gray-50 bg-white disabled:opacity-50 transition-all"
-                        >
-                          &lt;
-                        </button>
-                        {Array.from({ length: Math.ceil(filtered.length / itemsPerPage) }, (_, i) => i + 1).map(page => (
-                          <button
-                            key={page}
-                            onClick={() => setCurrentPage(page)}
-                            className={`relative inline-flex items-center px-3.5 py-2 text-xs font-bold transition-all border-r border-gray-200 last:border-0 ${
-                              currentPage === page
-                                ? 'bg-blue-600 text-white'
-                                : 'text-gray-700 hover:bg-gray-50 bg-white'
-                            }`}
-                          >
-                            {page}
-                          </button>
-                        ))}
-                        <button
-                          onClick={() => setCurrentPage(prev => Math.min(prev + 1, Math.ceil(filtered.length / itemsPerPage)))}
-                          disabled={currentPage === Math.ceil(filtered.length / itemsPerPage)}
-                          className="relative inline-flex items-center px-3 py-2 text-gray-400 hover:bg-gray-50 bg-white disabled:opacity-50 transition-all"
-                        >
-                          &gt;
-                        </button>
-                      </nav>
-                    </div>
-                  </div>
-                </div>
-              )}
+          {/* Pagination Controls */}
+          {totalPages > 1 && (
+            <div className="flex items-center justify-between border-t border-gray-200/80 px-6 py-4 bg-gray-50/50 flex-wrap gap-4">
+              <p className="text-xs text-gray-500 font-semibold">
+                Showing <span className="text-gray-900 font-bold">{(currentPage - 1) * itemsPerPage + 1}</span> to{' '}
+                <span className="text-gray-900 font-bold">{Math.min(currentPage * itemsPerPage, filtered.length)}</span> of{' '}
+                <span className="text-gray-900 font-bold">{filtered.length}</span> district zones
+              </p>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
+                  disabled={currentPage === 1}
+                  className="px-3 py-1.5 rounded-lg border border-gray-200 text-xs font-bold text-gray-700 bg-white hover:bg-gray-100 disabled:opacity-40 transition-all shadow-xs"
+                >
+                  Prev
+                </button>
+                
+                {Array.from({ length: totalPages }, (_, i) => i + 1).map(page => (
+                  <button
+                    key={page}
+                    onClick={() => setCurrentPage(page)}
+                    className={`w-8 h-8 rounded-lg text-xs font-bold transition-all ${
+                      currentPage === page
+                        ? 'bg-primary-600 text-white shadow-xs'
+                        : 'bg-white border border-gray-200 text-gray-700 hover:bg-gray-100'
+                    }`}
+                  >
+                    {page}
+                  </button>
+                ))}
+
+                <button
+                  onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
+                  disabled={currentPage === totalPages}
+                  className="px-3 py-1.5 rounded-lg border border-gray-200 text-xs font-bold text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-40 transition-all shadow-xs"
+                >
+                  Next
+                </button>
+              </div>
             </div>
           )}
         </div>
       </div>
 
-      {/* Add / Edit Modal */}
+      {/* Add / Edit District Modal */}
       <AnimatePresence>
         {showModal && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-white rounded-2xl border border-gray-100 shadow-2xl max-w-md w-full overflow-hidden"
+              className="bg-white rounded-2xl shadow-xl max-w-md w-full overflow-hidden border border-gray-100"
             >
-              <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 bg-white">
-                <h3 className="font-display font-bold text-gray-900 text-base">
-                  {editingId ? 'Edit Delivery Zone' : 'Add Delivery Zone'}
+              <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 bg-gray-50/50">
+                <h3 className="font-bold text-gray-900 text-sm flex items-center gap-2">
+                  <FiMapPin className="text-primary-600" />
+                  {editingId ? 'Edit District Delivery & Fee' : 'Assign District Delivery & Fee'}
                 </h3>
                 <button
                   onClick={() => setShowModal(false)}
-                  className="w-8 h-8 rounded-lg bg-gray-100 flex items-center justify-center hover:bg-gray-200 transition-colors"
+                  className="w-8 h-8 rounded-xl bg-gray-100 flex items-center justify-center hover:bg-gray-200 text-gray-500 transition-colors"
                 >
                   <FiX />
                 </button>
               </div>
 
-              <form onSubmit={handleSave} className="p-5 space-y-4">
+              <form onSubmit={handleSave} className="p-5 space-y-4 text-xs">
                 {error && (
-                  <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs font-semibold rounded-lg flex items-center gap-1.5">
-                    <FiAlertCircle />
-                    {error}
+                  <div className="bg-rose-50 border border-rose-200 text-rose-700 p-3 rounded-xl flex items-center gap-2 font-semibold">
+                    <FiAlertCircle className="shrink-0" />
+                    <span>{error}</span>
                   </div>
                 )}
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-semibold text-gray-600 mb-1">PIN Code *</label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="e.g. 560001"
-                      value={form.pincode}
-                      onChange={e => setForm({ ...form, pincode: e.target.value })}
-                      className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-primary-500/20"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-600 mb-1">City *</label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="e.g. Bengaluru"
-                      value={form.city}
-                      onChange={e => setForm({ ...form, city: e.target.value })}
-                      className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-primary-500/20"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-600 mb-1">State *</label>
+                    <label className="block font-bold text-gray-700 mb-1">State *</label>
                     <input
                       type="text"
                       required
                       placeholder="e.g. Karnataka"
                       value={form.state}
                       onChange={e => setForm({ ...form, state: e.target.value })}
-                      className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-primary-500/20"
+                      className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:bg-white focus:ring-2 focus:ring-primary-500/20 font-semibold"
                     />
                   </div>
+
                   <div>
-                    <label className="block text-xs font-semibold text-gray-600 mb-1">District</label>
+                    <label className="block font-bold text-gray-700 mb-1">District *</label>
                     <input
                       type="text"
+                      required
                       placeholder="e.g. Bengaluru Urban"
                       value={form.district}
                       onChange={e => setForm({ ...form, district: e.target.value })}
-                      className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-primary-500/20"
+                      className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:bg-white focus:ring-2 focus:ring-primary-500/20 font-semibold"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-semibold text-gray-600 mb-1">Delivery Time (Days) *</label>
+                    <label className="block font-bold text-gray-700 mb-1">City / Hub Name *</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. Bengaluru"
+                      value={form.city}
+                      onChange={e => setForm({ ...form, city: e.target.value })}
+                      className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:bg-white focus:ring-2 focus:ring-primary-500/20 font-semibold"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-gray-700 mb-1">PIN Code *</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. 560001"
+                      value={form.pincode}
+                      onChange={e => setForm({ ...form, pincode: e.target.value })}
+                      className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:bg-white focus:ring-2 focus:ring-primary-500/20 font-mono font-bold"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-bold text-gray-700 mb-1">Delivery Fee (₹) *</label>
+                    <input
+                      type="number"
+                      required
+                      min={0}
+                      placeholder="e.g. 40"
+                      value={form.deliveryFee}
+                      onChange={e => setForm({ ...form, deliveryFee: Number(e.target.value) })}
+                      className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:bg-white focus:ring-2 focus:ring-primary-500/20 font-bold"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-gray-700 mb-1">Estimated Delivery (Days) *</label>
                     <input
                       type="number"
                       required
                       min={1}
+                      max={30}
+                      placeholder="e.g. 3"
                       value={form.deliveryDays}
                       onChange={e => setForm({ ...form, deliveryDays: Number(e.target.value) })}
-                      className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-primary-500/20"
+                      className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:bg-white focus:ring-2 focus:ring-primary-500/20 font-bold"
                     />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-600 mb-2">Zone Status</label>
-                    <label className="flex items-center gap-2 cursor-pointer select-none mt-1">
-                      <input
-                        type="checkbox"
-                        checked={form.isActive}
-                        onChange={e => setForm({ ...form, isActive: e.target.checked })}
-                        className="rounded border-gray-300 text-primary-600 focus:ring-primary-500/20"
-                      />
-                      <span className="text-xs font-bold text-gray-700">Zone Active</span>
-                    </label>
                   </div>
                 </div>
 
-                <div className="flex justify-end gap-2 pt-3 border-t border-gray-100">
+                <div className="flex items-center gap-2 pt-1">
+                  <input
+                    type="checkbox"
+                    id="zoneActive"
+                    checked={form.isActive}
+                    onChange={e => setForm({ ...form, isActive: e.target.checked })}
+                    className="w-4 h-4 text-primary-600 rounded focus:ring-primary-500 border-gray-300"
+                  />
+                  <label htmlFor="zoneActive" className="font-bold text-gray-700 cursor-pointer">
+                    Enable Active Delivery Operations for this District
+                  </label>
+                </div>
+
+                <div className="flex justify-end gap-2 border-t border-gray-100 pt-3">
                   <button
                     type="button"
                     onClick={() => setShowModal(false)}
-                    className="px-4 py-2 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-semibold transition-colors"
+                    className="px-4 py-2 rounded-xl bg-gray-100 text-gray-700 font-bold hover:bg-gray-200 transition-colors"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="px-4 py-2 rounded-lg text-white text-xs font-bold transition-all shadow-md"
+                    className="px-4 py-2 rounded-xl text-white font-bold transition-all shadow-xs"
                     style={{ background: 'linear-gradient(135deg,#2563EB,#06B6D4)' }}
                   >
-                    Save Zone
+                    {editingId ? 'Update Configuration' : 'Save Configuration'}
                   </button>
                 </div>
               </form>

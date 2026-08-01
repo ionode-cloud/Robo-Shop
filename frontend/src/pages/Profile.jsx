@@ -7,6 +7,7 @@ import {
   FiAlertTriangle, FiTruck, FiXCircle
 } from 'react-icons/fi';
 import api, { getMediaUrl } from '../lib/api';
+import { getSocket } from '../lib/socket';
 
 const TABS = [
   { id: 'profile', label: 'My Profile', icon: FiUser },
@@ -84,6 +85,7 @@ export default function Profile() {
     }
     setAddresses(updated);
     localStorage.setItem(ADDR_STORAGE_KEY, JSON.stringify(updated));
+    window.dispatchEvent(new Event('storage'));
     setShowAddForm(false);
   };
 
@@ -92,6 +94,7 @@ export default function Profile() {
     const updated = addresses.filter((_, i) => i !== idx);
     setAddresses(updated);
     localStorage.setItem(ADDR_STORAGE_KEY, JSON.stringify(updated));
+    window.dispatchEvent(new Event('storage'));
   };
 
   const syncProfileState = () => {
@@ -129,11 +132,20 @@ export default function Profile() {
     }
   };
 
-  // Load orders if "orders" or "returns" tab is active
+  // Load orders if "orders" or "returns" tab is active + real-time Socket.IO updates
   useEffect(() => {
     if ((activeTab === 'orders' || activeTab === 'returns') && user) {
       loadUserOrders();
     }
+
+    const socket = getSocket();
+    const handleUpdate = () => {
+      if (user) loadUserOrders();
+    };
+    socket.on('orders_update', handleUpdate);
+    return () => {
+      socket.off('orders_update', handleUpdate);
+    };
   }, [activeTab, user]);
 
   const toggleOrderExpand = (orderId) => {
@@ -641,7 +653,7 @@ export default function Profile() {
                                 <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 flex-1">
                                   <div>
                                     <span className="text-[10px] text-gray-400 font-bold uppercase block tracking-wider mb-0.5">Order Reference</span>
-                                    <span className="font-mono text-xs font-bold text-gray-700 text-xs">#{order._id.slice(-6).toUpperCase()}</span>
+                                    <span className="font-mono text-xs font-bold text-primary-600">{order.orderNumber || `RoBo-IND-${order._id.slice(-6).toUpperCase()}`}</span>
                                   </div>
                                   <div>
                                     <span className="text-[10px] text-gray-400 font-bold uppercase block tracking-wider mb-0.5">Order Date</span>

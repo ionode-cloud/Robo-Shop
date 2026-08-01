@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { FiSearch, FiSliders, FiX } from 'react-icons/fi';
 import ProductCard from '../components/ui/ProductCard';
 import api from '../lib/api';
+import { getSocket } from '../lib/socket';
 
 const sortOptions = [
   { value: 'featured', label: 'Featured' },
@@ -96,6 +97,13 @@ export default function Products() {
       }
     };
     loadProducts();
+
+    const socket = getSocket();
+    const handleUpdate = () => loadProducts();
+    socket.on('products_update', handleUpdate);
+    return () => {
+      socket.off('products_update', handleUpdate);
+    };
   }, [selectedCategory, searchQuery, sortBy, priceRange]);
 
   const allCategories = ['All', ...categories.map(c => c.name)];
@@ -112,7 +120,7 @@ export default function Products() {
   return (
     <div className="min-h-screen bg-gray-50">
       {/* ── HERO BANNER ── */}
-      <div className="relative overflow-hidden bg-gradient-to-r from-primary-700 via-primary-600 to-cyan-600 text-white py-8 sm:py-10 px-4">
+      <div className="relative overflow-hidden bg-gradient-to-r from-primary-700 via-primary-600 to-cyan-600 text-white py-4 sm:py-5 px-4">
         {/* Decorative elements */}
         <div className="absolute top-0 right-0 w-80 h-80 bg-white/10 rounded-full translate-x-1/3 -translate-y-1/3 blur-3xl pointer-events-none" />
         <div className="absolute bottom-0 left-0 w-60 h-60 bg-black/10 rounded-full -translate-x-1/3 translate-y-1/3 blur-2xl pointer-events-none" />
@@ -137,7 +145,7 @@ export default function Products() {
         </div>
       </div>
 
-      <div className="container-custom py-4 sm:py-5">
+      <div className="container-custom py-3 sm:py-4">
         <div className="flex gap-6">
           {/* Sidebar Filters */}
           <aside className={`w-64 flex-shrink-0 hidden lg:block`}>

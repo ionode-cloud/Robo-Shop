@@ -61,7 +61,7 @@ export default function About() {
     return (
       <div className="min-h-screen bg-gray-50 animate-pulse">
         {/* Hero Banner Skeleton */}
-        <div className="bg-gradient-to-r from-gray-200 to-gray-300 py-16 px-4">
+        <div className="bg-gradient-to-r from-gray-200 to-gray-300 py-4 sm:py-5 px-4">
           <div className="max-w-4xl mx-auto space-y-4">
             <div className="h-4 bg-gray-300 rounded w-28 mx-auto" />
             <div className="h-8 bg-gray-300 rounded w-3/4 mx-auto" />
@@ -101,7 +101,7 @@ export default function About() {
   return (
     <div className="min-h-screen bg-gray-50">
       {/* ── HERO BANNER ── */}
-      <div className="relative overflow-hidden bg-gradient-to-r from-primary-700 via-primary-600 to-cyan-600 text-white py-12 sm:py-16 px-4">
+      <div className="relative overflow-hidden bg-gradient-to-r from-primary-700 via-primary-600 to-cyan-600 text-white py-4 sm:py-5 px-4">
         {/* Decorative elements */}
         <div className="absolute top-0 right-0 w-80 h-80 bg-white/10 rounded-full translate-x-1/3 -translate-y-1/3 blur-3xl pointer-events-none" />
         <div className="absolute bottom-0 left-0 w-60 h-60 bg-black/10 rounded-full -translate-x-1/3 translate-y-1/3 blur-2xl pointer-events-none" />
@@ -126,7 +126,7 @@ export default function About() {
         </div>
       </div>
 
-      <div className="container-custom py-16">
+      <div className="container-custom py-6 sm:py-8">
         {/* Stats */}
         <motion.div
           initial={{ opacity: 0, y: 20 }}

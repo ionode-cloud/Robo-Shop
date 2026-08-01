@@ -55,6 +55,8 @@ const AdminDeliverySettings = React.lazy(() => import('./pages/admin/AdminDelive
 const AdminDeliveryZones = React.lazy(() => import('./pages/admin/AdminDeliveryZones'));
 const AdminCouriers = React.lazy(() => import('./pages/admin/AdminCouriers'));
 const AdminOrderDetail = React.lazy(() => import('./pages/admin/AdminOrderDetail'));
+const AdminRevenue = React.lazy(() => import('./pages/admin/AdminRevenue'));
+const AdminRestock = React.lazy(() => import('./pages/admin/AdminRestock'));
 import AdminSidebar     from './components/admin/AdminSidebar';
 
 /* ════════════════════════════════════
@@ -77,7 +79,7 @@ function AdminLayout({ children, adminUser, onAdminLogout }) {
   return (
     <div className="flex min-h-screen bg-gray-50">
       <AdminSidebar user={adminUser} onLogout={onAdminLogout} />
-      <main className="flex-1 ml-60 min-h-screen overflow-x-hidden">
+      <main className="flex-1 min-h-screen relative w-full lg:ml-64">
         {children}
       </main>
     </div>
@@ -273,6 +275,11 @@ function App() {
                     <AdminDashboard />
                   </AdminLayout>
                 } />
+                <Route path="/admin/revenue" element={
+                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                    <AdminRevenue />
+                  </AdminLayout>
+                } />
                 <Route path="/admin/products" element={
                   <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
                     <AdminProducts />
@@ -291,6 +298,11 @@ function App() {
                 <Route path="/admin/featured" element={
                   <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
                     <AdminProducts filter="featured" />
+                  </AdminLayout>
+                } />
+                <Route path="/admin/restock" element={
+                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                    <AdminRestock />
                   </AdminLayout>
                 } />
                 <Route path="/admin/categories" element={

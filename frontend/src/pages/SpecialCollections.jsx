@@ -79,7 +79,7 @@ export default function SpecialCollections({ collectionType }) {
     <div className="bg-gray-50 min-h-screen">
       
       {/* ── HERO BANNER ── */}
-      <div className={`relative overflow-hidden bg-gradient-to-r ${config.gradient} text-white py-12 sm:py-16 px-4`}>
+      <div className={`relative overflow-hidden bg-gradient-to-r ${config.gradient} text-white py-4 sm:py-5 px-4`}>
         {/* Decorative elements */}
         <div className="absolute top-0 right-0 w-80 h-80 bg-white/10 rounded-full translate-x-1/3 -translate-y-1/3 blur-3xl pointer-events-none" />
         <div className="absolute bottom-0 left-0 w-60 h-60 bg-black/10 rounded-full -translate-x-1/3 translate-y-1/3 blur-2xl pointer-events-none" />
@@ -105,7 +105,7 @@ export default function SpecialCollections({ collectionType }) {
       </div>
 
       {/* ── MAIN CONTENT AREA ── */}
-      <div className="px-4 sm:px-6 lg:px-8 xl:px-12 mx-auto w-full py-8">
+      <div className="px-4 sm:px-6 lg:px-8 xl:px-12 mx-auto w-full py-4 sm:py-6">
         
         {/* Grid Container */}
         {loading ? (

@@ -1,4 +1,5 @@
 const DeliverySettings = require('../models/DeliverySettings');
+const { emitUpdate } = require('../config/socket');
 
 // Get current delivery settings
 exports.getSettings = async (req, res) => {
@@ -24,6 +25,7 @@ exports.updateSettings = async (req, res) => {
       Object.assign(settings, req.body);
     }
     await settings.save();
+    emitUpdate('delivery_settings_update', { action: 'update' });
     res.json({ success: true, settings, message: 'Delivery settings updated successfully' });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message });

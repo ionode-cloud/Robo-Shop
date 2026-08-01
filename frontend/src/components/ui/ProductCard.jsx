@@ -38,6 +38,8 @@ export default function ProductCard({ product }) {
   const isWishlisted = useSelector(selectIsWishlisted(product._id || product.id));
   const [addedToCart, setAddedToCart] = useState(false);
 
+  const cartItems = useSelector(state => state.cart.items);
+
   const handleAddToCart = (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -47,6 +49,27 @@ export default function ProductCard({ product }) {
       window.dispatchEvent(new CustomEvent('openAuthModal', { detail: { tab: 'login' } }));
       return;
     }
+
+    const prodId = String(product._id || product.id);
+    const existingInCart = cartItems.find(i => i.id === prodId);
+    const currentQty = existingInCart ? existingInCart.quantity : 0;
+    const maxStock = product.stockQty !== undefined ? Number(product.stockQty) : 100;
+
+    if (product.stock === 'Out of Stock' || maxStock <= 0) {
+      window.dispatchEvent(new CustomEvent('showToast', { detail: { type: 'error', message: `Out of Stock: Product '${product.name}' is out of stock.` } }));
+      return;
+    }
+
+    if (currentQty + 1 > 10) {
+      window.dispatchEvent(new CustomEvent('showToast', { detail: { type: 'error', message: 'Maximum 10 units can be purchased per product.' } }));
+      return;
+    }
+
+    if (currentQty + 1 > maxStock) {
+      window.dispatchEvent(new CustomEvent('showToast', { detail: { type: 'error', message: `Only ${maxStock} items are available in stock.` } }));
+      return;
+    }
+
     dispatch(addToCart(product));
     setAddedToCart(true);
     setTimeout(() => setAddedToCart(false), 1500);
@@ -157,14 +180,15 @@ export default function ProductCard({ product }) {
         {/* Add to Cart */}
         <button
           onClick={handleAddToCart}
-          className={`w-full py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all duration-300 ${
+          disabled={product.stock === 'Out of Stock' || (product.stockQty !== undefined && product.stockQty <= 0)}
+          className={`w-full py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed ${
             addedToCart
               ? 'bg-green-500 text-white scale-95'
               : 'bg-primary-600 hover:bg-primary-700 text-white hover:shadow-md'
           }`}
         >
           <FiShoppingCart className={`text-sm ${addedToCart ? 'animate-bounce' : ''}`} />
-          {addedToCart ? 'Added!' : 'Add to Cart'}
+          {product.stock === 'Out of Stock' || (product.stockQty !== undefined && product.stockQty <= 0) ? 'Out of Stock' : addedToCart ? 'Added!' : 'Add to Cart'}
         </button>
       </div>
     </motion.div>

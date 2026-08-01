@@ -28,21 +28,37 @@ export default function Cart() {
   const couponDiscount = useSelector(selectCartDiscount);
   const coupon = useSelector(selectCoupon);
 
-  /* ── Address picker state ── */
+  /* ── Live Address picker state ── */
   const ADDR_KEY = 'robo_shop_addresses';
-  const savedAddresses = (() => {
-    try { return JSON.parse(localStorage.getItem(ADDR_KEY)) || []; }
-    catch { return []; }
-  })();
+  const [savedAddresses, setSavedAddresses] = useState([]);
+  const [selectedAddr, setSelectedAddr] = useState(null);
   const [addrPickerOpen, setAddrPickerOpen] = useState(false);
-  const [selectedAddr, setSelectedAddr] = useState(() => {
-    const saved = (() => {
-      try { return JSON.parse(localStorage.getItem(ADDR_KEY)) || []; }
-      catch { return []; }
-    })();
-    return saved[0] || null;
-  });
   const pickerRef = useRef(null);
+
+  const refreshAddresses = () => {
+    try {
+      const list = JSON.parse(localStorage.getItem(ADDR_KEY)) || [];
+      setSavedAddresses(list);
+      if (list.length > 0) {
+        setSelectedAddr(prev => {
+          if (!prev) return list[0];
+          const match = list.find(a => a.name === prev.name && a.pincode === prev.pincode && a.flat === prev.flat);
+          return match || list[0];
+        });
+      } else {
+        setSelectedAddr(null);
+      }
+    } catch {
+      setSavedAddresses([]);
+      setSelectedAddr(null);
+    }
+  };
+
+  useEffect(() => {
+    refreshAddresses();
+    window.addEventListener('storage', refreshAddresses);
+    return () => window.removeEventListener('storage', refreshAddresses);
+  }, []);
 
   // Close picker when clicking outside
   useEffect(() => {
@@ -134,27 +150,27 @@ export default function Cart() {
             <div className="bg-white rounded-sm shadow-sm px-5 py-3 relative" ref={pickerRef}>
               <div className="flex items-center gap-2">
                 <FiMapPin className="text-primary-600 text-base shrink-0" />
-                <span className="text-sm text-gray-700">
+                <span className="text-sm text-gray-700 flex-1 min-w-0">
                   Deliver to:{' '}
                   {selectedAddr ? (
-                    <span className="font-semibold text-gray-900">
-                      {selectedAddr.name}, {selectedAddr.city} – {selectedAddr.pincode}
+                    <span className="font-semibold text-gray-900 truncate inline-block align-bottom max-w-[280px] sm:max-w-[420px]">
+                      {selectedAddr.name}, {selectedAddr.flat ? `${selectedAddr.flat}, ` : ''}{selectedAddr.city || selectedAddr.district} – {selectedAddr.pincode}
                     </span>
                   ) : (
-                    <span className="font-semibold text-gray-400">Select a location</span>
+                    <span className="font-semibold text-gray-400">No saved address found</span>
                   )}
                 </span>
                 <button
                   onClick={() => {
                     if (savedAddresses.length === 0) {
-                      navigate('/checkout');
+                      navigate('/profile?tab=address');
                     } else {
                       setAddrPickerOpen(v => !v);
                     }
                   }}
-                  className="ml-auto text-xs font-bold text-primary-600 border border-primary-600 px-3 py-1 rounded-lg hover:bg-primary-50 transition flex items-center gap-1"
+                  className="ml-auto text-xs font-bold text-primary-600 border border-primary-600 px-3 py-1 rounded-lg hover:bg-primary-50 transition flex items-center gap-1 shrink-0"
                 >
-                  {savedAddresses.length === 0 ? 'ADD ADDRESS' : 'CHANGE'}
+                  {savedAddresses.length === 0 ? '+ ADD ADDRESS' : 'CHANGE'}
                   {savedAddresses.length > 0 && <FiChevronDown className={`transition-transform ${addrPickerOpen ? 'rotate-180' : ''}`} />}
                 </button>
               </div>
@@ -169,9 +185,17 @@ export default function Cart() {
                     transition={{ duration: 0.15 }}
                     className="absolute left-0 right-0 top-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-50 overflow-hidden"
                   >
-                    <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest px-4 pt-3 pb-1">
-                      Saved Addresses
-                    </p>
+                    <div className="flex items-center justify-between px-4 pt-3 pb-1 border-b border-gray-100 bg-gray-50/50">
+                      <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">
+                        Your Live Saved Addresses ({savedAddresses.length})
+                      </p>
+                      <button
+                        onClick={() => { setAddrPickerOpen(false); navigate('/profile?tab=address'); }}
+                        className="text-[11px] font-bold text-primary-600 hover:underline"
+                      >
+                        Manage Addresses →
+                      </button>
+                    </div>
                     {savedAddresses.map((addr, idx) => {
                       const isSelected = selectedAddr &&
                         addr.name === selectedAddr.name &&
@@ -185,29 +209,36 @@ export default function Cart() {
                             setAddrPickerOpen(false);
                           }}
                           className={`w-full text-left px-4 py-3 border-b border-gray-100 last:border-0 hover:bg-blue-50 transition flex items-start gap-3 ${
-                            isSelected ? 'bg-blue-50' : ''
+                            isSelected ? 'bg-blue-50/80' : ''
                           }`}
                         >
                           <FiMapPin className={`mt-0.5 shrink-0 ${isSelected ? 'text-primary-600' : 'text-gray-400'}`} />
                           <div className="flex-1 min-w-0">
-                            <p className="text-sm font-semibold text-gray-800">{addr.name}</p>
-                            <p className="text-xs text-gray-500 line-clamp-1">
-                              {addr.flat}, {addr.area}, {addr.city} – {addr.pincode}
+                            <div className="flex items-center gap-2">
+                              <p className="text-sm font-semibold text-gray-800">{addr.name}</p>
+                              {addr.type && (
+                                <span className="text-[9px] font-bold bg-gray-100 text-gray-600 px-1.5 py-0.5 rounded uppercase">
+                                  {addr.type}
+                                </span>
+                              )}
+                              {addr.phone && (
+                                <span className="text-xs text-gray-400">({addr.phone})</span>
+                              )}
+                            </div>
+                            <p className="text-xs text-gray-600 line-clamp-1 mt-0.5">
+                              {addr.flat ? `${addr.flat}, ` : ''}{addr.area ? `${addr.area}, ` : ''}{addr.city} – {addr.pincode}
                             </p>
-                            <span className="inline-block mt-1 text-[10px] font-bold bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded uppercase">
-                              {addr.type || 'Home'}
-                            </span>
                           </div>
                           {isSelected && <FiCheck className="text-primary-600 shrink-0 mt-1" />}
                         </button>
                       );
                     })}
-                    <div className="px-4 py-2 border-t border-gray-100">
+                    <div className="px-4 py-2 bg-gray-50/50 border-t border-gray-100">
                       <button
-                        onClick={() => { setAddrPickerOpen(false); navigate('/checkout'); }}
-                        className="text-xs font-bold text-primary-600 hover:underline"
+                        onClick={() => { setAddrPickerOpen(false); navigate('/profile?tab=address'); }}
+                        className="text-xs font-bold text-primary-600 hover:underline flex items-center gap-1"
                       >
-                        + Add New Address
+                        + Add New Address in My Profile
                       </button>
                     </div>
                   </motion.div>
@@ -316,7 +347,18 @@ export default function Cart() {
                               {item.quantity}
                             </span>
                             <button
-                              onClick={() => dispatch(updateQuantity({ id: itemId, quantity: item.quantity + 1 }))}
+                              onClick={() => {
+                                const maxStock = item.stockQty !== undefined ? Number(item.stockQty) : 100;
+                                if (item.quantity >= 10) {
+                                  alert('Maximum 10 units can be purchased per product.');
+                                  return;
+                                }
+                                if (item.quantity >= maxStock) {
+                                  alert(`Only ${maxStock} items are available in stock.`);
+                                  return;
+                                }
+                                dispatch(updateQuantity({ id: itemId, quantity: item.quantity + 1 }));
+                              }}
                               className="w-8 h-8 flex items-center justify-center hover:bg-gray-50 transition text-gray-600"
                             >
                               <FiPlus className="text-sm" />

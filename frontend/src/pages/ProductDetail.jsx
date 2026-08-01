@@ -44,6 +44,7 @@ export default function ProductDetail() {
   const [loading, setLoading] = useState(true);
 
   const [quantity, setQuantity] = useState(1);
+  const [qtyError, setQtyError] = useState('');
   const [activeTab, setActiveTab] = useState('description');
   const [addedToCart, setAddedToCart] = useState(false);
   const [activeMedia, setActiveMedia] = useState({ type: 'image', index: 0 });
@@ -418,7 +419,6 @@ export default function ProductDetail() {
                 <FiMail className="text-gray-400" />
                 <span>For bulk orders or B2B inquiries, email us: <a href="mailto:sales@roboshop.in" className="text-primary-600 font-semibold hover:underline">sales@roboshop.in</a></span>
               </div>
-
               {/* Specs Table */}
               {product.specs && Object.keys(product.specs).length > 0 && (
                 <div className="border border-gray-100 rounded-xl overflow-hidden mb-5 max-h-48 overflow-y-auto">
@@ -437,57 +437,101 @@ export default function ProductDetail() {
               )}
 
               {/* Quantity + CTA */}
-              <div className="flex items-center gap-3 mb-4 flex-wrap">
-                <div className="flex items-center border-2 border-gray-200 rounded-xl overflow-hidden bg-white">
-                  <button
-                    onClick={() => setQuantity(q => Math.max(1, q - 1))}
-                    className="px-3.5 py-2.5 hover:bg-gray-50 transition text-gray-600 font-bold text-lg"
+              <div className="flex flex-col gap-1.5 mb-4">
+                <div className="flex items-center gap-3 flex-wrap">
+                  <div className="flex items-center border-2 border-gray-200 rounded-xl overflow-hidden bg-white">
+                    <button
+                      onClick={() => {
+                        setQtyError('');
+                        setQuantity(q => Math.max(1, q - 1));
+                      }}
+                      className="px-3.5 py-2.5 hover:bg-gray-50 transition text-gray-600 font-bold text-lg"
+                    >
+                      <FiMinus />
+                    </button>
+                    <span className="px-5 py-2.5 font-bold text-gray-800 min-w-10 text-center text-lg">
+                      {quantity}
+                    </span>
+                    <button
+                      onClick={() => {
+                        const maxStock = product.stockQty !== undefined ? product.stockQty : 100;
+                        if (product.stock === 'Out of Stock' || maxStock <= 0) {
+                          setQtyError(`Out of Stock: Product '${product.name}' is out of stock.`);
+                          return;
+                        }
+                        if (quantity >= 10) {
+                          setQtyError('Maximum 10 units can be purchased per product.');
+                          return;
+                        }
+                        if (quantity >= maxStock) {
+                          setQtyError(`Only ${maxStock} items are available in stock.`);
+                          return;
+                        }
+                        setQtyError('');
+                        setQuantity(q => q + 1);
+                      }}
+                      className="px-3.5 py-2.5 hover:bg-gray-50 transition text-gray-600 font-bold text-lg"
+                    >
+                      <FiPlus />
+                    </button>
+                  </div>
+
+                  <motion.button
+                    whileTap={{ scale: 0.97 }}
+                    onClick={() => {
+                      const maxStock = product.stockQty !== undefined ? product.stockQty : 100;
+                      if (product.stock === 'Out of Stock' || maxStock <= 0) {
+                        setQtyError(`Out of Stock: Product '${product.name}' is out of stock.`);
+                        return;
+                      }
+                      if (quantity > 10) {
+                        setQtyError('Maximum 10 units can be purchased per product.');
+                        return;
+                      }
+                      if (quantity > maxStock) {
+                        setQtyError(`Only ${maxStock} items are available in stock.`);
+                        return;
+                      }
+                      setQtyError('');
+                      dispatch(addToCart({ ...product, quantity }));
+                      setAddedToCart(true);
+                      setTimeout(() => setAddedToCart(false), 2000);
+                    }}
+                    disabled={product.stock === 'Out of Stock' || (product.stockQty !== undefined && product.stockQty <= 0)}
+                    className={`flex-1 min-w-40 flex items-center justify-center gap-2 py-3 rounded-xl font-bold text-sm transition-all duration-300 disabled:opacity-60 disabled:cursor-not-allowed ${
+                      addedToCart
+                        ? 'bg-green-500 text-white shadow-lg'
+                        : 'bg-primary-600 hover:bg-primary-700 text-white hover:shadow-lg'
+                    }`}
                   >
-                    <FiMinus />
-                  </button>
-                  <span className="px-5 py-2.5 font-bold text-gray-800 min-w-10 text-center text-lg">
-                    {quantity}
-                  </span>
+                    <FiShoppingCart className={addedToCart ? 'animate-bounce' : ''} />
+                    {product.stock === 'Out of Stock' || (product.stockQty !== undefined && product.stockQty <= 0) ? 'Out of Stock' : addedToCart ? '✓ Added to Cart!' : 'Add to Cart'}
+                  </motion.button>
+
                   <button
-                    onClick={() => setQuantity(q => q + 1)}
-                    className="px-3.5 py-2.5 hover:bg-gray-50 transition text-gray-600 font-bold text-lg"
+                    onClick={() => {
+                      const token = localStorage.getItem('user_token');
+                      if (!token) {
+                        window.dispatchEvent(new CustomEvent('showToast', { detail: { type: 'error', message: 'Please login first to manage your wishlist.' } }));
+                        window.dispatchEvent(new CustomEvent('openAuthModal', { detail: { tab: 'login' } }));
+                        return;
+                      }
+                      dispatch(toggleWishlist(product));
+                    }}
+                    className={`p-3 rounded-xl border-2 transition-all ${
+                      isWishlisted
+                        ? 'bg-red-50 border-red-300 text-red-500'
+                        : 'border-gray-200 text-gray-400 hover:border-red-300 hover:text-red-500'
+                    }`}
                   >
-                    <FiPlus />
+                    <FiHeart className={isWishlisted ? 'fill-red-500' : ''} />
                   </button>
                 </div>
-
-                <motion.button
-                  whileTap={{ scale: 0.97 }}
-                  onClick={handleAddToCart}
-                  disabled={product.stock === 'Out of Stock'}
-                  className={`flex-1 min-w-40 flex items-center justify-center gap-2 py-3 rounded-xl font-bold text-sm transition-all duration-300 disabled:opacity-60 disabled:cursor-not-allowed ${
-                    addedToCart
-                      ? 'bg-green-500 text-white shadow-lg'
-                      : 'bg-primary-600 hover:bg-primary-700 text-white hover:shadow-lg'
-                  }`}
-                >
-                  <FiShoppingCart className={addedToCart ? 'animate-bounce' : ''} />
-                  {product.stock === 'Out of Stock' ? 'Out of Stock' : addedToCart ? '✓ Added to Cart!' : 'Add to Cart'}
-                </motion.button>
-
-                 <button
-                  onClick={() => {
-                    const token = localStorage.getItem('user_token');
-                    if (!token) {
-                      window.dispatchEvent(new CustomEvent('showToast', { detail: { type: 'error', message: 'Please login first to manage your wishlist.' } }));
-                      window.dispatchEvent(new CustomEvent('openAuthModal', { detail: { tab: 'login' } }));
-                      return;
-                    }
-                    dispatch(toggleWishlist(product));
-                  }}
-                  className={`p-3 rounded-xl border-2 transition-all ${
-                    isWishlisted
-                      ? 'bg-red-50 border-red-300 text-red-500'
-                      : 'border-gray-200 text-gray-400 hover:border-red-300 hover:text-red-500'
-                  }`}
-                >
-                  <FiHeart className={isWishlisted ? 'fill-red-500' : ''} />
-                </button>
+                {qtyError && (
+                  <p className="text-xs font-semibold text-rose-600 mt-1">
+                    ⚠️ {qtyError}
+                  </p>
+                )}
               </div>
 
               {/* ── Delivery Estimation Widget ── */}

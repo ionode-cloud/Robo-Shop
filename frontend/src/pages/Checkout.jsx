@@ -378,7 +378,7 @@ function AddressCard({ address, selected, onSelect, onEdit }) {
 /* ───────────────────────────────────────────
    ORDER SUMMARY SIDEBAR
 ─────────────────────────────────────────── */
-function OrderSummary({ items, subtotal, couponDiscount, shipping = 0 }) {
+function OrderSummary({ items, subtotal, couponDiscount, shipping = 0, delZone = '' }) {
   const couponAmt = couponDiscount;
   const productDiscount = items.reduce((s, i) => s + ((i.oldPrice ? i.oldPrice - i.price : 0) * i.quantity), 0);
   const total = subtotal - couponAmt + shipping;
@@ -409,9 +409,14 @@ function OrderSummary({ items, subtotal, couponDiscount, shipping = 0 }) {
             <span>− ₹{couponAmt.toLocaleString('en-IN')}</span>
           </div>
         )}
-        <div className="flex justify-between">
-          <span className="text-gray-700">Delivery Charges</span>
-          <span className={shipping === 0 ? 'text-[#388E3C] font-medium' : ''}>
+        <div className="flex justify-between items-center">
+          <div className="flex flex-col">
+            <span className="text-gray-700 font-medium">Delivery Charges</span>
+            {delZone && delZone !== 'Rest of India' && (
+              <span className="text-[10px] text-gray-400 font-semibold">District: {delZone}</span>
+            )}
+          </div>
+          <span className={shipping === 0 ? 'text-[#388E3C] font-bold' : 'font-bold text-gray-900'}>
             {shipping === 0 ? 'FREE' : `₹${shipping}`}
           </span>
         </div>
@@ -442,8 +447,11 @@ const ADDR_STORAGE_KEY = 'robo_shop_addresses';
 function loadAddresses() {
   try {
     return JSON.parse(localStorage.getItem(ADDR_STORAGE_KEY)) || [];
-  } catch { return []; }
+  } catch {
+    return [];
+  }
 }
+
 function saveAddresses(list) {
   localStorage.setItem(ADDR_STORAGE_KEY, JSON.stringify(list));
 }
@@ -455,6 +463,13 @@ export default function Checkout() {
   const subtotal = useSelector(selectCartSubtotal);
   const couponDiscount = useSelector(selectCartDiscount);
   const coupon = useSelector(selectCoupon);
+  const [user] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('user_data') || localStorage.getItem('user') || 'null');
+    } catch {
+      return null;
+    }
+  });
 
   const [step, setStep] = useState(2); // 2=Address, 3=Payment, 4=Summary
   const [addresses, setAddresses] = useState(loadAddresses);
@@ -468,6 +483,21 @@ export default function Checkout() {
   const [isExpress, setIsExpress] = useState(false);
   const [estDays, setEstDays] = useState(4);
   const [delZone, setDelZone] = useState('');
+  const [paymentMode, setPaymentMode] = useState('Razorpay'); // 'Razorpay' | 'COD'
+
+  const loadRazorpayScript = () => {
+    return new Promise((resolve) => {
+      if (window.Razorpay) {
+        resolve(true);
+        return;
+      }
+      const script = document.createElement('script');
+      script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+      script.onload = () => resolve(true);
+      script.onerror = () => resolve(false);
+      document.body.appendChild(script);
+    });
+  };
 
   useEffect(() => {
     const fetchCalculatedFee = async () => {
@@ -497,7 +527,10 @@ export default function Checkout() {
 
         if (zoneRes.status === 'fulfilled' && zoneRes.value.data?.zone) {
           const z = zoneRes.value.data.zone;
-          zone = z.state;
+          zone = z.district ? `${z.district}, ${z.state}` : (z.city ? `${z.city}, ${z.state}` : z.state);
+          if (z.deliveryFee !== undefined && z.deliveryFee !== null) {
+            fee = z.deliveryFee;
+          }
           if (!isExpress) {
             days = z.deliveryDays;
           }
@@ -519,7 +552,7 @@ export default function Checkout() {
     };
 
     fetchCalculatedFee();
-  }, [addresses, selectedIdx, isExpress, subtotal]);
+  }, [selectedIdx, addresses, subtotal, isExpress]);
 
   const shipping = deliveryFee;
   const couponAmt = couponDiscount;
@@ -529,15 +562,16 @@ export default function Checkout() {
   /* Redirect if cart empty */
   useEffect(() => {
     if (items.length === 0 && !orderDone) navigate('/cart');
-  }, [items]);
+  }, [items, orderDone, navigate]);
 
-  const handleSaveAddress = (form) => {
+  const handleSaveAddress = (addressData) => {
     let updated;
     if (editingIdx !== null) {
-      updated = addresses.map((a, i) => i === editingIdx ? form : a);
+      updated = [...addresses];
+      updated[editingIdx] = addressData;
       setEditingIdx(null);
     } else {
-      updated = [...addresses, form];
+      updated = [...addresses, addressData];
       setSelectedIdx(updated.length - 1);
     }
     setAddresses(updated);
@@ -555,11 +589,23 @@ export default function Checkout() {
   const handlePlaceOrder = async () => {
     setPlacing(true);
     try {
+      for (const item of items) {
+        if (item.quantity > 10) {
+          alert(`Maximum 10 units can be purchased per product ('${item.name}').`);
+          setPlacing(false);
+          return;
+        }
+        if (item.stockQty !== undefined && item.quantity > item.stockQty) {
+          alert(`Only ${item.stockQty} items are available in stock for '${item.name}'.`);
+          setPlacing(false);
+          return;
+        }
+      }
+
       const token = localStorage.getItem('user_token');
       const selectedAddress = addresses[selectedIdx];
-      const shippingStr = `${selectedAddress.flat}, ${selectedAddress.area}, ${selectedAddress.city}, ${selectedAddress.state} - ${selectedAddress.pincode}`;
 
-      const payload = {
+      const payloadBase = {
         items: items.map(item => ({
           product: item._id || item.id,
           name: item.name,
@@ -575,27 +621,113 @@ export default function Checkout() {
           state: selectedAddress.state,
           pincode: selectedAddress.pincode,
         },
-        paymentMethod: 'COD',
         couponCode: coupon || '',
         isExpress: isExpress,
       };
 
+      if (paymentMode === 'Razorpay') {
+        // 1. Create Razorpay order on backend
+        const { data: orderRes } = await api.post('/payment/razorpay-order', { amount: total });
+        if (!orderRes.success) {
+          alert('Failed to initiate Razorpay order');
+          setPlacing(false);
+          return;
+        }
+
+        // 2. Load SDK script
+        const isLoaded = await loadRazorpayScript();
+        if (!isLoaded) {
+          alert('Razorpay SDK failed to load. Please check internet connection.');
+          setPlacing(false);
+          return;
+        }
+
+        // 3. Open Razorpay Popup
+        const options = {
+          key: orderRes.key_id,
+          amount: orderRes.amount,
+          currency: orderRes.currency,
+          name: 'Robo-Shop',
+          description: 'Autonomous Store Order Payment',
+          order_id: orderRes.orderId,
+          handler: async function (response) {
+            try {
+              // Verify Signature
+              await api.post('/payment/verify-payment', response);
+
+              // Place order on backend as Paid
+              const finalPayload = {
+                ...payloadBase,
+                paymentMethod: 'Razorpay',
+                paymentStatus: 'Paid',
+                razorpayOrderId: response.razorpay_order_id,
+                razorpayPaymentId: response.razorpay_payment_id,
+                razorpaySignature: response.razorpay_signature,
+              };
+
+              let resOrder;
+              if (token) {
+                const { data } = await api.post('/orders', finalPayload, {
+                  headers: { Authorization: `Bearer ${token}` }
+                });
+                resOrder = data.order;
+              } else {
+                resOrder = { _id: Math.random().toString(36).substr(2, 6) };
+              }
+
+              setOrderId(resOrder?.orderNumber || `RoBo-IND-${resOrder?._id?.slice(-6).toUpperCase()}`);
+              dispatch(clearCart());
+              setOrderDone(true);
+              setStep(4);
+            } catch (vErr) {
+              alert(vErr.response?.data?.message || 'Payment verification failed.');
+            } finally {
+              setPlacing(false);
+            }
+          },
+          prefill: {
+            name: selectedAddress.name,
+            contact: selectedAddress.phone,
+            email: (user && user.email) ? user.email : 'customer@robo-shop.in'
+          },
+          theme: {
+            color: '#2563EB'
+          },
+          modal: {
+            ondismiss: function () {
+              setPlacing(false);
+            }
+          }
+        };
+
+        const rzp = new window.Razorpay(options);
+        rzp.open();
+        return;
+      }
+
+      // COD Flow
+      const finalPayload = {
+        ...payloadBase,
+        paymentMethod: 'COD',
+        paymentStatus: 'Pending',
+      };
+
       if (token) {
-        const { data } = await api.post('/orders', payload, {
+        const { data } = await api.post('/orders', finalPayload, {
           headers: { Authorization: `Bearer ${token}` }
         });
-        setOrderId(data.order?._id?.slice(-8).toUpperCase() || 'XXXXXXXX');
+        setOrderId(data.order?.orderNumber || `RoBo-IND-${data.order?._id?.slice(-6).toUpperCase()}` || 'RoBo-IND-XXXXXX');
       } else {
         // Guest order
-        setOrderId(Math.random().toString(36).substr(2, 8).toUpperCase());
+        setOrderId(`RoBo-IND-${Math.random().toString(36).substr(2, 6).toUpperCase()}`);
       }
 
       dispatch(clearCart());
       setOrderDone(true);
       setStep(4);
     } catch (err) {
-      console.error(err);
-      alert('Failed to place order. Please try again.');
+      console.error('Order Error:', err);
+      alert(err.response?.data?.message || 'Failed to place order.');
     } finally {
       setPlacing(false);
     }
@@ -621,12 +753,12 @@ export default function Checkout() {
             </p>
             <div className="bg-gray-50 rounded-lg px-4 py-3 mb-6 inline-block">
               <p className="text-xs text-gray-400 uppercase tracking-wide font-semibold">Order ID</p>
-              <p className="text-lg font-bold text-[#2563eb]">#{orderId}</p>
+              <p className="text-lg font-bold text-[#2563eb] font-mono">{orderId}</p>
             </div>
             <div className="flex flex-col gap-3">
               <div className="flex items-center gap-3 text-sm text-gray-600 bg-gray-50 rounded-lg px-4 py-3">
                 <FiPackage className="text-[#2563eb] text-lg shrink-0" />
-                <span>Payment Mode: <strong>Cash on Delivery</strong></span>
+                <span>Payment Mode: <strong>{paymentMode === 'Razorpay' ? 'Razorpay Online (Paid)' : 'Cash on Delivery (COD)'}</strong></span>
               </div>
               <div className="flex items-center gap-3 text-sm text-gray-600 bg-gray-50 rounded-lg px-4 py-3">
                 <FiTruck className="text-[#388E3C] text-lg shrink-0" />
@@ -823,60 +955,59 @@ export default function Checkout() {
                       exit={{ opacity: 0 }}
                       className="px-6 py-5"
                     >
-                      {/* COD Only */}
-                      <div className="border-2 border-[#2563eb] rounded-lg p-4 bg-primary-50/30 mb-4">
+                      {/* Option 1: Razorpay Online Payment */}
+                      <div
+                        onClick={() => setPaymentMode('Razorpay')}
+                        className={`border-2 rounded-xl p-4 cursor-pointer transition-all mb-3 ${
+                          paymentMode === 'Razorpay'
+                            ? 'border-primary-600 bg-primary-50/40 shadow-xs'
+                            : 'border-gray-200 hover:border-gray-300 bg-white'
+                        }`}
+                      >
                         <div className="flex items-start gap-3">
-                          <div className="mt-0.5 w-4 h-4 rounded-full border-2 border-[#2563eb] flex items-center justify-center shrink-0">
-                            <div className="w-2 h-2 rounded-full bg-[#2563eb]" />
+                          <div className={`mt-0.5 w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${paymentMode === 'Razorpay' ? 'border-primary-600' : 'border-gray-300'}`}>
+                            {paymentMode === 'Razorpay' && <div className="w-2 h-2 rounded-full bg-primary-600" />}
                           </div>
-                          <div>
-                            <p className="text-sm font-bold text-gray-800">Cash on Delivery</p>
-                            <p className="text-xs text-gray-500 mt-0.5">
-                              Pay with cash when your order is delivered to your doorstep.
+                          <div className="flex-1">
+                            <div className="flex items-center gap-2">
+                              <p className="text-sm font-bold text-gray-900">Razorpay Online Payment</p>
+                              <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                                Instant &amp; Secure
+                              </span>
+                            </div>
+                            <p className="text-xs text-gray-500 mt-1 leading-relaxed">
+                              Pay securely via <strong>UPI (GPay, PhonePe, Paytm)</strong>, Credit/Debit Cards, Net Banking &amp; Wallets.
                             </p>
                           </div>
-                          <div className="ml-auto shrink-0">
-                            <div className="w-12 h-8 bg-gradient-to-br from-gray-700 to-gray-900 rounded-lg flex items-center justify-center">
-                              <span className="text-white text-[10px] font-bold">COD</span>
-                            </div>
+                          <div className="shrink-0 flex items-center gap-1 bg-blue-50 px-2.5 py-1 rounded border border-blue-100">
+                            <span className="text-[10px] font-black text-blue-700">RAZORPAY</span>
                           </div>
                         </div>
                       </div>
 
-                      {/* Other methods placeholder */}
-                      <div className="space-y-2 mb-5">
-                        {['UPI / QR', 'Credit / Debit / ATM Card', 'Net Banking', 'EMI'].map((method) => {
-                          return (
-                            <div key={method} className="flex items-center gap-3 border border-gray-200 rounded-lg px-4 py-3 opacity-40 cursor-not-allowed">
-                              <div className="w-4 h-4 rounded-full border-2 border-gray-300 shrink-0" />
-                              <span className="text-sm text-gray-500">{method}</span>
-                              <span className="ml-auto text-[10px] text-gray-400 font-medium bg-gray-100 px-2 py-0.5 rounded-lg">
-                                Coming Soon
-                              </span>
-                            </div>
-                          );
-                        })}
-                      </div>
-
-                      {/* Express Shipping Option */}
-                      <div className="border border-gray-100 rounded-lg p-4 bg-gray-50/50 mb-4 flex items-center justify-between">
-                        <label className="flex items-center gap-3 cursor-pointer select-none">
-                          <input
-                            type="checkbox"
-                            checked={isExpress}
-                            onChange={e => setIsExpress(e.target.checked)}
-                            className="rounded border-gray-300 text-primary-600 focus:ring-primary-500/20 w-4 h-4"
-                          />
-                          <div>
-                            <p className="text-sm font-bold text-gray-800">Upgrade to Express Delivery</p>
-                            <p className="text-xs text-gray-500 mt-0.5">
-                              Deliver in <strong>{estDays} Days</strong> ({delZone ? `Zone: ${delZone}` : 'Rest of India'})
+                      {/* Option 2: Cash on Delivery */}
+                      <div
+                        onClick={() => setPaymentMode('COD')}
+                        className={`border-2 rounded-xl p-4 cursor-pointer transition-all mb-4 ${
+                          paymentMode === 'COD'
+                            ? 'border-primary-600 bg-primary-50/40 shadow-xs'
+                            : 'border-gray-200 hover:border-gray-300 bg-white'
+                        }`}
+                      >
+                        <div className="flex items-start gap-3">
+                          <div className={`mt-0.5 w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${paymentMode === 'COD' ? 'border-primary-600' : 'border-gray-300'}`}>
+                            {paymentMode === 'COD' && <div className="w-2 h-2 rounded-full bg-primary-600" />}
+                          </div>
+                          <div className="flex-1">
+                            <p className="text-sm font-bold text-gray-900">Cash on Delivery (COD)</p>
+                            <p className="text-xs text-gray-500 mt-1 leading-relaxed">
+                              Pay with cash when your order is delivered to your doorstep.
                             </p>
                           </div>
-                        </label>
-                        <span className="text-[10px] bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full font-bold uppercase tracking-wider">
-                          Fastest
-                        </span>
+                          <div className="shrink-0 font-extrabold text-xs text-gray-700 bg-gray-100 px-2.5 py-1 rounded border border-gray-200">
+                            COD
+                          </div>
+                        </div>
                       </div>
 
                       {/* Order summary inline */}
@@ -897,11 +1028,11 @@ export default function Checkout() {
                       >
                         {placing ? (
                           <>
-                            <FiLoader className="animate-spin" /> Placing Order...
+                            <FiLoader className="animate-spin" /> {paymentMode === 'Razorpay' ? 'Opening Razorpay...' : 'Placing Order...'}
                           </>
                         ) : (
                           <>
-                            <FiCheck /> Confirm Order — ₹{total.toLocaleString('en-IN')}
+                            <FiCheck /> {paymentMode === 'Razorpay' ? `Pay Online via Razorpay — ₹${total.toLocaleString('en-IN')}` : `Confirm Order (COD) — ₹${total.toLocaleString('en-IN')}`}
                           </>
                         )}
                       </button>
@@ -919,6 +1050,7 @@ export default function Checkout() {
                 subtotal={subtotal}
                 couponDiscount={couponDiscount}
                 shipping={shipping}
+                delZone={delZone}
               />
 
               {/* Mini product list */}

@@ -16,6 +16,7 @@ import 'swiper/css/effect-fade';
 import ProductCard from '../components/ui/ProductCard';
 import CountdownTimer from '../components/ui/CountdownTimer';
 import api, { getMediaUrl } from '../lib/api';
+import { getSocket } from '../lib/socket';
 
 /* ── Hero Slides Data ── */
 const heroSlides = [
@@ -202,6 +203,17 @@ export default function Home() {
       }
     };
     loadHomeData();
+
+    const socket = getSocket();
+    const handleUpdate = () => loadHomeData();
+    socket.on('products_update', handleUpdate);
+    socket.on('categories_update', handleUpdate);
+    socket.on('site_content_update', handleUpdate);
+    return () => {
+      socket.off('products_update', handleUpdate);
+      socket.off('categories_update', handleUpdate);
+      socket.off('site_content_update', handleUpdate);
+    };
   }, []);
 
   if (loading) {

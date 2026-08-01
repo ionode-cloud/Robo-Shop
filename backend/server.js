@@ -76,6 +76,7 @@ app.use('/api/contact', require('./routes/contactRoutes'));
 app.use('/api/delivery-zones', require('./routes/deliveryZoneRoutes'));
 app.use('/api/delivery-settings', require('./routes/deliverySettingsRoutes'));
 app.use('/api/couriers', require('./routes/courierRoutes'));
+app.use('/api/payment', require('./routes/paymentRoutes'));
 
 // ── Health Check ──
 app.get('/api/health', (req, res) => {

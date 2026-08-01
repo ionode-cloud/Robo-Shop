@@ -1,4 +1,5 @@
 const Coupon = require('../models/Coupon');
+const { emitUpdate } = require('../config/socket');
 
 // Fetch all coupons (Admin)
 exports.getCoupons = async (req, res) => {
@@ -70,6 +71,7 @@ exports.saveCoupon = async (req, res) => {
       });
     }
 
+    emitUpdate('coupons_update', { action: 'save', couponId: coupon._id });
     res.json({ success: true, message: 'Coupon saved successfully', coupon });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
@@ -81,6 +83,7 @@ exports.deleteCoupon = async (req, res) => {
   try {
     const { id } = req.params;
     await Coupon.findByIdAndDelete(id);
+    emitUpdate('coupons_update', { action: 'delete', couponId: id });
     res.json({ success: true, message: 'Coupon deleted successfully' });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });

@@ -199,7 +199,7 @@ export default function AdminOrderDetail() {
 
   return (
     <div className="min-h-screen bg-gray-50/50">
-      <AdminHeader title={`Order #${order._id.slice(-6).toUpperCase()}`} />
+      <AdminHeader title={`Order ${order.orderNumber || `RoBo-IND-${order._id.slice(-6).toUpperCase()}`}`} />
       
       <div className="p-6 max-w-5xl space-y-6">
         
@@ -566,7 +566,7 @@ export default function AdminOrderDetail() {
             </div>
             <div className="text-right">
               <h2 className="text-lg font-bold">INVOICE</h2>
-              <p className="text-xs text-gray-500 mt-0.5">Invoice ID: #INV-{order._id.slice(-6).toUpperCase()}</p>
+              <p className="text-xs text-gray-500 mt-0.5">Order ID: {order.orderNumber || `RoBo-IND-${order._id.slice(-6).toUpperCase()}`}</p>
               <p className="text-xs text-gray-500">Date: {new Date(order.createdAt).toLocaleDateString('en-IN')}</p>
             </div>
           </div>

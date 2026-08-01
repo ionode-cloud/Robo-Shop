@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FiSearch, FiPlus, FiEdit, FiTrash2, FiX, FiCheck, FiAlertCircle, FiLink, FiPhone } from 'react-icons/fi';
 import api from '../../lib/api';
+import { getSocket } from '../../lib/socket';
 import AdminHeader from '../../components/admin/AdminHeader';
 
 export default function AdminCouriers() {
@@ -35,6 +36,13 @@ export default function AdminCouriers() {
 
   useEffect(() => {
     fetchCouriers();
+
+    const socket = getSocket();
+    const handleUpdate = () => fetchCouriers();
+    socket.on('couriers_update', handleUpdate);
+    return () => {
+      socket.off('couriers_update', handleUpdate);
+    };
   }, []);
 
   const openAddModal = () => {
