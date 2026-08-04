@@ -1,4 +1,4 @@
-﻿@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Outfit:wght@400;500;600;700;800;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Outfit:wght@400;500;600;700;800;900&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -979,5 +979,27 @@
   background: rgba(99,102,241,0.12) !important;
   color: #6366F1 !important;
   border-color: rgba(99,102,241,0.25) !important;
+}
+
+/* -----------------------------------------------
+   CUSTOM UTILITIES — No Scrollbar & Animations
+----------------------------------------------- */
+.no-scrollbar::-webkit-scrollbar {
+  display: none !important;
+}
+.no-scrollbar {
+  -ms-overflow-style: none !important;
+  scrollbar-width: none !important;
+}
+
+/* Smooth Image Fade Transition */
+.img-fade-enter {
+  opacity: 0;
+  transform: scale(0.98);
+}
+.img-fade-enter-active {
+  opacity: 1;
+  transform: scale(1);
+  transition: opacity 250ms ease-out, transform 250ms ease-out;
 }
 

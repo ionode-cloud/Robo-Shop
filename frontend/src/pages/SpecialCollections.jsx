@@ -127,7 +127,7 @@ export default function SpecialCollections({ collectionType }) {
             <p className="text-xs text-gray-400">Please check back later for newly added items.</p>
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-5 2xl:grid-cols-5 gap-6">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-0 border-t border-l border-gray-200 rounded-2xl overflow-hidden bg-white">
             {products.map(product => (
               <ProductCard key={product._id} product={product} />
             ))}

@@ -7,6 +7,7 @@ import {
 } from 'react-icons/fi';
 import { MdElectricBolt } from 'react-icons/md';
 import api from '../../lib/api';
+import { handleUserLoginSession } from '../../lib/authSession';
 
 /* ── Google SVG Icon ── */
 const GoogleIcon = () => (
@@ -100,9 +101,10 @@ function LoginForm({ onSwitch, onClose, onGoogleLogin, googleLoading, googleErro
         onClose();
         navigate('/admin/dashboard');
       } else {
-        // Regular user — save user session
+        // Regular user — save user session and merge guest cart/wishlist
         localStorage.setItem('user_token', data.token);
         localStorage.setItem('user_profile', JSON.stringify(data.user));
+        handleUserLoginSession(data.user);
         window.dispatchEvent(new Event('userLogin'));
         window.dispatchEvent(new CustomEvent('showToast', { detail: { type: 'success', message: 'Logged in successfully!' } }));
         onClose();
@@ -265,6 +267,7 @@ function RegisterForm({ onSwitch, onClose, onGoogleLogin, googleLoading, googleE
       if (data.success) {
         localStorage.setItem('user_token', data.token);
         localStorage.setItem('user_profile', JSON.stringify(data.user));
+        handleUserLoginSession(data.user);
         window.dispatchEvent(new Event('userLogin'));
         setSuccess(true);
       }
@@ -517,6 +520,7 @@ export default function AuthModal({ isOpen, onClose, defaultTab = 'login' }) {
               } else {
                 localStorage.setItem('user_token', data.token);
                 localStorage.setItem('user_profile', JSON.stringify(data.user));
+                handleUserLoginSession(data.user);
                 window.dispatchEvent(new Event('userLogin'));
                 window.dispatchEvent(new CustomEvent('showToast', { detail: { type: 'success', message: 'Logged in successfully!' } }));
                 onClose();

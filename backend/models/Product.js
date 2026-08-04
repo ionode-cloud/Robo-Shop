@@ -86,6 +86,18 @@ const productSchema = new mongoose.Schema(
       of: String,
       default: {},
     },
+    sides: [
+      {
+        name: { type: String, required: true },
+        price: { type: Number, required: true },
+        oldPrice: { type: Number, default: null },
+        stockQty: { type: Number, default: 50 }
+      }
+    ],
+    sideLabel: {
+      type: String,
+      default: 'Select Side / Size Option',
+    },
     tags: {
       type: [String],
       default: [],

@@ -1,71 +1,91 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { useSelector } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   FiShoppingCart, FiHeart, FiSearch, FiMenu, FiX,
-  FiChevronDown, FiPhone, FiMail, FiUser, FiShoppingBag, FiMapPin, FiLogOut
+  FiChevronDown, FiPhone, FiMail, FiUser, FiShoppingBag, FiMapPin, FiLogOut,
+  FiClock, FiTrendingUp, FiArrowRight
 } from 'react-icons/fi';
 import { MdElectricBolt } from 'react-icons/md';
-import { selectCartCount } from '../../store/cartSlice';
+import { selectCartCount, openDrawer } from '../../store/cartSlice';
 import { selectWishlistCount } from '../../store/wishlistSlice';
 import api, { getMediaUrl } from '../../lib/api';
-import { getSocket } from '../../lib/socket';
+import { handleUserLogoutSession } from '../../lib/authSession';
 
 const navItems = [
   { label: 'Home', path: '/' },
-  { label: 'About', path: '/about' },
-  { label: 'Products', path: '/products' },
+  { label: 'All Products', path: '/products' },
   { label: 'The Best Offers', path: '/offers' },
   { label: 'New Arrivals', path: '/new-arrivals' },
-  { label: 'Featured Products', path: '/featured' },
-  { label: 'Contact Us', path: '/contact' },
+  { label: 'Featured', path: '/featured' },
+  { label: 'Contact', path: '/contact' },
 ];
 
+const POPULAR_SEARCHES = ['ESP32', 'Arduino UNO', 'Raspberry Pi', 'OLED Display', 'Step Down Buck', 'Motor Driver'];
+const RECENT_SEARCHES_KEY = 'robo_recent_searches';
+
 export default function Header({ onAuthOpen }) {
+  const dispatch = useDispatch();
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const cartCount = useSelector(selectCartCount);
+  const wishlistCount = useSelector(selectWishlistCount);
+
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [user, setUser] = useState(null);
   const [dropdownOpen, setDropdownOpen] = useState(false);
 
-  const navigate = useNavigate();
-  const location = useLocation();
-  const cartCount = useSelector(selectCartCount);
-  const wishlistCount = useSelector(selectWishlistCount);
-
+  // Search dropdown states
   const [suggestions, setSuggestions] = useState([]);
   const [suggestionsLoading, setSuggestionsLoading] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const [selectedIndex, setSelectedIndex] = useState(-1);
+  const [recentSearches, setRecentSearches] = useState([]);
 
   // Header dynamic settings
-  const [announcement, setAnnouncement] = useState('');
   const [email, setEmail] = useState('support@robo-shop.in');
   const [phone, setPhone] = useState('+91 98765 43210');
+
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(RECENT_SEARCHES_KEY)) || [];
+      setRecentSearches(saved);
+    } catch {
+      setRecentSearches([]);
+    }
+  }, []);
+
+  const saveRecentSearch = (query) => {
+    if (!query || !query.trim()) return;
+    try {
+      const trimmed = query.trim();
+      const updated = [trimmed, ...recentSearches.filter(q => q !== trimmed)].slice(0, 5);
+      setRecentSearches(updated);
+      localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(updated));
+    } catch {}
+  };
 
   useEffect(() => {
     const fetchHeaderData = async () => {
       try {
         const { data } = await api.get('/content/header');
         const info = data.data || {};
-        if (info.announcement !== undefined) setAnnouncement(info.announcement);
         if (info.email) setEmail(info.email);
         if (info.phone) setPhone(info.phone);
       } catch (err) {
-        console.error('Failed to load header data:', err);
+        console.error('Failed to load header content:', err);
       }
     };
     fetchHeaderData();
-
-    const socket = getSocket();
-    const handleUpdate = () => fetchHeaderData();
-    socket.on('site_content_update', handleUpdate);
-    return () => {
-      socket.off('site_content_update', handleUpdate);
-    };
   }, []);
 
+  // Debounced live search (~300ms)
   useEffect(() => {
+    setSelectedIndex(-1);
     if (!searchQuery.trim()) {
       setSuggestions([]);
       return;
@@ -76,7 +96,6 @@ export default function Header({ onAuthOpen }) {
         const { data } = await api.get(`/products?search=${encodeURIComponent(searchQuery.trim())}&limit=6`);
         setSuggestions(data.products || []);
       } catch (err) {
-        console.error('Error loading search suggestions:', err);
         setSuggestions([]);
       } finally {
         setSuggestionsLoading(false);
@@ -85,6 +104,7 @@ export default function Header({ onAuthOpen }) {
     return () => clearTimeout(delayDebounce);
   }, [searchQuery]);
 
+  // Click outside search
   useEffect(() => {
     const handleOutsideClick = (e) => {
       if (!e.target.closest('#header-search-form')) {
@@ -119,29 +139,10 @@ export default function Header({ onAuthOpen }) {
   }, []);
 
   const handleUserLogout = () => {
-    localStorage.removeItem('user_token');
-    localStorage.removeItem('user_profile');
+    handleUserLogoutSession();
     setUser(null);
+    window.dispatchEvent(new Event('userLogin'));
     navigate('/');
-  };
-
-  const handleNavClick = (e, item) => {
-    if (item.hash) {
-      e.preventDefault();
-      if (location.pathname !== item.path) {
-        navigate(item.path);
-        setTimeout(() => {
-          document.getElementById(item.hash)?.scrollIntoView({ behavior: 'smooth' });
-        }, 300);
-      } else {
-        document.getElementById(item.hash)?.scrollIntoView({ behavior: 'smooth' });
-      }
-    }
-  };
-
-  const isActive = (item) => {
-    if (item.hash) return false;
-    return location.pathname === item.path;
   };
 
   useEffect(() => {
@@ -154,12 +155,28 @@ export default function Header({ onAuthOpen }) {
     setMobileOpen(false);
   }, [location.pathname]);
 
-  const handleSearch = (e) => {
+  const handleSearchSubmit = (e) => {
     e.preventDefault();
     if (searchQuery.trim()) {
+      saveRecentSearch(searchQuery);
       navigate(`/products?q=${encodeURIComponent(searchQuery.trim())}`);
-      setSearchQuery('');
-      setMobileOpen(false);
+      setShowSuggestions(false);
+    }
+  };
+
+  const handleKeyDown = (e) => {
+    if (!showSuggestions) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setSelectedIndex(prev => (prev < suggestions.length - 1 ? prev + 1 : prev));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setSelectedIndex(prev => (prev > 0 ? prev - 1 : -1));
+    } else if (e.key === 'Enter' && selectedIndex >= 0 && suggestions[selectedIndex]) {
+      e.preventDefault();
+      const p = suggestions[selectedIndex];
+      navigate(`/products/${p._id || p.id}`);
+      setShowSuggestions(false);
     }
   };
 
@@ -167,281 +184,244 @@ export default function Header({ onAuthOpen }) {
     <>
       <header
         className={`sticky top-0 z-50 bg-white transition-all duration-300 ${
-          isScrolled ? 'shadow-lg shadow-blue-100/50' : 'shadow-sm'
+          isScrolled ? 'shadow-md border-b border-gray-100' : 'shadow-xs border-b border-gray-100'
         }`}
       >
-        {/* ════════════════════════════════════════════
-            ROW 1 — Logo | Search | Contact | Hamburger
-            ════════════════════════════════════════════ */}
-        <div className="border-b border-gray-100">
-          <div className="container-custom">
-            <div className="flex items-center gap-3 py-2">
+        {/* ════ ROW 1: Logo | Search | Support | Actions ════ */}
+        <div className="border-b border-gray-100 py-2.5">
+          <div className="container-custom flex items-center justify-between gap-3 sm:gap-6">
 
-              {/* ── Logo ── */}
-              <Link to="/" className="flex items-center gap-2 flex-shrink-0">
-                <div className="w-9 h-9 bg-blue-cyan rounded-lg flex items-center justify-center shadow-sm">
-                  <MdElectricBolt className="text-white text-xl" />
-                </div>
-                <span className="font-display font-black text-2xl text-secondary leading-none">
-                  Robo<span className="text-gradient">-Shop</span>
-                </span>
-              </Link>
+            {/* ── Brand Logo ── */}
+            <Link to="/" className="flex items-center gap-2 shrink-0">
+              <div className="w-9 h-9 rounded-xl bg-blue-cyan flex items-center justify-center shadow-xs">
+                <MdElectricBolt className="text-white text-xl" />
+              </div>
+              <span className="font-display font-black text-2xl text-secondary leading-none">
+                Robo<span className="text-gradient">-Shop</span>
+              </span>
+            </Link>
 
-              {/* ── Search Bar (hidden on mobile, shown sm+) ── */}
-              <form
-                id="header-search-form"
-                onSubmit={handleSearch}
-                className="hidden sm:flex flex-1 min-w-0 relative"
-              >
-                <div className="flex w-full rounded-lg overflow-hidden border border-gray-200 focus-within:border-primary-500 focus-within:ring-1 focus-within:ring-primary-500 transition-all bg-white z-10">
-                  {/* Text input */}
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={e => { setSearchQuery(e.target.value); setShowSuggestions(true); }}
-                    onFocus={() => setShowSuggestions(true)}
-                    placeholder="Search ESP32, Arduino, Sensors..."
-                    className="flex-1 px-4 py-2.5 text-sm text-gray-800 placeholder-gray-400 bg-white focus:outline-none min-w-0"
-                  />
-                  {/* Search button */}
-                  <button
-                    type="submit"
-                    className="px-5 bg-primary-600 hover:bg-primary-700 active:bg-primary-800 text-white transition-colors flex-shrink-0 flex items-center justify-center"
-                    aria-label="Search"
+            {/* ── Search Bar (sm+) ── */}
+            <form
+              id="header-search-form"
+              onSubmit={handleSearchSubmit}
+              className="hidden sm:flex flex-1 max-w-2xl relative"
+            >
+              <div className="flex w-full rounded-xl overflow-hidden border border-gray-200 focus-within:border-primary-500 focus-within:ring-2 focus-within:ring-primary-500/20 transition-all bg-gray-50/50">
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={e => { setSearchQuery(e.target.value); setShowSuggestions(true); }}
+                  onFocus={() => setShowSuggestions(true)}
+                  onKeyDown={handleKeyDown}
+                  placeholder="Search ESP32, Arduino, Sensors, Motors..."
+                  className="flex-1 px-4 py-2.5 text-sm text-gray-800 placeholder-gray-400 bg-transparent focus:outline-none min-w-0"
+                />
+                <button
+                  type="submit"
+                  className="px-5 bg-primary-600 hover:bg-primary-700 active:bg-primary-800 text-white transition-colors flex items-center justify-center shrink-0"
+                  aria-label="Search"
+                >
+                  <FiSearch className="text-lg" />
+                </button>
+              </div>
+
+              {/* Suggestions & Search Overlay Dropdown */}
+              <AnimatePresence>
+                {showSuggestions && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: 8 }}
+                    transition={{ duration: 0.15 }}
+                    className="absolute left-0 right-0 top-full mt-1.5 bg-white border border-gray-200 rounded-2xl shadow-2xl overflow-hidden z-50 max-h-[420px] overflow-y-auto"
                   >
-                    <FiSearch className="text-lg" />
-                  </button>
-                </div>
-
-                {/* Suggestions Dropdown */}
-                <AnimatePresence>
-                  {showSuggestions && searchQuery.trim() && (
-                    <motion.div
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: 10 }}
-                      className="absolute left-0 right-0 top-full mt-1.5 bg-white border border-gray-150 rounded-xl shadow-xl overflow-hidden z-50 max-h-96 overflow-y-auto"
-                    >
-                      {suggestionsLoading && suggestions.length === 0 ? (
-                        <div className="flex items-center justify-center py-6 text-xs text-gray-400 font-semibold gap-2">
-                          <div className="w-4.5 h-4.5 border-2 border-primary-200 border-t-primary-600 rounded-full animate-spin" />
-                          Searching products...
+                    {/* Live query results */}
+                    {searchQuery.trim() ? (
+                      suggestionsLoading && suggestions.length === 0 ? (
+                        <div className="p-6 text-center text-xs text-gray-400 font-semibold flex items-center justify-center gap-2">
+                          <div className="w-4 h-4 border-2 border-primary-200 border-t-primary-600 rounded-full animate-spin" />
+                          Searching catalog...
                         </div>
                       ) : suggestions.length === 0 ? (
-                        <div className="p-4 text-center text-xs text-gray-400 font-semibold italic">
-                          No matching products found
+                        <div className="p-6 text-center text-xs text-gray-400 italic font-semibold">
+                          No matching products found for "{searchQuery}"
                         </div>
                       ) : (
-                        <div className="divide-y divide-gray-50 py-1">
-                          {suggestions.map(p => (
+                        <div className="divide-y divide-gray-100">
+                          {suggestions.map((p, idx) => (
                             <Link
                               key={p._id || p.id}
                               to={`/products/${p._id || p.id}`}
-                              onClick={() => {
-                                setShowSuggestions(false);
-                                setSearchQuery('');
-                              }}
-                              className="flex items-center gap-3 px-4 py-2.5 hover:bg-gray-50 transition group text-left"
+                              onClick={() => { setShowSuggestions(false); saveRecentSearch(searchQuery); }}
+                              className={`flex items-center gap-3 px-4 py-2.5 transition text-left ${
+                                selectedIndex === idx ? 'bg-primary-50' : 'hover:bg-gray-50'
+                              }`}
                             >
                               <img
                                 src={getMediaUrl(p.image)}
                                 alt={p.name}
-                                className="w-10 h-10 object-contain p-0.5 rounded-lg border border-gray-100 bg-white shrink-0 group-hover:scale-105 transition-transform"
+                                className="w-10 h-10 object-contain p-0.5 rounded-lg border border-gray-100 bg-white shrink-0"
                                 onError={(e) => { e.target.src = '/favicon.svg'; }}
                               />
                               <div className="flex-1 min-w-0">
-                                <p className="text-xs font-bold text-gray-700 truncate group-hover:text-primary-600 transition-colors">
-                                  {p.name}
-                                </p>
-                                <p className="text-[10px] text-gray-400 font-semibold uppercase">
-                                  {p.category}
-                                </p>
+                                <p className="text-xs font-bold text-gray-800 truncate">{p.name}</p>
+                                <p className="text-[10px] text-gray-400 font-bold uppercase">{p.category}</p>
                               </div>
-                              <span className="text-xs font-extrabold text-primary-600 shrink-0">
+                              <span className="text-xs font-black text-primary-600 shrink-0">
                                 ₹{p.price.toLocaleString('en-IN')}
                               </span>
                             </Link>
                           ))}
+                          <Link
+                            to={`/products?q=${encodeURIComponent(searchQuery.trim())}`}
+                            onClick={() => setShowSuggestions(false)}
+                            className="block px-4 py-2.5 text-center text-xs font-bold text-primary-600 bg-primary-50/50 hover:bg-primary-100 transition"
+                          >
+                            View All Results for "{searchQuery}" →
+                          </Link>
                         </div>
-                      )}
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </form>
+                      )
+                    ) : (
+                      /* Default view: Recent & Popular Searches */
+                      <div className="p-4 space-y-4">
+                        {recentSearches.length > 0 && (
+                          <div>
+                            <div className="flex items-center justify-between text-[11px] font-extrabold text-gray-400 uppercase tracking-wider mb-2">
+                              <span className="flex items-center gap-1"><FiClock /> Recent Searches</span>
+                              <button
+                                onClick={() => { setRecentSearches([]); localStorage.removeItem(RECENT_SEARCHES_KEY); }}
+                                className="text-red-500 hover:underline"
+                              >
+                                Clear
+                              </button>
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {recentSearches.map(term => (
+                                <button
+                                  key={term}
+                                  onClick={() => { setSearchQuery(term); }}
+                                  className="text-xs font-semibold bg-gray-100 hover:bg-gray-200 text-gray-700 px-3 py-1 rounded-full transition"
+                                >
+                                  {term}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
 
-              {/* ── Contact Info (desktop lg+) ── */}
-              <div className="hidden lg:flex items-center gap-4 flex-shrink-0 text-sm text-gray-600 ml-2">
-                <a
-                  href={`tel:${phone}`}
-                  className="flex items-center gap-1.5 hover:text-primary-600 transition-colors whitespace-nowrap group"
-                >
-                  <FiPhone className="text-primary-600 text-base group-hover:scale-110 transition-transform" />
-                  <span className="font-medium">{phone}</span>
-                </a>
-                <span className="text-gray-300 text-lg font-light select-none">|</span>
-                <a
-                  href={`mailto:${email}`}
-                  className="flex items-center gap-1.5 hover:text-primary-600 transition-colors whitespace-nowrap group"
-                >
-                  <FiMail className="text-primary-600 text-base group-hover:scale-110 transition-transform" />
-                  <span className="font-medium">{email}</span>
-                </a>
-              </div>
+                        <div>
+                          <p className="text-[11px] font-extrabold text-gray-400 uppercase tracking-wider mb-2 flex items-center gap-1">
+                            <FiTrendingUp className="text-primary-600" /> Popular Searches
+                          </p>
+                          <div className="flex flex-wrap gap-1.5">
+                            {POPULAR_SEARCHES.map(term => (
+                              <button
+                                key={term}
+                                onClick={() => { setSearchQuery(term); }}
+                                className="text-xs font-semibold bg-blue-50 text-primary-700 hover:bg-primary-100 px-3 py-1 rounded-full transition"
+                              >
+                                {term}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </form>
 
-              {/* ── Wishlist & Cart icons (mobile/tablet only) ── */}
-              <div className="lg:hidden ml-auto flex items-center gap-1">
-                {/* Wishlist */}
-                <Link
-                  to="/wishlist"
-                  className="relative p-2 text-gray-600 hover:text-primary-600 hover:bg-primary-50 rounded-lg transition-colors"
-                  aria-label="Wishlist"
-                >
-                  <FiHeart className="text-xl" />
-                  {wishlistCount > 0 && (
-                    <span className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-red-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center leading-none">
-                      {wishlistCount}
-                    </span>
-                  )}
-                </Link>
-
-                {/* Cart */}
-                <Link
-                  to="/cart"
-                  className="relative p-2 text-gray-600 hover:text-primary-600 hover:bg-primary-50 rounded-lg transition-colors"
-                  aria-label="Cart"
-                >
-                  <FiShoppingCart className="text-xl" />
-                  {cartCount > 0 && (
-                    <span className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-primary-600 text-white text-[10px] font-bold rounded-full flex items-center justify-center leading-none">
-                      {cartCount}
-                    </span>
-                  )}
-                </Link>
-
-                {/* Hamburger */}
-                <button
-                  className="p-2 text-gray-600 hover:text-primary-600 hover:bg-primary-50 rounded-lg transition-colors flex-shrink-0"
-                  onClick={() => setMobileOpen(true)}
-                  aria-label="Open menu"
-                >
-                  <FiMenu className="text-2xl" />
-                </button>
-              </div>
-
+            {/* ── Support Info (lg+) ── */}
+            <div className="hidden xl:flex items-center gap-3 text-xs text-gray-600 shrink-0">
+              <a href={`tel:${phone}`} className="flex items-center gap-1.5 hover:text-primary-600 transition">
+                <FiPhone className="text-primary-600" />
+                <span className="font-semibold">{phone}</span>
+              </a>
+              <span className="text-gray-300">|</span>
+              <a href={`mailto:${email}`} className="flex items-center gap-1.5 hover:text-primary-600 transition">
+                <FiMail className="text-primary-600" />
+                <span className="font-semibold">{email}</span>
+              </a>
             </div>
 
-            {/* ── Mobile-only full-width search (below logo row) ── */}
-            <div className="sm:hidden pb-3">
-              <form onSubmit={handleSearch}>
-                <div className="flex rounded-lg overflow-hidden border border-gray-200 focus-within:border-primary-500 focus-within:ring-1 focus-within:ring-primary-500 transition-all">
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={e => setSearchQuery(e.target.value)}
-                    placeholder="Search products..."
-                    className="flex-1 px-4 py-2.5 text-sm bg-white focus:outline-none min-w-0"
-                  />
-                  <button
-                    type="submit"
-                    className="px-4 bg-primary-600 hover:bg-primary-700 text-white flex items-center justify-center transition-colors"
-                  >
-                    <FiSearch />
-                  </button>
-                </div>
-              </form>
-            </div>
-
-          </div>
-        </div>
-
-        {/* ════════════════════════════════════════════
-            ROW 2 — Desktop Nav bar (lg+)
-            Nav links left  |  Wishlist · Cart · Sign In right
-            ════════════════════════════════════════════ */}
-        <nav className="hidden lg:block bg-white">
-          <div className="container-custom flex items-center justify-between py-1">
-
-            {/* Nav Links */}
-            <ul className="flex items-center">
-              {navItems.map(item => (
-                <li key={item.label}>
-                  <Link
-                    to={item.hash ? `${item.path}#${item.hash}` : item.path}
-                    onClick={(e) => handleNavClick(e, item)}
-                    className={`px-4 py-2 text-sm font-semibold rounded-lg transition-all duration-200 block ${
-                      isActive(item)
-                        ? 'text-primary-600 bg-primary-50'
-                        : 'text-gray-700 hover:text-primary-600 hover:bg-primary-50'
-                    }`}
-                  >
-                    {item.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-
-            {/* Right actions */}
-            <div className="flex items-center gap-4">
+            {/* ── Right Actions: Wishlist, Cart Drawer Trigger, User Account ── */}
+            <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+              {/* Wishlist */}
               <Link
                 to="/wishlist"
-                className="flex items-center gap-1.5 text-sm text-gray-600 hover:text-primary-600 transition-colors"
+                className="relative p-2 text-gray-700 hover:text-primary-600 hover:bg-gray-50 rounded-xl transition flex items-center gap-1"
+                aria-label="Wishlist"
               >
-                <FiHeart className="text-base" />
-                <span>Wishlist</span>
+                <FiHeart className="text-xl" />
+                <span className="hidden md:inline text-xs font-bold">Wishlist</span>
                 {wishlistCount > 0 && (
-                  <span className="badge-red">{wishlistCount}</span>
+                  <span className="w-4 h-4 bg-red-500 text-white text-[10px] font-extrabold rounded-full flex items-center justify-center">
+                    {wishlistCount}
+                  </span>
                 )}
               </Link>
 
+              {/* Cart Button -> Links directly to /cart page */}
               <Link
                 to="/cart"
-                className="flex items-center gap-1.5 text-sm text-gray-600 hover:text-primary-600 transition-colors"
+                className="relative p-2 text-gray-700 hover:text-primary-600 hover:bg-gray-50 rounded-xl transition flex items-center gap-1"
+                aria-label="View Shopping Cart"
               >
-                <FiShoppingCart className="text-base" />
-                <span>Cart</span>
+                <FiShoppingCart className="text-xl" />
+                <span className="hidden md:inline text-xs font-bold">Cart</span>
                 {cartCount > 0 && (
-                  <span className="badge-blue">{cartCount}</span>
+                  <motion.span
+                    key={cartCount}
+                    initial={{ scale: 0.6 }}
+                    animate={{ scale: 1 }}
+                    className="w-5 h-5 bg-primary-600 text-white text-[10px] font-black rounded-full flex items-center justify-center shadow-xs"
+                  >
+                    {cartCount}
+                  </motion.span>
                 )}
               </Link>
 
+              {/* User Dropdown / Login */}
               {user ? (
                 <div className="relative">
                   <button
                     onClick={() => setDropdownOpen(!dropdownOpen)}
-                    className="flex items-center gap-1.5 btn-primary text-sm py-2.5 px-5 font-semibold shrink-0"
+                    className="flex items-center gap-1.5 bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs py-2 px-3 sm:px-4 rounded-xl font-bold transition shrink-0"
                   >
                     <span>Hi, {user.fullName.split(' ')[0]}</span>
-                    <FiChevronDown className={`text-xs transition-transform duration-200 ${dropdownOpen ? 'rotate-180' : ''}`} />
+                    <FiChevronDown className={`transition-transform ${dropdownOpen ? 'rotate-180' : ''}`} />
                   </button>
-                  
+
                   <AnimatePresence>
                     {dropdownOpen && (
                       <>
                         <div className="fixed inset-0 z-40" onClick={() => setDropdownOpen(false)} />
                         <motion.div
-                          initial={{ opacity: 0, y: 10 }}
+                          initial={{ opacity: 0, y: 8 }}
                           animate={{ opacity: 1, y: 0 }}
-                          exit={{ opacity: 0, y: 10 }}
-                          className="absolute right-0 mt-2 w-48 bg-white border border-gray-100 rounded-xl shadow-xl z-50 overflow-hidden py-1.5"
+                          exit={{ opacity: 0, y: 8 }}
+                          className="absolute right-0 mt-2 w-48 bg-white border border-gray-100 rounded-2xl shadow-xl z-50 overflow-hidden py-1.5"
                         >
                           {[
                             { label: 'My Profile', path: '/profile?tab=profile' },
                             { label: 'My Orders', path: '/profile?tab=orders' },
-                            { label: 'My Address', path: '/profile?tab=address' },
+                            { label: 'My Saved Address', path: '/profile?tab=address' },
                             { label: 'My Wishlist', path: '/wishlist' },
                           ].map(item => (
                             <Link
                               key={item.label}
                               to={item.path}
                               onClick={() => setDropdownOpen(false)}
-                              className="block px-4 py-2 text-sm text-gray-700 hover:bg-primary-50 hover:text-primary-600 transition font-medium"
+                              className="block px-4 py-2 text-xs text-gray-700 hover:bg-primary-50 hover:text-primary-600 transition font-semibold"
                             >
                               {item.label}
                             </Link>
                           ))}
                           <button
                             onClick={() => { setDropdownOpen(false); handleUserLogout(); }}
-                            className="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50 transition border-t border-gray-50 mt-1 font-semibold"
+                            className="w-full text-left px-4 py-2 text-xs text-red-600 hover:bg-red-50 transition border-t border-gray-50 mt-1 font-bold"
                           >
                             Sign Out
                           </button>
@@ -451,220 +431,104 @@ export default function Header({ onAuthOpen }) {
                   </AnimatePresence>
                 </div>
               ) : (
-                <button onClick={() => onAuthOpen('login')} className="btn-primary text-sm py-2 px-5 font-bold">
+                <button
+                  onClick={() => onAuthOpen('login')}
+                  className="btn-primary text-xs py-2 px-4 font-bold rounded-xl"
+                >
                   Sign In
                 </button>
               )}
-            </div>
 
+              {/* Mobile Hamburger Toggle */}
+              <button
+                onClick={() => setMobileOpen(true)}
+                className="lg:hidden p-2 text-gray-700 hover:bg-gray-100 rounded-xl transition"
+                aria-label="Open Mobile Menu"
+              >
+                <FiMenu className="text-2xl" />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* ════ ROW 2: Desktop Navigation Bar ════ */}
+        <nav className="hidden lg:block bg-white">
+          <div className="container-custom flex items-center justify-between py-1">
+            <ul className="flex items-center gap-1">
+              {navItems.map(item => {
+                const active = location.pathname === item.path;
+                return (
+                  <li key={item.label}>
+                    <Link
+                      to={item.path}
+                      className={`px-3.5 py-2 text-xs font-bold rounded-xl transition-all duration-200 block ${
+                        active
+                          ? 'text-primary-600 bg-primary-50'
+                          : 'text-gray-700 hover:text-primary-600 hover:bg-gray-50'
+                      }`}
+                    >
+                      {item.label}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+
+            <div className="text-xs font-semibold text-gray-500">
+              ⚡ Guaranteed Fast Shipping Across India
+            </div>
           </div>
         </nav>
       </header>
 
-      {/* ════════════════════════════════════════════
-          MOBILE / TABLET SLIDE DRAWER
-          ════════════════════════════════════════════ */}
+      {/* ════ Mobile Nav Drawer ════ */}
       <AnimatePresence>
         {mobileOpen && (
           <>
-            {/* Backdrop */}
             <motion.div
-              className="fixed inset-0 bg-black/50 z-50 backdrop-blur-sm"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setMobileOpen(false)}
+              className="fixed inset-0 bg-black/60 z-50 backdrop-blur-xs"
             />
-
-            {/* Drawer panel */}
             <motion.div
-              className="fixed top-0 left-0 h-full w-[300px] sm:w-80 bg-white z-50 shadow-2xl overflow-y-auto flex flex-col"
               initial={{ x: '-100%' }}
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}
-              transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+              transition={{ type: 'spring', damping: 25, stiffness: 220 }}
+              className="fixed top-0 left-0 h-full w-[290px] bg-white z-50 shadow-2xl flex flex-col p-5 overflow-y-auto"
             >
-              <div className="p-5 flex flex-col flex-1">
-
-                {/* Drawer top: Logo + close */}
-                <div className="flex items-center justify-between mb-5">
-                  <Link
-                    to="/"
-                    onClick={() => setMobileOpen(false)}
-                    className="flex items-center gap-2"
-                  >
-                    <div className="w-8 h-8 bg-blue-cyan rounded-lg flex items-center justify-center">
-                      <MdElectricBolt className="text-white" />
-                    </div>
-                    <span className="font-display font-black text-xl text-secondary">
-                      Robo<span className="text-gradient">-Shop</span>
-                    </span>
-                  </Link>
-                  <button
-                    onClick={() => setMobileOpen(false)}
-                    className="p-2 text-gray-500 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"
-                    aria-label="Close menu"
-                  >
-                    <FiX className="text-xl" />
-                  </button>
-                </div>
-
-                {/* Unified Profile, Wishlist, Cart & Settings sidebar list */}
-                <div className="pb-2 mb-2">
-                  {user ? (
-                    <div className="space-y-3">
-                      {/* User display block */}
-                      <div className="flex items-center gap-2.5 px-3 py-2 bg-primary-50/50 rounded-xl">
-                        <div className="w-9 h-9 rounded-full bg-gradient-to-br from-primary-500 to-primary-700 text-white font-bold flex items-center justify-center text-sm shrink-0 overflow-hidden">
-                          {user.avatar ? <img src={getMediaUrl(user.avatar)} alt="User profile" className="w-full h-full object-cover" /> : user.fullName[0].toUpperCase()}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <p className="text-xs font-bold text-gray-800 truncate">Hi, {user.fullName}</p>
-                          <p className="text-[10px] text-gray-400 truncate">{user.email}</p>
-                        </div>
-                      </div>
-                      
-                      {/* Tabs List (Now matches the exact design/CSS of Nav Links!) */}
-                      <div className="flex flex-col gap-0.5">
-                        <Link
-                          to="/profile?tab=profile"
-                          onClick={() => setMobileOpen(false)}
-                          className={`flex items-center px-4 py-3 rounded-xl font-semibold text-sm transition-all gap-2 ${
-                            location.pathname === '/profile' && location.search.includes('tab=profile')
-                              ? 'text-primary-600 bg-primary-50'
-                              : 'text-gray-700 hover:text-primary-600 hover:bg-gray-50'
-                          }`}
-                        >
-                          <FiUser className="text-sm shrink-0" />
-                          <span>Profile</span>
-                        </Link>
-                        
-                        <Link
-                          to="/profile?tab=orders"
-                          onClick={() => setMobileOpen(false)}
-                          className={`flex items-center px-4 py-3 rounded-xl font-semibold text-sm transition-all gap-2 ${
-                            location.pathname === '/profile' && location.search.includes('tab=orders')
-                              ? 'text-primary-600 bg-primary-50'
-                              : 'text-gray-700 hover:text-primary-600 hover:bg-gray-50'
-                          }`}
-                        >
-                          <FiShoppingBag className="text-sm shrink-0" />
-                          <span>Orders</span>
-                        </Link>
-                        
-                        <Link
-                          to="/profile?tab=address"
-                          onClick={() => setMobileOpen(false)}
-                          className={`flex items-center px-4 py-3 rounded-xl font-semibold text-sm transition-all gap-2 ${
-                            location.pathname === '/profile' && location.search.includes('tab=address')
-                              ? 'text-primary-600 bg-primary-50'
-                              : 'text-gray-700 hover:text-primary-600 hover:bg-gray-50'
-                          }`}
-                        >
-                          <FiMapPin className="text-sm shrink-0" />
-                          <span>Address</span>
-                        </Link>
-                        
-                        <Link
-                          to="/wishlist"
-                          onClick={() => setMobileOpen(false)}
-                          className={`flex items-center px-4 py-3 rounded-xl font-semibold text-sm transition-all gap-2 ${
-                            location.pathname === '/wishlist'
-                              ? 'text-primary-600 bg-primary-50'
-                              : 'text-gray-700 hover:text-primary-600 hover:bg-gray-50'
-                          }`}
-                        >
-                          <FiHeart className="text-sm shrink-0" />
-                          <span>Wishlist</span>
-                          {wishlistCount > 0 && <span className="ml-auto text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-500 text-white">{wishlistCount}</span>}
-                        </Link>
-                        
-                        <Link
-                          to="/cart"
-                          onClick={() => setMobileOpen(false)}
-                          className={`flex items-center px-4 py-3 rounded-xl font-semibold text-sm transition-all gap-2 ${
-                            location.pathname === '/cart'
-                              ? 'text-primary-600 bg-primary-50'
-                              : 'text-gray-700 hover:text-primary-600 hover:bg-gray-50'
-                          }`}
-                        >
-                          <FiShoppingCart className="text-sm shrink-0" />
-                          <span>Cart</span>
-                          {cartCount > 0 && <span className="ml-auto text-[10px] font-bold px-2 py-0.5 rounded-full bg-primary-600 text-white">{cartCount}</span>}
-                        </Link>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="flex flex-col gap-0.5">
-                      <button
-                        onClick={() => { setMobileOpen(false); onAuthOpen('login'); }}
-                        className="flex items-center px-4 py-3 rounded-xl font-semibold text-sm transition-all gap-2 text-white bg-primary-600 hover:bg-primary-700"
-                      >
-                        <FiUser className="text-sm shrink-0 text-white" />
-                        <span>Sign In / Register</span>
-                      </button>
-                      
-                      <Link
-                        to="/wishlist"
-                        onClick={() => setMobileOpen(false)}
-                        className={`flex items-center px-4 py-3 rounded-xl font-semibold text-sm transition-all gap-2 ${
-                          location.pathname === '/wishlist'
-                            ? 'text-primary-600 bg-primary-50'
-                            : 'text-gray-700 hover:text-primary-600 hover:bg-gray-50'
-                        }`}
-                      >
-                        <FiHeart className="text-sm shrink-0" />
-                        <span>Wishlist</span>
-                        {wishlistCount > 0 && <span className="ml-auto text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-500 text-white">{wishlistCount}</span>}
-                      </Link>
-                      
-                      <Link
-                        to="/cart"
-                        onClick={() => setMobileOpen(false)}
-                        className={`flex items-center px-4 py-3 rounded-xl font-semibold text-sm transition-all gap-2 ${
-                          location.pathname === '/cart'
-                            ? 'text-primary-600 bg-primary-50'
-                            : 'text-gray-700 hover:text-primary-600 hover:bg-gray-50'
-                        }`}
-                      >
-                        <FiShoppingCart className="text-sm shrink-0" />
-                        <span>Cart</span>
-                        {cartCount > 0 && <span className="ml-auto text-[10px] font-bold px-2 py-0.5 rounded-full bg-primary-600 text-white">{cartCount}</span>}
-                      </Link>
-                    </div>
-                  )}
-                </div>
-
-                {/* Nav links */}
-                <ul className="space-y-0.5 mb-5 overflow-y-auto flex-1">
-                  {navItems.map(item => (
-                    <li key={item.label}>
-                      <Link
-                        to={item.hash ? `${item.path}#${item.hash}` : item.path}
-                        onClick={(e) => { handleNavClick(e, item); setMobileOpen(false); }}
-                        className={`flex items-center px-4 py-3 rounded-xl font-semibold text-sm transition-all ${
-                          isActive(item)
-                            ? 'text-primary-600 bg-primary-50'
-                            : 'text-gray-700 hover:text-primary-600 hover:bg-gray-50'
-                        }`}
-                      >
-                        {item.label}
-                      </Link>
-                    </li>
-                  ))}
-                  {user && (
-                    <li className="mt-3 border-t border-gray-100 pt-3">
-                      <button
-                        onClick={() => { setMobileOpen(false); handleUserLogout(); }}
-                        className="w-full px-4 py-3 text-left rounded-xl font-semibold text-sm text-red-600 hover:bg-red-50 transition flex items-center gap-2"
-                      >
-                        <FiLogOut className="text-red-500 text-sm" /> Logout
-                      </button>
-                    </li>
-                  )}
-                </ul>
-
+              <div className="flex items-center justify-between mb-6">
+                <Link to="/" onClick={() => setMobileOpen(false)} className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-lg bg-blue-cyan flex items-center justify-center">
+                    <MdElectricBolt className="text-white text-lg" />
+                  </div>
+                  <span className="font-display font-black text-xl text-secondary">
+                    Robo<span className="text-gradient">-Shop</span>
+                  </span>
+                </Link>
+                <button onClick={() => setMobileOpen(false)} className="p-2 text-gray-400 hover:text-red-500">
+                  <FiX className="text-xl" />
+                </button>
               </div>
+
+              {/* Mobile Navigation Links */}
+              <ul className="space-y-1">
+                {navItems.map(item => (
+                  <li key={item.label}>
+                    <Link
+                      to={item.path}
+                      onClick={() => setMobileOpen(false)}
+                      className={`block px-4 py-3 rounded-xl text-sm font-semibold transition ${
+                        location.pathname === item.path ? 'bg-primary-50 text-primary-600 font-bold' : 'text-gray-700 hover:bg-gray-50'
+                      }`}
+                    >
+                      {item.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
             </motion.div>
           </>
         )}

@@ -7,6 +7,7 @@ import {
   FiAlertTriangle, FiTruck, FiXCircle
 } from 'react-icons/fi';
 import api, { getMediaUrl } from '../lib/api';
+import { handleUserLogoutSession } from '../lib/authSession';
 import { getSocket } from '../lib/socket';
 
 const TABS = [
@@ -429,8 +430,7 @@ export default function Profile() {
   };
 
   const handleLogout = () => {
-    localStorage.removeItem('user_token');
-    localStorage.removeItem('user_profile');
+    handleUserLogoutSession();
     window.dispatchEvent(new Event('userLogin'));
     navigate('/');
   };

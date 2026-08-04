@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, Fragment } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   FiSearch, FiBox, FiAlertTriangle, FiCheck, FiRefreshCw,
@@ -15,7 +15,7 @@ export default function AdminRestock() {
   const [loading, setLoading] = useState(true);
 
   // Filters & Tabs
-  const [activeTab, setActiveTab] = useState('low_stock'); // 'low_stock' | 'all' | 'out_of_stock'
+  const [activeTab, setActiveTab] = useState('all'); // 'all' | 'low_stock' | 'out_of_stock'
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [sortBy, setSortBy] = useState('stock_asc'); // 'stock_asc' | 'stock_desc' | 'price_asc' | 'price_desc' | 'name_asc'
@@ -58,6 +58,12 @@ export default function AdminRestock() {
           price: p.price || 0,
           oldPrice: p.oldPrice || p.price || 0,
           discount: p.discount || 0,
+          sides: (p.sides || []).map(s => ({
+            name: s.name,
+            price: s.price,
+            oldPrice: s.oldPrice || 0,
+            stockQty: s.stockQty !== undefined ? s.stockQty : 50
+          })),
           isDirty: false,
           saving: false,
           success: false
@@ -139,6 +145,25 @@ export default function AdminRestock() {
     });
   };
 
+  const handleSideEditChange = (id, sideIdx, field, value) => {
+    setEdits(prev => {
+      const current = prev[id];
+      if (!current) return prev;
+      const updatedSides = (current.sides || []).map((s, i) =>
+        i === sideIdx ? { ...s, [field]: field === 'name' ? value : Math.max(0, Number(value) || 0) } : s
+      );
+      return {
+        ...prev,
+        [id]: {
+          ...current,
+          sides: updatedSides,
+          isDirty: true,
+          success: false
+        }
+      };
+    });
+  };
+
   // Save single product changes
   const saveProduct = async (product) => {
     const edit = edits[product._id];
@@ -155,7 +180,13 @@ export default function AdminRestock() {
         stockQty: Number(edit.stockQty),
         price: Number(edit.price),
         oldPrice: Number(edit.oldPrice),
-        discount: Number(edit.discount)
+        discount: Number(edit.discount),
+        sides: (edit.sides || []).map(s => ({
+          name: s.name,
+          price: Number(s.price),
+          oldPrice: Number(s.oldPrice) || null,
+          stockQty: s.stockQty !== undefined ? Number(s.stockQty) : 50
+        }))
       };
 
       const res = await api.put(`/products/${product._id}`, payload, {
@@ -449,23 +480,7 @@ export default function AdminRestock() {
         {/* ── Main Tab Navigation Bar ── */}
         <div className="bg-white rounded-2xl p-2 border border-gray-200/80 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-1.5 w-full sm:w-auto overflow-x-auto">
-            <button
-              onClick={() => setActiveTab('low_stock')}
-              className={`flex items-center gap-2.5 px-5 py-2.5 rounded-xl text-xs font-bold transition-all shrink-0 ${
-                activeTab === 'low_stock'
-                  ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-md shadow-orange-500/20'
-                  : 'text-gray-600 hover:bg-gray-100'
-              }`}
-            >
-              <FiAlertTriangle className="text-sm" />
-              <span>Low Stock (&lt; 10)</span>
-              <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-                activeTab === 'low_stock' ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-800'
-              }`}>
-                {stats.lowStockCount}
-              </span>
-            </button>
-
+            {/* 1st: All Products */}
             <button
               onClick={() => setActiveTab('all')}
               className={`flex items-center gap-2.5 px-5 py-2.5 rounded-xl text-xs font-bold transition-all shrink-0 ${
@@ -483,6 +498,25 @@ export default function AdminRestock() {
               </span>
             </button>
 
+            {/* 2nd: Low Stock (< 10) */}
+            <button
+              onClick={() => setActiveTab('low_stock')}
+              className={`flex items-center gap-2.5 px-5 py-2.5 rounded-xl text-xs font-bold transition-all shrink-0 ${
+                activeTab === 'low_stock'
+                  ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-md shadow-orange-500/20'
+                  : 'text-gray-600 hover:bg-gray-100'
+              }`}
+            >
+              <FiAlertTriangle className="text-sm" />
+              <span>Low Stock (&lt; 10)</span>
+              <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                activeTab === 'low_stock' ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-800'
+              }`}>
+                {stats.lowStockCount}
+              </span>
+            </button>
+
+            {/* 3rd: Out of Stock */}
             <button
               onClick={() => setActiveTab('out_of_stock')}
               className={`flex items-center gap-2.5 px-5 py-2.5 rounded-xl text-xs font-bold transition-all shrink-0 ${
@@ -668,12 +702,12 @@ export default function AdminRestock() {
                     }
 
                     return (
-                      <tr
-                        key={product._id}
-                        className={`transition-colors hover:bg-gray-50/70 ${
-                          edit.isDirty ? 'bg-amber-50/30' : isSelected ? 'bg-blue-50/30' : ''
-                        }`}
-                      >
+                      <Fragment key={product._id}>
+                        <tr
+                          className={`transition-colors hover:bg-gray-50/70 ${
+                            edit.isDirty ? 'bg-amber-50/30' : isSelected ? 'bg-blue-50/30' : ''
+                          }`}
+                        >
                         {/* Checkbox */}
                         <td className="py-4 px-4 text-center">
                           <input
@@ -799,19 +833,16 @@ export default function AdminRestock() {
                             disabled={edit.saving}
                             className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all shadow-sm ${
                               edit.success
-                                ? 'bg-emerald-500 text-white shadow-emerald-500/20'
+                                ? 'bg-emerald-600 text-white'
                                 : edit.isDirty
-                                ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white hover:shadow-md shadow-blue-500/20'
-                                : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                                ? 'bg-primary-600 hover:bg-primary-700 text-white animate-pulse'
+                                : 'bg-gray-100 hover:bg-gray-200 text-gray-700'
                             }`}
                           >
                             {edit.saving ? (
-                              <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                              <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                             ) : edit.success ? (
-                              <>
-                                <FiCheck className="text-sm stroke-[3]" />
-                                Saved
-                              </>
+                              <>Saved ✓</>
                             ) : (
                               <>
                                 <FiSave className="text-sm" />
@@ -820,8 +851,49 @@ export default function AdminRestock() {
                             )}
                           </button>
                         </td>
-
                       </tr>
+                      {/* Side / Size Variant Stock Editor Row */}
+                      {edit.sides && edit.sides.length > 0 && (
+                        <tr key={`${product._id}-sides`} className="bg-slate-50/70 border-b border-gray-200/60">
+                          <td colSpan={5} className="py-2.5 px-6">
+                            <div className="flex items-center gap-2 mb-1.5">
+                              <FiSliders className="text-blue-600 text-xs" />
+                              <span className="text-[11px] font-bold text-gray-700 uppercase tracking-wider">Side / Size Variant Stock Manager:</span>
+                            </div>
+                            <div className="flex flex-wrap gap-3">
+                              {edit.sides.map((side, sIdx) => (
+                                <div key={sIdx} className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-gray-200 text-xs shadow-2xs">
+                                  <span className="font-bold text-gray-800 shrink-0">{side.name}:</span>
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="text-[10px] text-gray-400 font-semibold">₹</span>
+                                    <input
+                                      type="number"
+                                      min="0"
+                                      value={side.price}
+                                      onChange={e => handleSideEditChange(product._id, sIdx, 'price', e.target.value)}
+                                      className="w-16 px-1.5 py-0.5 border border-gray-200 rounded font-bold text-gray-900 focus:outline-none focus:ring-1 focus:ring-primary-500"
+                                      title="Variant Price"
+                                    />
+                                    <span className="text-[10px] text-gray-400 font-semibold ml-1">Stock:</span>
+                                    <input
+                                      type="number"
+                                      min="0"
+                                      value={side.stockQty !== undefined ? side.stockQty : 50}
+                                      onChange={e => handleSideEditChange(product._id, sIdx, 'stockQty', e.target.value)}
+                                      className={`w-16 px-1.5 py-0.5 border rounded font-black focus:outline-none focus:ring-1 ${
+                                        Number(side.stockQty) === 0 ? 'border-rose-300 text-rose-600 bg-rose-50/50' : 'border-emerald-200 text-emerald-700 bg-emerald-50/30'
+                                      }`}
+                                      title="Variant Stock Quantity"
+                                    />
+                                    <span className="text-[10px] font-bold text-gray-400">units</span>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                      </Fragment>
                     );
                   })}
                 </tbody>

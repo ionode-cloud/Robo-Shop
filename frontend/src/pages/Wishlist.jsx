@@ -1,8 +1,8 @@
 import { Link } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { motion, AnimatePresence } from 'framer-motion';
-import { FiHeart, FiTrash2, FiShoppingCart, FiShoppingBag } from 'react-icons/fi';
-import { selectWishlistItems, removeFromWishlist } from '../store/wishlistSlice';
+import { FiHeart, FiTrash2, FiShoppingCart, FiShoppingBag, FiArrowRight } from 'react-icons/fi';
+import { selectWishlistItems, removeFromWishlist, clearWishlist } from '../store/wishlistSlice';
 import { addToCart } from '../store/cartSlice';
 import { getMediaUrl } from '../lib/api';
 
@@ -13,194 +13,131 @@ export default function Wishlist() {
   /* ── EMPTY STATE ── */
   if (items.length === 0) {
     return (
-      <div className="min-h-screen bg-[#f1f3f6] flex items-center justify-center">
-        <div className="bg-white rounded-lg shadow-sm px-12 py-16 text-center max-w-sm w-full mx-4">
-          <div className="w-24 h-24 mx-auto mb-6 flex items-center justify-center rounded-full bg-blue-50">
-            <FiHeart className="text-5xl text-blue-500" strokeWidth={1.5} />
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center py-12 px-4">
+        <div className="bg-white rounded-3xl shadow-xs border border-gray-100 p-8 sm:p-12 text-center max-w-md w-full">
+          <div className="w-20 h-20 mx-auto mb-5 flex items-center justify-center rounded-full bg-red-50 text-red-500">
+            <FiHeart className="text-4xl" />
           </div>
-          <h2 className="text-xl font-semibold text-gray-800 mb-2">Your Wishlist is Empty!</h2>
-          <p className="text-sm text-gray-500 mb-6">
-            Add items that you like to your wishlist. Review them anytime and easily move them to the bag.
+          <h2 className="font-display font-black text-2xl text-gray-900 mb-2">No Wishlist Items Yet</h2>
+          <p className="text-xs text-gray-400 mb-6 max-w-xs mx-auto">
+            Save items you like to your wishlist. Review them anytime and easily move them to your cart.
           </p>
           <Link
             to="/products"
-            className="inline-block bg-primary-600 hover:bg-primary-700 text-white font-semibold text-sm px-10 py-3 rounded-lg transition-colors duration-200"
+            className="btn-primary text-xs font-bold px-8 py-3 rounded-xl inline-block"
           >
-            Continue Shopping
+            Explore Catalog
           </Link>
         </div>
       </div>
     );
   }
 
-  /* ── MAIN WISHLIST ── */
   return (
-    <div className="min-h-screen bg-[#f1f3f6] py-5">
-      <div className="max-w-5xl mx-auto px-3 sm:px-4">
-
-        {/* Page Header */}
-        <div className="bg-white rounded-lg shadow-sm px-6 py-4 mb-3 flex items-center justify-between">
+    <div className="min-h-screen bg-gray-50/60 py-6">
+      <div className="container-custom">
+        {/* Header */}
+        <div className="bg-white rounded-3xl shadow-xs border border-gray-100 p-6 mb-6 flex items-center justify-between flex-wrap gap-4">
           <div>
-            <h1 className="text-lg font-semibold text-gray-800">
+            <h1 className="font-display font-black text-2xl text-gray-900 flex items-center gap-2">
               My Wishlist
-              <span className="ml-2 text-sm font-normal text-gray-500">
-                ({items.length} {items.length === 1 ? 'item' : 'items'})
+              <span className="text-xs font-bold text-gray-400 bg-gray-100 px-3 py-1 rounded-full">
+                {items.length} {items.length === 1 ? 'item' : 'items'}
               </span>
             </h1>
+            <p className="text-xs text-gray-400 mt-1">Saved components ready for your next project</p>
           </div>
-          <div className="flex items-center gap-1.5 text-blue-600 text-sm font-medium">
-            <FiHeart className="text-red-500" fill="#ef4444" />
-            <span className="text-gray-500 text-xs">Saved for later</span>
-          </div>
+
+          <button
+            onClick={() => dispatch(clearWishlist())}
+            className="text-xs font-bold text-red-500 hover:text-red-700 hover:bg-red-50 px-4 py-2 rounded-xl transition border border-red-100 flex items-center gap-1.5"
+          >
+            <FiTrash2 /> Clear Wishlist
+          </button>
         </div>
 
-        {/* Wishlist Items */}
-        <div className="bg-white rounded-lg shadow-sm overflow-hidden">
-          <AnimatePresence initial={false}>
-            {items.map((product, index) => {
-              const discount = product.discount || (
-                product.oldPrice
-                  ? Math.round(((product.oldPrice - product.price) / product.oldPrice) * 100)
-                  : null
-              );
-              const savings = product.oldPrice ? product.oldPrice - product.price : null;
+        {/* Wishlist Items List */}
+        <div className="bg-white rounded-3xl shadow-xs border border-gray-100 overflow-hidden divide-y divide-gray-100">
+          <AnimatePresence>
+            {items.map((product) => {
+              const productId = product._id || product.id;
+              const maxStock = product.stockQty !== undefined ? Number(product.stockQty) : (product.stock === 'Out of Stock' ? 0 : 100);
+              const isOutOfStock = product.stock === 'Out of Stock' || maxStock <= 0;
 
               return (
                 <motion.div
-                  key={product.id}
+                  key={productId}
                   layout
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: 'auto' }}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
                   exit={{ opacity: 0, height: 0 }}
-                  transition={{ duration: 0.25 }}
+                  className="p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 hover:bg-gray-50/50 transition"
                 >
-                  {/* Divider between items */}
-                  {index > 0 && <div className="border-t border-gray-100 mx-6" />}
-
-                  <div className="flex flex-col sm:flex-row items-start gap-0 px-6 py-6 hover:bg-gray-50/60 transition-colors duration-150 group">
-
-                    {/* Product Image */}
-                    <Link
-                      to={`/products/${product.id}`}
-                      className="relative shrink-0 w-full sm:w-36 h-36 rounded-lg overflow-hidden flex items-center justify-center bg-gray-50 border border-gray-100 mr-0 sm:mr-6 mb-4 sm:mb-0"
-                    >
-                      <img
-                        src={getMediaUrl(product.image)}
-                        alt={product.name}
-                        className="w-full h-full object-contain p-3 group-hover:scale-105 transition-transform duration-400"
-                      />
-                      {discount && (
-                        <span className="absolute top-1.5 left-1.5 bg-[#388E3C] text-white text-[10px] font-bold px-1.5 py-0.5 rounded-lg leading-tight">
-                          {discount}% off
-                        </span>
-                      )}
+                  <div className="flex items-center gap-4 flex-1 min-w-0">
+                    <Link to={`/products/${productId}`} className="w-20 h-20 bg-gray-50 rounded-2xl border border-gray-100 p-1 shrink-0 flex items-center justify-center">
+                      <img src={getMediaUrl(product.image)} alt={product.name} className="w-full h-full object-contain" />
                     </Link>
 
-                    {/* Product Details */}
-                    <div className="flex-1 min-w-0 flex flex-col sm:flex-row gap-4 w-full items-start sm:items-center">
+                    <div className="min-w-0 flex-1">
+                      {product.category && (
+                        <span className="text-[10px] font-extrabold text-primary-600 uppercase tracking-wider block mb-0.5">
+                          {product.category}
+                        </span>
+                      )}
+                      <Link to={`/products/${productId}`}>
+                        <h3 className="font-semibold text-gray-900 text-sm hover:text-primary-600 transition truncate">
+                          {product.name}
+                        </h3>
+                      </Link>
 
-                      {/* Left: Name + Price + Actions */}
-                      <div className="flex-1 min-w-0">
-                        {/* Category */}
-                        {product.category && (
-                          <p className="text-[11px] text-gray-400 font-medium uppercase tracking-wide mb-0.5">
-                            {product.category}
-                          </p>
+                      <div className="flex items-baseline gap-2 mt-1">
+                        <span className="font-black text-gray-900 text-base">
+                          ₹{Number(product.price).toLocaleString('en-IN')}
+                        </span>
+                        {product.oldPrice && product.oldPrice > product.price && (
+                          <span className="text-gray-400 text-xs line-through">
+                            ₹{Number(product.oldPrice).toLocaleString('en-IN')}
+                          </span>
                         )}
-
-                        {/* Product Name */}
-                        <Link to={`/products/${product.id}`}>
-                          <h2 className="text-sm font-medium text-gray-800 mb-1 hover:text-blue-600 transition-colors leading-snug line-clamp-2">
-                            {product.name}
-                          </h2>
-                        </Link>
-
-                        {/* Rating mock badge */}
-                        <div className="flex items-center gap-1.5 mb-3">
-                          <span className="inline-flex items-center gap-0.5 bg-[#388E3C] text-white text-[10px] font-bold px-1.5 py-0.5 rounded-lg">
-                            ★ 4.2
-                          </span>
-                          <span className="text-[11px] text-gray-400">(1,024 ratings)</span>
-                        </div>
-
-                        {/* Price Block */}
-                        <div className="flex flex-wrap items-baseline gap-2 mb-1">
-                          <span className="text-xl font-bold text-gray-900">
-                            ₹{Number(product.price).toLocaleString('en-IN')}
-                          </span>
-                          {product.oldPrice && (
-                            <span className="text-sm text-gray-400 line-through">
-                              ₹{Number(product.oldPrice).toLocaleString('en-IN')}
-                            </span>
-                          )}
-                          {discount && (
-                            <span className="text-sm font-semibold text-[#388E3C]">
-                              {discount}% off
-                            </span>
-                          )}
-                        </div>
-
-                        {savings && (
-                          <p className="text-xs text-gray-500 mb-4">
-                            You save:{' '}
-                            <span className="text-[#388E3C] font-semibold">
-                              ₹{savings.toLocaleString('en-IN')}
-                            </span>
-                          </p>
-                        )}
-
-                        {/* Free Delivery badge */}
-                        <div className="flex items-center gap-1.5">
-                          <span className="inline-flex items-center gap-1 text-[11px] text-gray-500 font-medium border border-gray-200 rounded-lg px-2 py-0.5">
-                            <span className="text-primary-600 font-bold">FREE</span> Delivery
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Right: Actions Buttons (Move to Cart & Remove) */}
-                      <div className="flex flex-row sm:flex-col gap-2.5 w-full sm:w-auto shrink-0 sm:items-end">
-                        <button
-                          onClick={() => {
-                            dispatch(addToCart(product));
-                            dispatch(removeFromWishlist(product.id));
-                          }}
-                          className="flex-1 sm:flex-initial flex items-center justify-center gap-2 bg-primary-600 hover:bg-primary-700 text-white text-xs font-bold px-5 py-2.5 rounded-lg transition-colors duration-200 shadow-sm uppercase tracking-wide whitespace-nowrap"
-                        >
-                          <FiShoppingCart className="text-sm" />
-                          Move to Cart
-                        </button>
-                        <button
-                          onClick={() => dispatch(removeFromWishlist(product.id))}
-                          className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 text-xs font-semibold text-gray-500 hover:text-red-500 px-4 py-2.5 border border-gray-200 hover:border-red-200 rounded-lg transition-all duration-200 uppercase tracking-wide whitespace-nowrap bg-white"
-                        >
-                          <FiTrash2 className="text-sm" />
-                          Remove
-                        </button>
+                        <span className={`text-[11px] font-bold ${isOutOfStock ? 'text-rose-500' : 'text-emerald-600'}`}>
+                          {isOutOfStock ? '• Out of Stock' : '• In Stock'}
+                        </span>
                       </div>
                     </div>
+                  </div>
+
+                  {/* Actions */}
+                  <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+                    <button
+                      onClick={() => {
+                        if (!isOutOfStock) {
+                          dispatch(addToCart(product));
+                          dispatch(removeFromWishlist(productId));
+                          window.dispatchEvent(new CustomEvent('showToast', {
+                            detail: { type: 'success', message: 'Moved item to cart.' }
+                          }));
+                        }
+                      }}
+                      disabled={isOutOfStock}
+                      className="btn-primary text-xs py-2.5 px-4 rounded-xl font-bold flex items-center justify-center gap-1.5 flex-1 sm:flex-initial disabled:opacity-50"
+                    >
+                      <FiShoppingCart /> Move to Cart
+                    </button>
+
+                    <button
+                      onClick={() => dispatch(removeFromWishlist(productId))}
+                      className="p-2.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-xl transition border border-gray-200"
+                      title="Remove"
+                    >
+                      <FiTrash2 />
+                    </button>
                   </div>
                 </motion.div>
               );
             })}
           </AnimatePresence>
-
-          {/* Bottom: Continue Shopping */}
-          <div className="border-t border-gray-100 px-6 py-4 flex items-center justify-between bg-gray-50/40">
-            <Link
-              to="/products"
-              className="flex items-center gap-2 text-sm font-semibold text-primary-600 hover:underline transition"
-            >
-              <FiShoppingBag className="text-base" />
-              Continue Shopping
-            </Link>
-            <p className="text-xs text-gray-400">
-              {items.length} item{items.length > 1 ? 's' : ''} in wishlist
-            </p>
-          </div>
         </div>
-
       </div>
     </div>
   );
 }
-

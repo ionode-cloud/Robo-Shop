@@ -16,8 +16,9 @@ import api, { getMediaUrl } from '../lib/api';
 const STEPS = [
   { id: 1, label: 'Cart' },
   { id: 2, label: 'Address' },
-  { id: 3, label: 'Payment' },
-  { id: 4, label: 'Summary' },
+  { id: 3, label: 'Shipping' },
+  { id: 4, label: 'Payment' },
+  { id: 5, label: 'Review' },
 ];
 
 function StepBar({ current }) {

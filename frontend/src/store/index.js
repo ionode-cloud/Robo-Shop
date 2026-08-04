@@ -47,6 +47,19 @@ store.subscribe(() => {
   const state = store.getState();
   saveState(CART_KEY,     state.cart);
   saveState(WISHLIST_KEY, state.wishlist);
+
+  // If user is logged in, also sync live store to user account key
+  try {
+    const profileStr = localStorage.getItem('user_profile');
+    if (profileStr) {
+      const user = JSON.parse(profileStr);
+      const userId = String(user._id || user.id || '');
+      if (userId) {
+        saveState(`robo_user_cart_${userId}`, state.cart.items || []);
+        saveState(`robo_user_wishlist_${userId}`, state.wishlist.items || []);
+      }
+    }
+  } catch (e) {}
 });
 
 export default store;

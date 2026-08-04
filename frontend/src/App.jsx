@@ -1,10 +1,20 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { Provider } from 'react-redux';
 import { store } from './store/index';
 import React, { useState, Suspense, useEffect } from 'react';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FiCheck, FiAlertTriangle } from 'react-icons/fi';
+import { loadUserSessionOnAppInit } from './lib/authSession';
+
+/* ── Scroll To Top On Navigation ── */
+function ScrollToTop() {
+  const { pathname, search } = useLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname, search]);
+  return null;
+}
 
 // Automatically handle expired/invalid tokens (401 Unauthorized)
 axios.interceptors.response.use(
@@ -27,7 +37,6 @@ import BackToTop    from './components/ui/BackToTop';
 
 /* ── Store Pages (Lazy Loaded) ── */
 const Home = React.lazy(() => import('./pages/Home'));
-const About = React.lazy(() => import('./pages/About'));
 const Products = React.lazy(() => import('./pages/Products'));
 const ProductDetail = React.lazy(() => import('./pages/ProductDetail'));
 const Wishlist = React.lazy(() => import('./pages/Wishlist'));
@@ -112,6 +121,11 @@ function AdminLoginRedirect({ onAuthOpen, children }) {
    App Root
 ════════════════════════════════════ */
 function App() {
+  /* — Load user session on app load — */
+  useEffect(() => {
+    loadUserSessionOnAppInit();
+  }, []);
+
   /* — Store auth modal — */
   const [authModal, setAuthModal] = useState({ open: false, tab: 'login' });
   const openAuth  = (tab = 'login') => setAuthModal({ open: true, tab });
@@ -184,6 +198,7 @@ function App() {
   return (
     <Provider store={store}>
       <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <ScrollToTop />
         <Suspense fallback={<LoadingFallback />}>
 
           {/* ── Global Custom Animated Alert ── */}
@@ -232,7 +247,6 @@ function App() {
                 STORE ROUTES
             ══════════════════════════════ */}
             <Route path="/" element={<StoreLayout onAuthOpen={openAuth}><Home onAuthOpen={openAuth} /></StoreLayout>} />
-            <Route path="/about"        element={<StoreLayout onAuthOpen={openAuth}><About /></StoreLayout>} />
             <Route path="/products"     element={<StoreLayout onAuthOpen={openAuth}><Products /></StoreLayout>} />
             <Route path="/products/:id" element={<StoreLayout onAuthOpen={openAuth}><ProductDetail /></StoreLayout>} />
             <Route path="/wishlist"     element={<StoreLayout onAuthOpen={openAuth}><Wishlist /></StoreLayout>} />

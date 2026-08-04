@@ -23,13 +23,26 @@ const wishlistSlice = createSlice({
       const productId = action.payload;
       state.items = state.items.filter(item => (item._id || item.id) !== productId);
     },
+    setWishlist: (state, action) => {
+      state.items = action.payload || [];
+    },
+    mergeWishlist: (state, action) => {
+      const newItems = action.payload || [];
+      newItems.forEach(item => {
+        const id = String(item._id || item.id || '');
+        const exists = state.items.some(i => String(i._id || i.id || '') === id);
+        if (!exists) {
+          state.items.push({ ...item, id, _id: id });
+        }
+      });
+    },
     clearWishlist: (state) => {
       state.items = [];
     },
   },
 });
 
-export const { toggleWishlist, removeFromWishlist, clearWishlist } = wishlistSlice.actions;
+export const { toggleWishlist, removeFromWishlist, setWishlist, mergeWishlist, clearWishlist } = wishlistSlice.actions;
 
 export const selectWishlistItems = state => state.wishlist.items;
 export const selectWishlistCount = state => state.wishlist.items.length;

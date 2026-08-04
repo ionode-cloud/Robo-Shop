@@ -18,7 +18,6 @@ const footerLinks = {
   ],
   usefulLinks: [
     { label: 'Home', path: '/' },
-    { label: 'About Us', path: '/about' },
     { label: 'Products', path: '/products' },
     { label: 'Contact', path: '/contact' },
     { label: 'Blog', path: '/#blog' },
@@ -65,7 +64,6 @@ export default function Footer() {
   ]);
   const [usefulLinks, setUsefulLinks] = useState([
     { label: 'Home', path: '/' },
-    { label: 'About Us', path: '/about' },
     { label: 'Products', path: '/products' },
     { label: 'Contact', path: '/contact' },
     { label: 'Blog', path: '/#blog' }
@@ -117,36 +115,9 @@ export default function Footer() {
     <footer className="bg-secondary text-gray-300">
       {/* Desktop/Tablet Footer */}
       <div className="desktop-footer">
-        {/* Newsletter Banner */}
-        <div className="bg-blue-cyan py-10">
-          <div className="container-custom flex flex-col md:flex-row items-center justify-between gap-6">
-            <div>
-              <h3 className="font-display font-bold text-2xl text-white mb-1">
-                {newsletterTitle}
-              </h3>
-              <p className="text-white/80 text-sm">
-                {newsletterSubtitle}
-              </p>
-            </div>
-            <form className="flex w-full max-w-md gap-2" onSubmit={e => e.preventDefault()}>
-              <input
-                type="email"
-                placeholder="Enter your email address"
-                className="flex-1 px-4 py-3 rounded-lg text-gray-800 focus:outline-none focus:ring-2 focus:ring-white text-sm"
-              />
-              <button
-                type="submit"
-                className="bg-secondary hover:bg-secondary/80 text-white px-5 py-3 rounded-lg font-semibold flex items-center gap-2 transition whitespace-nowrap text-sm"
-              >
-                Subscribe <FiArrowRight />
-              </button>
-            </form>
-          </div>
-        </div>
-
         {/* Main Footer */}
         <div className="container-custom py-14">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-10">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-8">
             {/* Brand Column */}
             <div className="lg:col-span-1">
               <Link to="/" className="flex items-center gap-2 mb-4">
@@ -160,24 +131,6 @@ export default function Footer() {
               <p className="text-gray-400 text-sm leading-relaxed mb-5">
                 {description}
               </p>
-
-              {/* Contact Info */}
-              <div className="space-y-2 text-sm mb-5">
-                <div className="flex items-start gap-2 text-gray-400">
-                  <FiMapPin className="text-accent flex-shrink-0 mt-0.5" />
-                  <span className="hover:text-accent transition leading-relaxed whitespace-pre-line text-xs font-semibold">
-                    {address}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2 text-gray-400">
-                  <FiPhone className="text-accent flex-shrink-0" />
-                  <a href={`tel:${phone}`} className="hover:text-accent transition">{phone}</a>
-                </div>
-                <div className="flex items-center gap-2 text-gray-400">
-                  <FiMail className="text-accent flex-shrink-0" />
-                  <a href={`mailto:${email}`} className="hover:text-accent transition">{email}</a>
-                </div>
-              </div>
 
               {/* Social Links */}
               <div className="flex items-center gap-2">
@@ -255,37 +208,24 @@ export default function Footer() {
               </ul>
             </div>
 
-            {/* App Download */}
+            {/* Contact Info */}
             <div>
-              <h4 className="font-display font-bold text-white mb-4 text-base">Download App</h4>
-              <p className="text-sm text-gray-400 mb-4">
-                Shop on the go! Download our mobile app for exclusive deals.
-              </p>
-              <div className="space-y-3">
-                <a
-                  href={playstore || '#'}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex items-center gap-3 bg-white/10 hover:bg-white/20 border border-white/20 rounded-xl px-4 py-3 transition-all group"
-                >
-                  <FaGooglePlay className="text-2xl text-green-400" />
-                  <div>
-                    <div className="text-xs text-gray-400">Get it on</div>
-                    <div className="text-sm font-semibold text-white">Google Play</div>
-                  </div>
-                </a>
-                <a
-                  href={appstore || '#'}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex items-center gap-3 bg-white/10 hover:bg-white/20 border border-white/20 rounded-xl px-4 py-3 transition-all group"
-                >
-                  <FaApple className="text-2xl text-gray-300" />
-                  <div>
-                    <div className="text-xs text-gray-400">Download on</div>
-                    <div className="text-sm font-semibold text-white">App Store</div>
-                  </div>
-                </a>
+              <h4 className="font-display font-bold text-white mb-4 text-base">Contact Info</h4>
+              <div className="space-y-3 text-sm">
+                <div className="flex items-start gap-2 text-gray-400">
+                  <FiMapPin className="text-accent flex-shrink-0 mt-0.5" />
+                  <span className="hover:text-accent transition leading-relaxed whitespace-pre-line text-xs font-semibold">
+                    {address}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 text-gray-400">
+                  <FiPhone className="text-accent flex-shrink-0" />
+                  <a href={`tel:${phone}`} className="hover:text-accent transition text-xs font-semibold">{phone}</a>
+                </div>
+                <div className="flex items-center gap-2 text-gray-400">
+                  <FiMail className="text-accent flex-shrink-0" />
+                  <a href={`mailto:${email}`} className="hover:text-accent transition text-xs font-semibold">{email}</a>
+                </div>
               </div>
             </div>
           </div>

@@ -27,6 +27,7 @@ function ProductModal({ product, onClose, onSave, defaultFilter }) {
     isFeatured: defaultFilter === 'featured',
     isNew: defaultFilter === 'new-arrivals',
     isBestOffer: defaultFilter === 'best-offers',
+    sideLabel: 'Select Side / Size Option',
     image: '',
     gallery: [],
     videos: []
@@ -46,6 +47,17 @@ function ProductModal({ product, onClose, onSave, defaultFilter }) {
       ? Object.entries(product.specs).map(([key, value]) => ({ key, value }))
       : []
   );
+
+  // Sides / Size variant array: [{ name, price, oldPrice, stockQty }]
+  const [sidesList, setSidesList] = useState(
+    product?.sides && product.sides.length > 0
+      ? product.sides.map(s => ({ name: s.name, price: s.price, oldPrice: s.oldPrice || 0, stockQty: s.stockQty !== undefined ? s.stockQty : 50 }))
+      : []
+  );
+
+  const addSideRow = () => setSidesList(prev => [...prev, { name: '', price: form.price || 0, oldPrice: form.oldPrice || 0, stockQty: 50 }]);
+  const updateSideRow = (idx, field, value) => setSidesList(prev => prev.map((item, i) => i === idx ? { ...item, [field]: value } : item));
+  const removeSideRow = (idx) => setSidesList(prev => prev.filter((_, i) => i !== idx));
 
   // Input states for URL insertion
   const [imageUrlInput, setImageUrlInput] = useState('');
@@ -135,9 +147,20 @@ function ProductModal({ product, onClose, onSave, defaultFilter }) {
         }
       });
 
-      // Reassemble main image, gallery, videos and specs before submit
+      // Filter and format side variant options
+      const validSides = sidesList
+        .filter(s => s.name.trim() && Number(s.price) >= 0)
+        .map(s => ({
+          name: s.name.trim(),
+          price: Number(s.price),
+          oldPrice: Number(s.oldPrice) || null,
+          stockQty: s.stockQty !== undefined ? Number(s.stockQty) : 50
+        }));
+
+      // Reassemble main image, gallery, videos, sides, and specs before submit
       const updatedForm = {
         ...form,
+        sides: validSides,
         image: images[0] || '',
         gallery: images.slice(1),
         videos: videos,
@@ -561,6 +584,105 @@ function ProductModal({ product, onClose, onSave, defaultFilter }) {
                 </div>
               ) : (
                 <p className="text-xs text-gray-400 italic text-center py-4 bg-gray-50 rounded-xl border border-dashed border-gray-200">No specifications added yet (optional).</p>
+              )}
+            </div>
+
+            {/* Side / Size Variant Prices builder */}
+            <div className="border-t border-gray-100 pt-6">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-xs font-bold text-gray-700 uppercase tracking-wider flex items-center gap-1.5">
+                  <FiSliders className="text-blue-500" /> Side / Size Variant Prices
+                </h3>
+                <button
+                  type="button"
+                  onClick={addSideRow}
+                  className="flex items-center gap-1 px-3 py-1 bg-blue-50 text-blue-600 hover:bg-blue-100 text-xs font-bold rounded-lg transition-all shadow-sm"
+                >
+                  <FiPlus /> Add Side Variant
+                </button>
+              </div>
+
+              {/* Variant Section Label (shown to customer) */}
+              <div className="mb-3">
+                <label className="block text-[11px] font-bold text-gray-700 uppercase tracking-wider mb-1">
+                  Variant Option Label (shown on product page)
+                </label>
+                <input
+                  value={form.sideLabel || ''}
+                  onChange={e => setForm(prev => ({ ...prev, sideLabel: e.target.value }))}
+                  placeholder="e.g. Select Side / Size Option or Select Motor Size:"
+                  className="w-full px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-primary-500/20 font-medium text-gray-800"
+                />
+              </div>
+
+              {sidesList.length > 0 ? (
+                <div className="space-y-2 p-2.5 bg-gray-50 rounded-xl border border-gray-100">
+                  {/* Column Header Labels */}
+                  <div className="flex gap-3 items-center px-1 text-[10px] font-bold uppercase tracking-wider text-gray-500">
+                    <span className="flex-1">Variant / Side Name</span>
+                    <span className="w-24">Selling Price (₹)</span>
+                    <span className="w-20">MRP (₹)</span>
+                    <span className="w-24">Stock Qty</span>
+                    <span className="w-8"></span>
+                  </div>
+
+                  <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
+                    {sidesList.map((side, idx) => (
+                      <div key={idx} className="flex gap-3 items-center">
+                        <div className="flex-1">
+                          <input
+                            value={side.name}
+                            onChange={e => updateSideRow(idx, 'name', e.target.value)}
+                            placeholder="Variant Name (e.g. 40mm Side / Small)"
+                            className="w-full px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-primary-500/20"
+                            title="Side / Size Variant Name"
+                          />
+                        </div>
+                        <div className="w-24">
+                          <input
+                            type="number"
+                            value={side.price}
+                            onChange={e => updateSideRow(idx, 'price', e.target.value)}
+                            placeholder="Price (₹)"
+                            className="w-full px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-primary-500/20 font-bold text-gray-900"
+                            title="Selling Price"
+                          />
+                        </div>
+                        <div className="w-20">
+                          <input
+                            type="number"
+                            value={side.oldPrice}
+                            onChange={e => updateSideRow(idx, 'oldPrice', e.target.value)}
+                            placeholder="MRP (₹)"
+                            className="w-full px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-primary-500/20 text-gray-400"
+                            title="MRP / Old Price"
+                          />
+                        </div>
+                        <div className="w-24">
+                          <input
+                            type="number"
+                            min="0"
+                            value={side.stockQty !== undefined ? side.stockQty : 50}
+                            onChange={e => updateSideRow(idx, 'stockQty', e.target.value)}
+                            placeholder="Stock Qty"
+                            className="w-full px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-primary-500/20 font-bold text-emerald-700"
+                            title="Variant Stock Quantity"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => removeSideRow(idx)}
+                          className="w-8 h-8 rounded-lg bg-red-50 text-red-500 hover:bg-red-100 transition-colors flex items-center justify-center shrink-0"
+                          title="Remove Side Variant"
+                        >
+                          <FiTrash className="text-xs" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <p className="text-xs text-gray-400 italic text-center py-4 bg-gray-50 rounded-xl border border-dashed border-gray-200">No side variants added yet (optional).</p>
               )}
             </div>
 
