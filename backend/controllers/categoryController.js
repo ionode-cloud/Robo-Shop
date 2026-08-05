@@ -4,7 +4,7 @@ const { emitUpdate } = require('../config/socket');
 // ── Get all categories ──────────────────────────
 exports.getCategories = async (req, res) => {
   try {
-    const categories = await Category.find().sort({ name: 1 });
+    const categories = await Category.find().sort({ sortOrder: 1, name: 1 });
     res.json({ success: true, categories });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
@@ -100,6 +100,58 @@ exports.deleteSubcategory = async (req, res) => {
     );
     await category.save();
     emitUpdate('categories_update', { action: 'sub_delete', categoryId: category._id });
+    res.json({ success: true, category });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// ── Reorder categories ───────────────────────────
+exports.reorderCategories = async (req, res) => {
+  try {
+    const { categoryIds } = req.body;
+    if (!categoryIds || !Array.isArray(categoryIds)) {
+      return res.status(400).json({ success: false, message: 'Invalid categoryIds list' });
+    }
+    const bulkOps = categoryIds.map((id, index) => ({
+      updateOne: {
+        filter: { _id: id },
+        update: { $set: { sortOrder: index } }
+      }
+    }));
+    await Category.bulkWrite(bulkOps);
+    emitUpdate('categories_update', { action: 'reorder' });
+    res.json({ success: true, message: 'Categories reordered successfully' });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+// ── Reorder subcategories ────────────────────────
+exports.reorderSubcategories = async (req, res) => {
+  try {
+    const { subcategoryIds } = req.body;
+    if (!subcategoryIds || !Array.isArray(subcategoryIds)) {
+      return res.status(400).json({ success: false, message: 'Invalid subcategoryIds list' });
+    }
+    const category = await Category.findById(req.params.id);
+    if (!category) return res.status(404).json({ success: false, message: 'Category not found' });
+    
+    const map = {};
+    category.subcategories.forEach(sub => {
+      map[sub._id.toString()] = sub;
+    });
+    
+    const sorted = subcategoryIds.map(id => map[id]).filter(Boolean);
+    category.subcategories.forEach(sub => {
+      if (!subcategoryIds.includes(sub._id.toString())) {
+        sorted.push(sub);
+      }
+    });
+    
+    category.subcategories = sorted;
+    await category.save();
+    emitUpdate('categories_update', { action: 'sub_reorder', categoryId: category._id });
     res.json({ success: true, category });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });

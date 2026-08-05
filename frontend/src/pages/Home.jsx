@@ -1,17 +1,14 @@
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
-import { Swiper, SwiperSlide } from 'swiper/react';
-import { Autoplay, Pagination, Navigation, EffectFade } from 'swiper/modules';
+import { Link, useNavigate } from 'react-router-dom';
+import { useDispatch } from 'react-redux';
 import { motion } from 'framer-motion';
 import {
   FiArrowRight, FiZap, FiTrendingUp,
-  FiShield, FiTruck, FiHeadphones, FiRefreshCw, FiStar, FiMail, FiCheck
+  FiShield, FiTruck, FiHeadphones, FiRefreshCw, FiStar, FiMail, FiCheck,
+  FiSearch
 } from 'react-icons/fi';
 import { MdElectricBolt } from 'react-icons/md';
-import 'swiper/css';
-import 'swiper/css/pagination';
-import 'swiper/css/navigation';
-import 'swiper/css/effect-fade';
+import { addToCart, openDrawer } from '../store/cartSlice';
 
 import ProductCard from '../components/ui/ProductCard';
 import ProductSlider from '../components/ui/ProductSlider';
@@ -110,13 +107,78 @@ const defaultColors = [
 const defaultIcons = ["🔲", "⚡", "📡", "🖥️", "⚙️", "📶", "🤖", "🔋", "🔌", "🔧"];
 
 export default function Home() {
+  const dispatch = useDispatch();
+  const navigate = useNavigate();
   const [categories, setCategories] = useState([]);
+  const [showAllCategories, setShowAllCategories] = useState(false);
   const [bestOffers, setBestOffers] = useState([]);
   const [newArrivals, setNewArrivals] = useState([]);
   const [featuredProducts, setFeaturedProducts] = useState([]);
   const [trendingProducts, setTrendingProducts] = useState([]);
   const [recentlyViewed, setRecentlyViewed] = useState([]);
   const [loading, setLoading] = useState(true);
+
+  // Hero section search query state
+  const [heroSearchQuery, setHeroSearchQuery] = useState('');
+
+  // Daily Deal Timer countdown states
+  const [timeLeft, setTimeLeft] = useState({ hrs: '00', min: '00', sec: '00' });
+
+  useEffect(() => {
+    const updateTimer = () => {
+      const now = new Date();
+      const endOfDay = new Date();
+      endOfDay.setHours(23, 59, 59, 999);
+      const diff = endOfDay - now;
+      if (diff <= 0) {
+        setTimeLeft({ hrs: '00', min: '00', sec: '00' });
+        return;
+      }
+      const hrs = String(Math.floor(diff / (1000 * 60 * 60))).padStart(2, '0');
+      const min = String(Math.floor((diff / (1000 * 60)) % 60)).padStart(2, '0');
+      const sec = String(Math.floor((diff / 1000) % 60)).padStart(2, '0');
+      setTimeLeft({ hrs, min, sec });
+    };
+    updateTimer();
+    const interval = setInterval(updateTimer, 1000);
+    return () => clearInterval(interval);
+  }, []);
+
+  // Hero suggestions states
+  const [heroSuggestions, setHeroSuggestions] = useState([]);
+  const [heroSuggestionsLoading, setHeroSuggestionsLoading] = useState(false);
+  const [showHeroSuggestions, setShowHeroSuggestions] = useState(false);
+
+  const HERO_POPULAR_SEARCHES = ['ESP32', 'Arduino UNO', 'Servo Motor', 'OLED Display', 'L298N', 'DHT22', 'Raspberry Pi', 'Step Down Buck'];
+
+  useEffect(() => {
+    if (!heroSearchQuery.trim()) {
+      setHeroSuggestions([]);
+      return;
+    }
+    const delayDebounce = setTimeout(async () => {
+      setHeroSuggestionsLoading(true);
+      try {
+        const { data } = await api.get(`/products?search=${encodeURIComponent(heroSearchQuery.trim())}&limit=6`);
+        setHeroSuggestions(data.products || []);
+      } catch (err) {
+        setHeroSuggestions([]);
+      } finally {
+        setHeroSuggestionsLoading(false);
+      }
+    }, 300);
+    return () => clearTimeout(delayDebounce);
+  }, [heroSearchQuery]);
+
+  useEffect(() => {
+    const handleOutsideClick = (e) => {
+      if (!e.target.closest('#hero-search-form')) {
+        setShowHeroSuggestions(false);
+      }
+    };
+    document.addEventListener('click', handleOutsideClick);
+    return () => document.removeEventListener('click', handleOutsideClick);
+  }, []);
 
   // Dynamic Site Config settings states
   const [slides, setSlides] = useState(heroSlides);
@@ -226,118 +288,253 @@ export default function Home() {
 
   return (
     <div className="bg-white min-h-screen w-full">
-      {/* ════ 1. HERO BANNER & PROMO CARDS ════ */}
-      <section className="pt-2 pb-2 relative overflow-hidden w-full">
-        <div className="w-full px-4 sm:px-6 lg:px-8 xl:px-10">
-          <div className="flex flex-col lg:flex-row gap-4 items-stretch">
-            {/* Swiper Hero Slider */}
-            <div className="flex-1 min-w-0 rounded-3xl overflow-hidden relative shadow-2xl h-[440px] md:h-[520px] lg:h-[500px]">
-              <Swiper
-                key={`swiper-${autoplaySpeed}-${slides.length}`}
-                modules={[Autoplay, Pagination, Navigation, EffectFade]}
-                effect="fade"
-                autoplay={{ delay: autoplaySpeed, disableOnInteraction: false }}
-                pagination={{ clickable: true }}
-                navigation
-                loop
-                className="h-full w-full"
-              >
-                {slides.map(slide => (
-                  <SwiperSlide key={slide.id || slide._id}>
-                    <div
-                      className="h-full w-full flex items-center relative overflow-hidden"
-                      style={{
-                        backgroundImage: `url(${getMediaUrl(slide.image)})`,
-                        backgroundSize: 'cover',
-                        backgroundPosition: 'center right',
+      {/* ════ 1. SPLIT BLUEPRINT-GRID HERO BANNER ════ */}
+      <section className="py-2 md:py-3 relative w-full blueprint-grid border-b border-sky-100/50">
+        <div className="container-fluid">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+            
+            {/* Left Column: Hero Text, Search, Badges */}
+            <div className="lg:col-span-7 space-y-6">
+              {/* Makers Tag */}
+              <div className="inline-flex items-center gap-1.5 text-[10px] font-mono font-bold tracking-wider px-3.5 py-1.5 rounded-full bg-sky-50 text-sky-700 border border-sky-100 shadow-3xs uppercase">
+                <span className="w-1.5 h-1.5 rounded-full bg-sky-500 animate-pulse shrink-0" />
+                142 Makers checked out in the last hour
+              </div>
+
+              {/* Heading */}
+              <h1 className="font-sans font-black text-4xl sm:text-5xl md:text-6xl text-gray-900 leading-tight tracking-tight">
+                Everything your <span className="text-[#005274]">next build</span> needs.
+              </h1>
+
+              {/* Description */}
+              <p className="text-gray-500 text-sm sm:text-base leading-relaxed max-w-xl">
+                Genuine ESP32, Arduino, sensors and robotics kits — sorted, bench-tested, and shipped within 24 hours from Bhubaneswar.
+              </p>
+
+              {/* Search Bar */}
+              <div className="relative max-w-lg w-full" id="hero-search-form">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (heroSearchQuery.trim()) {
+                      navigate(`/products?q=${encodeURIComponent(heroSearchQuery.trim())}`);
+                      setShowHeroSuggestions(false);
+                    }
+                  }}
+                  className="flex items-center bg-white rounded-2xl shadow-md border border-gray-100 p-1.5 w-full"
+                >
+                  <div className="flex-1 flex items-center gap-2 px-3">
+                    <FiSearch className="text-gray-400 text-lg shrink-0" />
+                    <input
+                      type="text"
+                      value={heroSearchQuery}
+                      onChange={(e) => {
+                        setHeroSearchQuery(e.target.value);
+                        setShowHeroSuggestions(true);
                       }}
-                    >
-                      <div className={`absolute inset-0 bg-gradient-to-r ${slide.bg} opacity-90`} />
-                      <div className="relative z-10 flex flex-col md:flex-row items-center w-full px-8 md:px-12 gap-6">
-                        <div className="flex-1 text-white">
-                          <span
-                            className="inline-block text-xs font-bold uppercase tracking-widest px-3 py-1 rounded-full mb-3 border"
-                            style={{ color: slide.accentColor, borderColor: slide.accentColor, background: `${slide.accentColor}20` }}
-                          >
-                            {slide.tag}
-                          </span>
-                          <h1 className="font-display font-black text-4xl md:text-5xl leading-tight mb-3">
-                            {slide.title}
-                            <br />
-                            <span style={{ color: slide.accentColor }}>{slide.subtitle}</span>
-                          </h1>
-                          <p className="text-white/70 text-xs md:text-sm mb-6 max-w-sm leading-relaxed">
-                            {slide.description}
-                          </p>
-                          <div className="flex items-center gap-3">
-                            <Link
-                              to={slide.ctaLink}
-                              className="inline-flex items-center gap-2 font-bold px-6 py-3 rounded-xl transition-all hover:-translate-y-0.5 hover:shadow-lg text-sm"
-                              style={{ background: slide.accentColor, color: '#0F172A' }}
+                      onFocus={() => setShowHeroSuggestions(true)}
+                      placeholder="Try 'servo motor' or 'OLED'..."
+                      className="w-full bg-transparent border-none text-sm text-gray-800 focus:outline-none"
+                    />
+                  </div>
+                  <button type="submit" className="bg-[#005274] hover:bg-[#00415c] text-white font-bold text-xs sm:text-sm px-6 py-2.5 rounded-xl transition-all shadow-xs shrink-0 active:scale-95">
+                    Search
+                  </button>
+                </form>
+
+                {/* Suggestions Dropdown */}
+                {showHeroSuggestions && (
+                  <div className="absolute left-0 right-0 top-full mt-2 bg-white border border-gray-200 rounded-2xl shadow-2xl z-[999] max-h-[380px] overflow-y-auto">
+                    {!heroSearchQuery.trim() ? (
+                      /* Popular searches when empty */
+                      <div className="p-4">
+                        <p className="text-[10px] font-extrabold text-gray-400 uppercase tracking-widest mb-3 flex items-center gap-1.5">
+                          <span className="text-[#005274]">🔥</span> Popular Searches
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {HERO_POPULAR_SEARCHES.map(term => (
+                            <button
+                              key={term}
+                              onClick={() => { setHeroSearchQuery(term); setShowHeroSuggestions(true); }}
+                              className="text-xs font-semibold bg-sky-50 text-[#0a5875] hover:bg-[#005274]/10 px-3 py-1.5 rounded-full border border-sky-100 transition"
                             >
-                              {slide.cta} <FiArrowRight />
-                            </Link>
-                            <span
-                              className="font-display font-black text-xl px-4 py-2 rounded-xl border-2"
-                              style={{ color: slide.accentColor, borderColor: `${slide.accentColor}50` }}
-                            >
-                              {slide.badge}
-                            </span>
-                          </div>
+                              {term}
+                            </button>
+                          ))}
                         </div>
                       </div>
-                    </div>
-                  </SwiperSlide>
-                ))}
-              </Swiper>
-            </div>
-
-            {/* Right Side Promo Cards */}
-            <div className="hidden lg:flex lg:flex-col gap-3 lg:w-72 shrink-0">
-              {rightPromoCards.map((card, i) => (
-                <Link
-                  key={i}
-                  to={card.link}
-                  className={`flex-1 bg-gradient-to-br ${card.bg} rounded-2xl p-4 text-white relative overflow-hidden group hover:scale-[1.02] transition-all duration-200 shadow-sm flex flex-col justify-between`}
-                >
-                  <div className="absolute -right-3 -bottom-3 text-5xl opacity-20 group-hover:opacity-30 transition-opacity">
-                    {card.icon}
+                    ) : heroSuggestionsLoading && heroSuggestions.length === 0 ? (
+                      <div className="p-5 text-center text-xs text-gray-400 font-semibold flex items-center justify-center gap-2">
+                        <div className="w-4 h-4 border-2 border-[#005274]/20 border-t-[#005274] rounded-full animate-spin" />
+                        Searching catalog...
+                      </div>
+                    ) : heroSuggestions.length === 0 ? (
+                      <div className="p-5 text-center text-xs text-gray-400 italic">
+                        No products found for "{heroSearchQuery}"
+                      </div>
+                    ) : (
+                      <div>
+                        <div className="divide-y divide-gray-50">
+                          {heroSuggestions.map((prod) => (
+                            <Link
+                              key={prod._id || prod.id}
+                              to={`/products/${prod._id || prod.id}`}
+                              onClick={() => { setShowHeroSuggestions(false); setHeroSearchQuery(''); }}
+                              className="flex items-center gap-3 px-4 py-3 hover:bg-gray-50 transition-colors"
+                            >
+                              <div className="w-11 h-11 rounded-xl border border-gray-100 bg-gray-50 flex items-center justify-center shrink-0 overflow-hidden">
+                                <img
+                                  src={getMediaUrl(prod.image)}
+                                  alt={prod.name}
+                                  className="w-10 h-10 object-contain"
+                                  onError={(e) => { e.target.src = '/favicon.svg'; }}
+                                />
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <p className="text-sm font-semibold text-gray-900 truncate leading-tight">{prod.name}</p>
+                                <p className="text-[11px] text-gray-400 mt-0.5 uppercase tracking-wide">{prod.category}</p>
+                              </div>
+                              <span className="text-sm font-black text-[#005274] shrink-0 bg-[#005274]/8 px-2.5 py-1 rounded-lg">
+                                ₹{Number(prod.price).toLocaleString('en-IN')}
+                              </span>
+                            </Link>
+                          ))}
+                        </div>
+                        <Link
+                          to={`/products?q=${encodeURIComponent(heroSearchQuery.trim())}`}
+                          onClick={() => { setShowHeroSuggestions(false); setHeroSearchQuery(''); }}
+                          className="flex items-center justify-center gap-2 px-4 py-3 text-xs font-bold text-[#005274] bg-gradient-to-r from-[#005274]/5 to-[#005274]/10 hover:from-[#005274]/10 hover:to-[#005274]/15 transition-all rounded-b-2xl"
+                        >
+                          <FiSearch className="w-3 h-3" />
+                          View All Results for "{heroSearchQuery}" →
+                        </Link>
+                      </div>
+                    )}
                   </div>
-                  <div>
-                    <span className="text-xl mb-1 block">{card.icon}</span>
-                    <div className="font-display font-bold text-sm leading-tight">{card.title}</div>
-                    <div className="text-white/70 text-[11px] mt-0.5">{card.subtitle}</div>
-                  </div>
-                  <div className="mt-2">
-                    <span className="text-white font-bold text-xs bg-white/20 rounded-lg px-2.5 py-0.5 inline-block">
-                      {card.discount}
-                    </span>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ── Trust Features Bar ── */}
-      <section className="py-2 bg-white border-y border-gray-100 w-full">
-        <div className="w-full px-4 sm:px-6 lg:px-8 xl:px-10">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            {features.map(({ icon: Icon, label, sub, link }, i) => (
-              <div key={i} className="flex items-center gap-3 p-2 rounded-xl">
-                <div className="w-10 h-10 bg-primary-50 text-primary-600 rounded-xl flex items-center justify-center shrink-0">
-                  <Icon className="text-lg" />
-                </div>
-                <div>
-                  <h4 className="font-bold text-gray-800 text-xs">{label}</h4>
-                  <p className="text-gray-400 text-[11px]">{sub}</p>
-                </div>
+                )}
               </div>
-            ))}
+
+              {/* Maker Badges */}
+              <div className="flex flex-wrap items-center gap-2 pt-2">
+                <span className="text-[10px] font-mono font-bold text-gray-500 bg-white/80 border border-gray-200 px-3.5 py-1.5 rounded-full shadow-3xs flex items-center gap-1.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                  50,000+ makers served
+                </span>
+                <span className="text-[10px] font-mono font-bold text-gray-500 bg-white/80 border border-gray-200 px-3.5 py-1.5 rounded-full shadow-3xs flex items-center gap-1.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                  1-yr replacement warranty
+                </span>
+                <span className="text-[10px] font-mono font-bold text-gray-500 bg-white/80 border border-gray-200 px-3.5 py-1.5 rounded-full shadow-3xs flex items-center gap-1.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                  COD available
+                </span>
+              </div>
+            </div>
+
+            {/* Right Column: Deal of the Day Box */}
+            <div className="lg:col-span-5 flex justify-center lg:justify-end">
+              {(() => {
+                const dealProduct = bestOffers[0] || {
+                  _id: '64d2b27dfc13ae32a8000101',
+                  name: 'MPU6050 6-axis IMU Sensor',
+                  price: 99,
+                  oldPrice: 179,
+                  image: '/favicon.svg'
+                };
+                const dealDiscount = dealProduct.oldPrice ? Math.round(((dealProduct.oldPrice - dealProduct.price) / dealProduct.oldPrice) * 100) : 45;
+
+                const handleAddDealToCart = (e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  dispatch(addToCart({ ...dealProduct, quantity: 1 }));
+                  dispatch(openDrawer());
+                  window.dispatchEvent(new CustomEvent('showToast', {
+                    detail: { type: 'success', message: `Added '${dealProduct.name}' to cart.` }
+                  }));
+                };
+
+                return (
+                  <div className="w-full max-w-[400px] bg-[#0a5875] text-white rounded-3xl p-6 shadow-2xl relative flex flex-col justify-between overflow-hidden group">
+                    {/* Background decorative pattern */}
+                    <div className="absolute inset-0 opacity-5 pointer-events-none bg-[radial-gradient(#fff_1px,transparent_1px)] [background-size:16px_16px]" />
+                    
+                    <div>
+                      {/* Top Header Row */}
+                      <div className="flex items-center justify-between mb-4">
+                        <span className="inline-flex items-center gap-1 text-[9px] font-mono font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-white/10 text-white border border-white/5">
+                          ⚡ Deal of the day
+                        </span>
+                      </div>
+
+                      {/* Centered Circle Product Image Frame */}
+                      <div className="relative w-36 h-36 mx-auto rounded-full bg-white/10 flex items-center justify-center p-3 mb-4 shadow-inner border border-white/10 overflow-hidden">
+                        <Link to={`/products/${dealProduct._id || dealProduct.id}`} className="w-full h-full flex items-center justify-center">
+                          <img
+                            src={getMediaUrl(dealProduct.image)}
+                            alt={dealProduct.name}
+                            className="max-h-full max-w-full object-contain drop-shadow-md group-hover:scale-105 transition-transform duration-300"
+                            onError={(e) => { e.target.src = '/favicon.svg'; }}
+                          />
+                        </Link>
+                      </div>
+
+                      {/* Product Name */}
+                      <Link to={`/products/${dealProduct._id || dealProduct.id}`} className="block text-center hover:underline mb-2 shrink-0">
+                        <h3 className="font-sans font-bold text-white text-base leading-snug line-clamp-1">
+                          {dealProduct.name}
+                        </h3>
+                      </Link>
+
+                      {/* Price display row */}
+                      <div className="flex items-baseline justify-center gap-2 mb-4">
+                        <span className="font-extrabold text-2xl text-white">
+                          ₹{dealProduct.price}
+                        </span>
+                        {dealProduct.oldPrice && (
+                          <span className="text-white/60 text-sm line-through font-mono">
+                            ₹{dealProduct.oldPrice}
+                          </span>
+                        )}
+                        <span className="bg-[#ffd54f] text-[#332200] font-mono font-black text-[9px] px-2 py-0.5 rounded-md uppercase tracking-wider">
+                          {dealDiscount}% OFF
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Timer controls row */}
+                    <div className="flex items-center justify-center gap-3 mb-5">
+                      <div className="bg-white/10 border border-white/5 text-white w-14 py-1.5 flex flex-col items-center justify-center rounded-2xl shadow-sm">
+                        <span className="font-mono font-black text-lg leading-none">{timeLeft.hrs}</span>
+                        <span className="text-[8px] font-bold text-white/50 tracking-wider mt-0.5">HRS</span>
+                      </div>
+                      <div className="bg-white/10 border border-white/5 text-white w-14 py-1.5 flex flex-col items-center justify-center rounded-2xl shadow-sm">
+                        <span className="font-mono font-black text-lg leading-none">{timeLeft.min}</span>
+                        <span className="text-[8px] font-bold text-white/50 tracking-wider mt-0.5">MIN</span>
+                      </div>
+                      <div className="bg-white/10 border border-white/5 text-white w-14 py-1.5 flex flex-col items-center justify-center rounded-2xl shadow-sm">
+                        <span className="font-mono font-black text-lg leading-none">{timeLeft.sec}</span>
+                        <span className="text-[8px] font-bold text-white/50 tracking-wider mt-0.5">SEC</span>
+                      </div>
+                    </div>
+
+                    {/* Add to Cart button */}
+                    <button
+                      type="button"
+                      onClick={handleAddDealToCart}
+                      className="w-full bg-white hover:bg-gray-100 text-[#0a5875] font-black text-xs uppercase tracking-wider py-3 rounded-2xl shadow-lg transition-all duration-200 active:scale-98 flex items-center justify-center"
+                    >
+                      Add deal to cart
+                    </button>
+                  </div>
+                );
+              })()}
+            </div>
+
           </div>
         </div>
       </section>
+
+
 
       {/* ════ 2. POPULAR CATEGORIES ════ */}
       <section id="categories" className="py-3 bg-gray-50/60 w-full">
@@ -347,9 +544,23 @@ export default function Home() {
               <h2 className="section-title">Popular Categories</h2>
               <p className="text-gray-500 text-xs mt-1">Browse microcontrollers, sensors, modules & robotics</p>
             </div>
-            <Link to="/products" className="text-primary-600 font-bold text-xs flex items-center gap-1 hover:gap-2 transition-all">
-              View All Categories <FiArrowRight />
-            </Link>
+            {showAllCategories ? (
+              <button
+                onClick={() => setShowAllCategories(false)}
+                className="text-[#005274] font-bold text-xs flex items-center gap-1 hover:text-[#00415c] transition-all"
+              >
+                Show Less Categories
+              </button>
+            ) : (
+              categories.length > 10 && (
+                <button
+                  onClick={() => setShowAllCategories(true)}
+                  className="text-[#005274] font-bold text-xs flex items-center gap-1 hover:text-[#00415c] transition-all"
+                >
+                  View All Categories <FiArrowRight />
+                </button>
+              )
+            )}
           </div>
 
           {loading ? (
@@ -357,8 +568,8 @@ export default function Home() {
               <div className="w-8 h-8 border-2 border-primary-200 border-t-primary-600 rounded-full animate-spin" />
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
-              {categories.map((cat, i) => {
+            <div className="grid grid-cols-2 min-[400px]:grid-cols-3 sm:grid-cols-5 md:grid-cols-7 lg:grid-cols-10 gap-3">
+              {(showAllCategories ? categories : categories.slice(0, 10)).map((cat, i) => {
                 const color = defaultColors[i % defaultColors.length];
                 const icon = defaultIcons[i % defaultIcons.length];
                 return (

@@ -135,7 +135,7 @@ export default function Products() {
     <div className="min-h-screen bg-gray-50/60 pb-12">
       {/* ── HERO BANNER ── */}
       <div className="relative bg-gradient-to-r from-secondary via-blue-900 to-primary-700 text-white py-8 px-4 overflow-hidden">
-        <div className="container-custom relative z-10">
+        <div className="container-fluid relative z-10">
           <span className="inline-block text-[10px] font-extrabold uppercase tracking-widest px-3 py-1 rounded-full bg-white/20 backdrop-blur-xs mb-2">
             🛠️ Hardware Catalog
           </span>
@@ -148,7 +148,7 @@ export default function Products() {
         </div>
       </div>
 
-      <div className="container-custom py-6">
+      <div className="container-fluid py-6">
         <div className="flex gap-6">
           {/* ── DESKTOP SIDEBAR FILTERS ── */}
           <aside className="w-64 shrink-0 hidden lg:block">
@@ -293,8 +293,8 @@ export default function Products() {
 
             {/* Catalog Grid */}
             {loading ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 animate-pulse">
-                {[1, 2, 3, 4, 5, 6, 7, 8].map(i => (
+              <div className="grid grid-cols-1 min-[380px]:grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 animate-pulse">
+                {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(i => (
                   <div key={i} className="bg-white rounded-2xl border border-gray-100 p-5 h-[340px]" />
                 ))}
               </div>
@@ -310,7 +310,7 @@ export default function Products() {
                 </button>
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-0 border-t border-l border-gray-200 rounded-2xl overflow-hidden bg-white items-stretch">
+              <div className="grid grid-cols-1 min-[380px]:grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-0 border-t border-l border-gray-200 rounded-2xl overflow-hidden bg-white items-stretch">
                 {products.map(product => (
                   <ProductCard key={product._id || product.id} product={product} />
                 ))}

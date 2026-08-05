@@ -19,7 +19,7 @@ const footerLinks = {
   usefulLinks: [
     { label: 'Home', path: '/' },
     { label: 'Products', path: '/products' },
-    { label: 'Contact', path: '/contact' },
+    { label: 'Bulk Order', path: '/contact' },
     { label: 'Blog', path: '/#blog' },
   ],
   customerService: [
@@ -65,7 +65,7 @@ export default function Footer() {
   const [usefulLinks, setUsefulLinks] = useState([
     { label: 'Home', path: '/' },
     { label: 'Products', path: '/products' },
-    { label: 'Contact', path: '/contact' },
+    { label: 'Bulk Order', path: '/contact' },
     { label: 'Blog', path: '/#blog' }
   ]);
   const [customerServiceLinks, setCustomerServiceLinks] = useState([

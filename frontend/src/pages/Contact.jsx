@@ -5,9 +5,9 @@ import { useState, useEffect } from 'react';
 import api from '../lib/api';
 
 export default function Contact() {
-  const [heroTag, setHeroTag] = useState('📞 GET IN TOUCH');
-  const [heroTitle, setHeroTitle] = useState('Contact Us | Support Desk');
-  const [heroDescription, setHeroDescription] = useState('Have questions about product details, bulk orders, or order status? Send us a message and our technical support team will reach back within 24 hours.');
+  const [heroTag, setHeroTag] = useState('📦 BULK ORDER INQUIRY');
+  const [heroTitle, setHeroTitle] = useState('Bulk Order | Request Quotation');
+  const [heroDescription, setHeroDescription] = useState('Looking to place a bulk order for your school, college, lab, or business? Fill out this form and get the best discounted wholesale prices with GST invoices.');
 
   const [phone, setPhone] = useState('+91 98765 43210');
   const [phoneSub, setPhoneSub] = useState('Mon–Sat, 9AM – 6PM IST');
@@ -28,7 +28,7 @@ export default function Contact() {
   const [activeFaqIndex, setActiveFaqIndex] = useState(null);
 
   const [loadingConfig, setLoadingConfig] = useState(true);
-  const [form, setForm] = useState({ name: '', email: '', subject: '', message: '' });
+  const [form, setForm] = useState({ name: '', email: '', phone: '', subject: '', message: '' });
   const [sent, setSent] = useState(false);
   const [loading, setLoading] = useState(false);
 
@@ -109,16 +109,22 @@ export default function Contact() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!form.name || !form.email || !form.subject || !form.message) {
+    if (!form.name || !form.email || !form.phone || !form.subject || !form.message) {
       return alert('Please fill in all fields.');
     }
     setLoading(true);
     try {
-      await api.post('/contact', form);
+      const payload = {
+        name: form.name,
+        email: form.email,
+        subject: `[BULK ORDER] ${form.subject}`,
+        message: `Mobile Number: ${form.phone}\n\n${form.message}`
+      };
+      await api.post('/contact', payload);
       setSent(true);
-      setForm({ name: '', email: '', subject: '', message: '' });
+      setForm({ name: '', email: '', phone: '', subject: '', message: '' });
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to send message. Please try again.');
+      alert(err.response?.data?.message || 'Failed to submit bulk order request. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -231,8 +237,8 @@ export default function Contact() {
             viewport={{ once: true }}
             className="bg-white rounded-2xl shadow-card p-8"
           >
-            <h2 className="font-display font-bold text-2xl text-secondary mb-1">Send a Message</h2>
-            <p className="text-gray-500 text-sm mb-6">Fill out the form and our team will get back to you within 24 hours.</p>
+            <h2 className="font-display font-bold text-2xl text-secondary mb-1">Bulk Order Form</h2>
+            <p className="text-gray-500 text-sm mb-6">Looking to place a bulk order? Fill out this form and get the best discounted wholesale prices with GST invoices.</p>
 
             {sent ? (
               <motion.div
@@ -241,10 +247,10 @@ export default function Contact() {
                 className="text-center py-10"
               >
                 <div className="text-5xl mb-4">✅</div>
-                <h3 className="font-display font-bold text-xl text-gray-800 mb-2">Message Sent!</h3>
-                <p className="text-gray-500 text-sm">Thank you for reaching out. We'll reply to <strong>{form.email}</strong> shortly.</p>
+                <h3 className="font-display font-bold text-xl text-gray-800 mb-2">Request Submitted!</h3>
+                <p className="text-gray-500 text-sm">Thank you for reaching out. We will send the bulk quotation to <strong>{form.email}</strong> shortly.</p>
                 <button
-                  onClick={() => { setSent(false); setForm({ name: '', email: '', subject: '', message: '' }); }}
+                  onClick={() => { setSent(false); setForm({ name: '', email: '', phone: '', subject: '', message: '' }); }}
                   className="mt-4 btn-outline text-sm"
                 >
                   Send Another
@@ -252,7 +258,7 @@ export default function Contact() {
               </motion.div>
             ) : (
               <form onSubmit={handleSubmit} className="space-y-4">
-                <div className="grid sm:grid-cols-2 gap-4">
+                <div className="grid sm:grid-cols-3 gap-4">
                   <div>
                     <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block mb-1.5">Your Name</label>
                     <input
@@ -277,26 +283,38 @@ export default function Contact() {
                       className="input-field text-sm"
                     />
                   </div>
+                  <div>
+                    <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block mb-1.5">Mobile Number</label>
+                    <input
+                      type="tel"
+                      id="contact-phone"
+                      value={form.phone || ''}
+                      onChange={e => update('phone', e.target.value)}
+                      placeholder="+91 98765 43210"
+                      required
+                      className="input-field text-sm"
+                    />
+                  </div>
                 </div>
                 <div>
-                  <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block mb-1.5">Subject</label>
+                  <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block mb-1.5">Subject / Requirement</label>
                   <input
                     type="text"
                     id="contact-subject"
                     value={form.subject}
                     onChange={e => update('subject', e.target.value)}
-                    placeholder="Order inquiry, product question..."
+                    placeholder="Quotation request for ESP32, Arduino boards..."
                     required
                     className="input-field text-sm"
                   />
                 </div>
                 <div>
-                  <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block mb-1.5">Message</label>
+                  <label className="text-xs font-semibold text-gray-500 uppercase tracking-wide block mb-1.5">Message / Product List & Quantities</label>
                   <textarea
                     id="contact-message"
                     value={form.message}
                     onChange={e => update('message', e.target.value)}
-                    placeholder="Tell us how we can help you..."
+                    placeholder="Please specify components needed and their quantities..."
                     required
                     rows={5}
                     className="input-field text-sm resize-none"

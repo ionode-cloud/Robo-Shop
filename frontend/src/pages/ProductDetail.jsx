@@ -190,6 +190,7 @@ export default function ProductDetail() {
       quantity: finalQty
     };
     dispatch(addToCart(itemToAdd));
+    dispatch(openDrawer());
     setAddedToCart(true);
     window.dispatchEvent(new CustomEvent('showToast', {
       detail: { type: 'success', message: 'Product added to cart successfully.' }

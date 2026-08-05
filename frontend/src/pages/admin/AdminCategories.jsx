@@ -36,8 +36,9 @@ function InlineEdit({ value, onSave, onCancel, placeholder = '' }) {
 /* ═══════════════════════════════════════
    Subcategory row
 ═══════════════════════════════════════ */
-function SubRow({ sub, catId, onUpdated, onError }) {
+function SubRow({ sub, catId, onUpdated, onError, onDragStart, onDragOver, onDrop, onDragEnd }) {
   const [editing, setEditing] = useState(false);
+  const [isDraggable, setIsDraggable] = useState(false);
 
   const save = async (name) => {
     try {
@@ -57,11 +58,32 @@ function SubRow({ sub, catId, onUpdated, onError }) {
   return (
     <motion.div
       layout
+      draggable={isDraggable}
+      onDragStart={(e) => onDragStart(e, sub._id)}
+      onDragEnd={() => {
+        setIsDraggable(false);
+        if (onDragEnd) onDragEnd();
+      }}
+      onDragOver={onDragOver}
+      onDrop={(e) => {
+        setIsDraggable(false);
+        onDrop(e, sub._id);
+      }}
       initial={{ opacity: 0, x: -10 }}
       animate={{ opacity: 1, x: 0 }}
       exit={{ opacity: 0, x: 10 }}
-      className="flex items-center gap-2 py-1.5 px-3 rounded-lg hover:bg-gray-50 group"
+      className={`flex items-center gap-2 py-1.5 px-3 rounded-lg hover:bg-gray-50 group border border-transparent transition-colors ${
+        isDraggable ? 'bg-blue-50/70 border-blue-200' : ''
+      }`}
     >
+      <div
+        onMouseDown={() => setIsDraggable(true)}
+        onMouseUp={() => setIsDraggable(false)}
+        className="cursor-grab text-gray-300 hover:text-gray-500 transition select-none p-0.5 shrink-0"
+        title="Drag to reorder subcategory"
+      >
+        ⋮⋮
+      </div>
       <span className="w-1.5 h-1.5 rounded-full bg-blue-400 shrink-0" />
       {editing ? (
         <InlineEdit value={sub.name} onSave={save} onCancel={() => setEditing(false)} />
@@ -81,10 +103,12 @@ function SubRow({ sub, catId, onUpdated, onError }) {
 /* ═══════════════════════════════════════
    Category row card
 ═══════════════════════════════════════ */
-function CategoryCard({ cat, onUpdated, onDeleted, onError }) {
+function CategoryCard({ cat, onUpdated, onDeleted, onSuccess, onError, onDragStart, onDragOver, onDrop, onDragEnd }) {
   const [open, setOpen]               = useState(false);
   const [editingName, setEditingName] = useState(false);
   const [addingSub, setAddingSub]     = useState(false);
+  const [isDraggable, setIsDraggable] = useState(false);
+  const [draggedSubId, setDraggedSubId] = useState(null);
 
   const saveName = async (name) => {
     try {
@@ -111,16 +135,80 @@ function CategoryCard({ cat, onUpdated, onDeleted, onError }) {
     } catch (err) { onError(err.response?.data?.message || 'Failed to add subcategory'); }
   };
 
+  // Subcategories drag & drop sorting handlers
+  const handleSubDragStart = (e, subId) => {
+    e.stopPropagation();
+    e.dataTransfer.setData('text/plain', subId);
+    setDraggedSubId(subId);
+  };
+
+  const handleSubDragOver = (e) => {
+    e.preventDefault();
+  };
+
+  const handleSubDrop = async (e, targetSubId) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const sourceSubId = e.dataTransfer.getData('text/plain');
+    if (!sourceSubId || sourceSubId === targetSubId) return;
+
+    const sourceIndex = cat.subcategories.findIndex(s => s._id === sourceSubId);
+    const targetIndex = cat.subcategories.findIndex(s => s._id === targetSubId);
+    if (sourceIndex === -1 || targetIndex === -1) return;
+
+    const newSubs = [...cat.subcategories];
+    const [draggedSub] = newSubs.splice(sourceIndex, 1);
+    newSubs.splice(targetIndex, 0, draggedSub);
+
+    // Optimistically update frontend state
+    const updatedCategory = { ...cat, subcategories: newSubs };
+    onUpdated(updatedCategory);
+
+    // Call backend to persist sorting order
+    try {
+      const subcategoryIds = newSubs.map(s => s._id);
+      const { data } = await api.post(`/categories/${cat._id}/subcategories/reorder`, { subcategoryIds }, { headers: AUTH() });
+      onUpdated(data.category);
+      onSuccess('Subcategories reordered successfully');
+    } catch (err) {
+      onError(err.response?.data?.message || 'Failed to reorder subcategories');
+    }
+    setDraggedSubId(null);
+  };
+
   return (
     <motion.div
       layout
+      draggable={isDraggable}
+      onDragStart={(e) => onDragStart(e, cat._id)}
+      onDragEnd={() => {
+        setIsDraggable(false);
+        if (onDragEnd) onDragEnd();
+      }}
+      onDragOver={onDragOver}
+      onDrop={(e) => {
+        setIsDraggable(false);
+        onDrop(e, cat._id);
+      }}
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, scale: 0.97 }}
-      className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden"
+      className={`bg-white rounded-2xl border shadow-sm overflow-hidden transition-colors ${
+        isDraggable ? 'border-primary-400 ring-2 ring-primary-100' : 'border-gray-100'
+      }`}
     >
       {/* ── Category header row ── */}
       <div className="flex items-center gap-3 px-4 py-3 group">
+        {/* Drag handle */}
+        <div
+          onMouseDown={() => setIsDraggable(true)}
+          onMouseUp={() => setIsDraggable(false)}
+          className="cursor-grab text-gray-300 hover:text-gray-500 transition select-none p-1 shrink-0"
+          title="Drag to reorder category"
+        >
+          ⋮⋮
+        </div>
+
         {/* Expand toggle */}
         <button
           onClick={() => setOpen(o => !o)}
@@ -188,6 +276,10 @@ function CategoryCard({ cat, onUpdated, onDeleted, onError }) {
                     catId={cat._id}
                     onUpdated={onUpdated}
                     onError={onError}
+                    onDragStart={handleSubDragStart}
+                    onDragOver={handleSubDragOver}
+                    onDrop={handleSubDrop}
+                    onDragEnd={() => setDraggedSubId(null)}
                   />
                 ))}
               </AnimatePresence>
@@ -516,6 +608,43 @@ export default function AdminCategories() {
 
   useEffect(() => { loadAll(); }, []);
 
+  const [draggedCategoryId, setDraggedCategoryId] = useState(null);
+
+  const handleCategoryDragStart = (e, id) => {
+    e.dataTransfer.setData('text/plain', id);
+    setDraggedCategoryId(id);
+  };
+
+  const handleCategoryDragOver = (e) => {
+    e.preventDefault();
+  };
+
+  const handleCategoryDrop = async (e, targetId) => {
+    e.preventDefault();
+    const sourceId = e.dataTransfer.getData('text/plain');
+    if (!sourceId || sourceId === targetId) return;
+
+    const sourceIndex = categories.findIndex(c => c._id === sourceId);
+    const targetIndex = categories.findIndex(c => c._id === targetId);
+    if (sourceIndex === -1 || targetIndex === -1) return;
+
+    const newCategories = [...categories];
+    const [draggedItem] = newCategories.splice(sourceIndex, 1);
+    newCategories.splice(targetIndex, 0, draggedItem);
+
+    setCategories(newCategories);
+
+    try {
+      const categoryIds = newCategories.map(c => c._id);
+      await api.post('/categories/reorder', { categoryIds }, { headers: AUTH() });
+      notify('Categories reordered successfully', 'success');
+    } catch (err) {
+      notify(err.response?.data?.message || 'Failed to reorder categories', 'error');
+      loadAll();
+    }
+    setDraggedCategoryId(null);
+  };
+
   // Category list handlers
   const handleUpdated = (updated) =>
     setCategories(prev => prev.map(c => c._id === updated._id ? updated : c));
@@ -524,7 +653,7 @@ export default function AdminCategories() {
     setCategories(prev => prev.filter(c => c._id !== id));
 
   const handleCreated = (cat) =>
-    setCategories(prev => [...prev, cat].sort((a, b) => a.name.localeCompare(b.name)));
+    setCategories(prev => [...prev, cat]);
 
   // Badge list handlers
   const handleBadgeUpdated = (updated) =>
@@ -534,7 +663,7 @@ export default function AdminCategories() {
     setBadges(prev => prev.filter(b => b._id !== id));
 
   const handleBadgeCreated = (badge) =>
-    setBadges(prev => [...prev, badge].sort((a, b) => a.name.localeCompare(b.name)));
+    setBadges(prev => [...prev, badge]);
 
   const filteredCategories = categories.filter(c =>
     c.name.toLowerCase().includes(search.toLowerCase()) ||
@@ -655,7 +784,12 @@ export default function AdminCategories() {
                         cat={cat}
                         onUpdated={handleUpdated}
                         onDeleted={handleDeleted}
+                        onSuccess={msg => notify(msg, 'success')}
                         onError={msg => notify(msg, 'error')}
+                        onDragStart={handleCategoryDragStart}
+                        onDragOver={handleCategoryDragOver}
+                        onDrop={handleCategoryDrop}
+                        onDragEnd={() => setDraggedCategoryId(null)}
                       />
                     ))}
                   </AnimatePresence>

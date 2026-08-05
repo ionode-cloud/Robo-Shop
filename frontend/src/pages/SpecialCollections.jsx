@@ -84,7 +84,7 @@ export default function SpecialCollections({ collectionType }) {
         <div className="absolute top-0 right-0 w-80 h-80 bg-white/10 rounded-full translate-x-1/3 -translate-y-1/3 blur-3xl pointer-events-none" />
         <div className="absolute bottom-0 left-0 w-60 h-60 bg-black/10 rounded-full -translate-x-1/3 translate-y-1/3 blur-2xl pointer-events-none" />
         
-        <div className="px-4 sm:px-6 lg:px-8 xl:px-12 mx-auto w-full relative z-10">
+        <div className="container-fluid relative z-10">
           <motion.div
             initial={{ opacity: 0, y: 15 }}
             animate={{ opacity: 1, y: 0 }}
@@ -105,12 +105,12 @@ export default function SpecialCollections({ collectionType }) {
       </div>
 
       {/* ── MAIN CONTENT AREA ── */}
-      <div className="px-4 sm:px-6 lg:px-8 xl:px-12 mx-auto w-full py-4 sm:py-6">
+      <div className="container-fluid py-4 sm:py-6">
         
         {/* Grid Container */}
         {loading ? (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-5 2xl:grid-cols-5 gap-6">
-            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(i => (
+          <div className="grid grid-cols-1 min-[380px]:grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 gap-6">
+            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].map(i => (
               <div key={i} className="bg-white rounded-2xl border border-gray-100 p-5 shadow-sm animate-pulse space-y-4">
                 <div className="bg-gray-100 rounded-xl h-44 w-full" />
                 <div className="space-y-2">
@@ -127,7 +127,7 @@ export default function SpecialCollections({ collectionType }) {
             <p className="text-xs text-gray-400">Please check back later for newly added items.</p>
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-0 border-t border-l border-gray-200 rounded-2xl overflow-hidden bg-white">
+          <div className="grid grid-cols-1 min-[380px]:grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 gap-0 border-t border-l border-gray-200 rounded-2xl overflow-hidden bg-white">
             {products.map(product => (
               <ProductCard key={product._id} product={product} />
             ))}

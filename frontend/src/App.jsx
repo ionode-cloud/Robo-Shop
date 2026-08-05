@@ -34,6 +34,7 @@ import Header       from './components/layout/Header';
 import Footer       from './components/layout/Footer';
 import AuthModal    from './components/ui/AuthModal';
 import BackToTop    from './components/ui/BackToTop';
+import CartDrawer   from './components/ui/CartDrawer';
 
 /* ── Store Pages (Lazy Loaded) ── */
 const Home = React.lazy(() => import('./pages/Home'));
@@ -76,6 +77,7 @@ function StoreLayout({ children, onAuthOpen }) {
     <div className="flex flex-col min-h-screen">
       <Header onAuthOpen={onAuthOpen} />
       <main className="flex-1">{children}</main>
+      <CartDrawer onAuthOpen={onAuthOpen} />
       <Footer />
     </div>
   );

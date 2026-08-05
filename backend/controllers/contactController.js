@@ -1,4 +1,5 @@
 const Contact = require('../models/Contact');
+const { emitUpdate } = require('../config/socket');
 
 // Save a contact submission (Public)
 exports.saveContact = async (req, res) => {
@@ -14,6 +15,9 @@ exports.saveContact = async (req, res) => {
       subject,
       message,
     });
+
+    // Emit live update event
+    emitUpdate('contacts_update', { action: 'create', contactId: contact._id });
 
     res.status(201).json({ success: true, message: 'Message sent successfully!', contact });
   } catch (err) {
@@ -36,6 +40,10 @@ exports.deleteContact = async (req, res) => {
   try {
     const { id } = req.params;
     await Contact.findByIdAndDelete(id);
+
+    // Emit live update event
+    emitUpdate('contacts_update', { action: 'delete', contactId: id });
+
     res.json({ success: true, message: 'Message deleted successfully' });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });

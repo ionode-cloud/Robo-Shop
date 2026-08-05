@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { FiSearch, FiTrash2, FiMail, FiCalendar, FiUser, FiEye, FiX } from 'react-icons/fi';
 import AdminHeader from '../../components/admin/AdminHeader';
 import api from '../../lib/api';
+import { getSocket } from '../../lib/socket';
 
 const AUTH = () => ({ Authorization: `Bearer ${localStorage.getItem('admin_token')}` });
 
@@ -32,6 +33,13 @@ export default function AdminContact() {
 
   useEffect(() => {
     fetchContacts();
+
+    // Listen for live contact updates via Socket.IO
+    const socket = getSocket();
+    socket.on('contacts_update', fetchContacts);
+    return () => {
+      socket.off('contacts_update', fetchContacts);
+    };
   }, []);
 
   const handleDelete = async (id) => {

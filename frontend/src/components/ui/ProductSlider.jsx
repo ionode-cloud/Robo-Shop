@@ -1,6 +1,5 @@
-import { useRef, useState, useEffect } from 'react';
+import { useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
 import { FiChevronLeft, FiChevronRight, FiArrowRight } from 'react-icons/fi';
 import ProductCard from './ProductCard';
 
@@ -10,43 +9,36 @@ export default function ProductSlider({
   products = [],
   viewAllLink = '/products',
   category = null,
-  maxProducts = 30,
+  maxProducts = 7,
 }) {
   const scrollRef = useRef(null);
-  const [canScrollLeft, setCanScrollLeft] = useState(false);
-  const [canScrollRight, setCanScrollRight] = useState(true);
 
-  // Strictly limit products to maximum 30
+  // Strictly limit products to maximum 7
   const displayProducts = products.slice(0, maxProducts);
-
-  const checkScroll = () => {
-    const el = scrollRef.current;
-    if (!el) return;
-    const { scrollLeft, scrollWidth, clientWidth } = el;
-    setCanScrollLeft(scrollLeft > 10);
-    setCanScrollRight(scrollLeft + clientWidth < scrollWidth - 10);
-  };
-
-  useEffect(() => {
-    checkScroll();
-    const el = scrollRef.current;
-    if (!el) return;
-    el.addEventListener('scroll', checkScroll, { passive: true });
-    window.addEventListener('resize', checkScroll);
-    return () => {
-      el.removeEventListener('scroll', checkScroll);
-      window.removeEventListener('resize', checkScroll);
-    };
-  }, [displayProducts]);
 
   const scrollByAmount = (direction) => {
     const el = scrollRef.current;
     if (!el) return;
-    const scrollAmount = el.clientWidth * 0.75;
-    el.scrollBy({
-      left: direction === 'left' ? -scrollAmount : scrollAmount,
-      behavior: 'smooth',
-    });
+    
+    const firstCard = el.firstElementChild;
+    const cardWidth = firstCard ? firstCard.clientWidth : 200;
+    const scrollAmount = cardWidth * 2; // scroll 2 cards per click
+
+    if (direction === 'left') {
+      if (el.scrollLeft <= 10) {
+        // If at start, loop smoothly to end
+        el.scrollTo({ left: el.scrollWidth, behavior: 'smooth' });
+      } else {
+        el.scrollBy({ left: -scrollAmount, behavior: 'smooth' });
+      }
+    } else {
+      if (el.scrollLeft + el.clientWidth >= el.scrollWidth - 15) {
+        // If at end, loop smoothly to start
+        el.scrollTo({ left: 0, behavior: 'smooth' });
+      } else {
+        el.scrollBy({ left: scrollAmount, behavior: 'smooth' });
+      }
+    }
   };
 
   if (!products || products.length === 0) return null;
@@ -73,30 +65,22 @@ export default function ProductSlider({
 
       {/* ── Slider Container with Left/Right Buttons ── */}
       <div className="relative w-full">
-        {/* Floating Left Arrow Button - Always Visible */}
+        {/* Floating Left Arrow Button - Always Active & Clickable */}
         <button
+          type="button"
           onClick={() => scrollByAmount('left')}
-          disabled={!canScrollLeft}
           aria-label="Scroll Left"
-          className={`absolute left-2 top-1/2 -translate-y-1/2 z-20 w-11 h-11 rounded-full bg-white text-gray-800 shadow-xl border border-gray-200 flex items-center justify-center transition-all duration-200 ${
-            canScrollLeft
-              ? 'hover:bg-primary-600 hover:text-white hover:border-primary-600 hover:scale-110 active:scale-95 opacity-100 cursor-pointer'
-              : 'opacity-40 cursor-not-allowed'
-          }`}
+          className="absolute left-2 top-1/2 -translate-y-1/2 z-20 w-11 h-11 rounded-full bg-white text-gray-800 shadow-xl border border-gray-200 flex items-center justify-center transition-all duration-200 hover:bg-primary-600 hover:text-white hover:border-primary-600 hover:scale-110 active:scale-95 cursor-pointer opacity-100"
         >
           <FiChevronLeft className="text-2xl" />
         </button>
 
-        {/* Floating Right Arrow Button - Always Visible */}
+        {/* Floating Right Arrow Button - Always Active & Clickable */}
         <button
+          type="button"
           onClick={() => scrollByAmount('right')}
-          disabled={!canScrollRight}
           aria-label="Scroll Right"
-          className={`absolute right-2 top-1/2 -translate-y-1/2 z-20 w-11 h-11 rounded-full bg-white text-gray-800 shadow-xl border border-gray-200 flex items-center justify-center transition-all duration-200 ${
-            canScrollRight
-              ? 'hover:bg-primary-600 hover:text-white hover:border-primary-600 hover:scale-110 active:scale-95 opacity-100 cursor-pointer'
-              : 'opacity-40 cursor-not-allowed'
-          }`}
+          className="absolute right-2 top-1/2 -translate-y-1/2 z-20 w-11 h-11 rounded-full bg-white text-gray-800 shadow-xl border border-gray-200 flex items-center justify-center transition-all duration-200 hover:bg-primary-600 hover:text-white hover:border-primary-600 hover:scale-110 active:scale-95 cursor-pointer opacity-100"
         >
           <FiChevronRight className="text-2xl" />
         </button>
@@ -109,14 +93,14 @@ export default function ProductSlider({
           {displayProducts.map((product, idx) => (
             <div
               key={product._id || product.id || idx}
-              className="w-[240px] sm:w-[260px] md:w-[280px] shrink-0 snap-start flex flex-col"
+              className="w-full min-[380px]:w-[calc(100%/2)] sm:w-[calc(100%/3)] md:w-[calc(100%/4)] lg:w-[calc(100%/5)] xl:w-[calc(100%/7)] shrink-0 snap-start flex flex-col"
             >
               <ProductCard product={product} />
             </div>
           ))}
 
           {/* ── End Card: Click Here For More Options ── */}
-          <div className="w-[200px] sm:w-[220px] shrink-0 snap-start flex flex-col justify-center items-center">
+          <div className="w-full min-[380px]:w-[calc(100%/2)] sm:w-[calc(100%/3)] md:w-[calc(100%/4)] lg:w-[calc(100%/5)] xl:w-[calc(100%/7)] shrink-0 snap-start flex flex-col justify-center items-center">
             <Link
               to={targetLink}
               className="w-full h-full min-h-[300px] bg-gradient-to-br from-primary-50 via-white to-blue-50/60 rounded-2xl border-2 border-dashed border-primary-200 p-6 flex flex-col items-center justify-center text-center hover:border-primary-600 hover:shadow-xl transition-all duration-300 group/endcard cursor-pointer"

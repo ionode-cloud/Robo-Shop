@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { motion } from 'framer-motion';
-import { FiHeart, FiShoppingCart } from 'react-icons/fi';
-import { addToCart } from '../../store/cartSlice';
+import { FiHeart, FiMinus, FiPlus } from 'react-icons/fi';
+import { addToCart, updateQuantity, removeFromCart, openDrawer } from '../../store/cartSlice';
 import { toggleWishlist, selectIsWishlisted } from '../../store/wishlistSlice';
 import { getMediaUrl } from '../../lib/api';
 
@@ -12,40 +12,57 @@ export default function ProductCard({ product }) {
   const prodId = String(product._id || product.id);
   const isWishlisted = useSelector(selectIsWishlisted(prodId));
   const cartItems = useSelector(state => state.cart.items);
+  const existingInCart = cartItems.find(i => i.id === prodId);
+
+  const [quantity, setQuantity] = useState(existingInCart ? existingInCart.quantity : 1);
   const [addedToCart, setAddedToCart] = useState(false);
+
+  useEffect(() => {
+    if (existingInCart) {
+      setQuantity(existingInCart.quantity);
+    }
+  }, [existingInCart]);
 
   const maxStock = product.stockQty !== undefined ? Number(product.stockQty) : (product.stock === 'Out of Stock' ? 0 : 9999);
   const isOutOfStock = product.stock === 'Out of Stock' || maxStock <= 0;
 
-  const handleAddToCart = (e) => {
+  const sku = product.sku || (product._id ? `DIS-${product._id.slice(-6).toUpperCase()}` : 'DIS-TFT28');
+  
+  const currentPrice = Number(product.price) * quantity;
+  const currentOldPrice = product.oldPrice && product.oldPrice > product.price ? Number(product.oldPrice) * quantity : null;
+  const formattedPrice = currentPrice.toLocaleString('en-IN');
+  const formattedOldPrice = currentOldPrice ? currentOldPrice.toLocaleString('en-IN') : null;
+
+  const badgeText = product.badge || (product.isBestOffer ? 'BESTSELLER' : product.isNew ? 'NEW' : 'BESTSELLER');
+
+  const handleQtyChange = (newQty) => {
+    if (isOutOfStock) return;
+    const qty = Math.max(1, Math.min(maxStock, newQty));
+    setQuantity(qty);
+  };
+
+  const handleAddToCartDirect = (e) => {
     e.preventDefault();
     e.stopPropagation();
+    if (isOutOfStock) return;
 
-    const existingInCart = cartItems.find(i => i.id === prodId);
-    const currentQty = existingInCart ? existingInCart.quantity : 0;
-
-    if (isOutOfStock) {
+    if (existingInCart) {
+      dispatch(updateQuantity({ id: prodId, quantity: quantity }));
+      setAddedToCart(true);
+      setTimeout(() => setAddedToCart(false), 1500);
+      dispatch(openDrawer());
       window.dispatchEvent(new CustomEvent('showToast', {
-        detail: { type: 'error', message: `Out of Stock: '${product.name}' is unavailable.` }
+        detail: { type: 'success', message: `Updated '${product.name}' quantity in cart to ${quantity}.` }
       }));
-      return;
-    }
-
-    if (currentQty + 1 > maxStock) {
+    } else {
+      dispatch(addToCart({ ...product, quantity: quantity }));
+      setAddedToCart(true);
+      setTimeout(() => setAddedToCart(false), 1500);
+      dispatch(openDrawer());
       window.dispatchEvent(new CustomEvent('showToast', {
-        detail: { type: 'error', message: `Only ${maxStock} items available in stock.` }
+        detail: { type: 'success', message: `Added '${product.name}' to cart (Quantity: ${quantity}).` }
       }));
-      return;
     }
-
-    dispatch(addToCart(product));
-    setAddedToCart(true);
-
-    window.dispatchEvent(new CustomEvent('showToast', {
-      detail: { type: 'success', message: 'Product added to cart successfully.' }
-    }));
-
-    setTimeout(() => setAddedToCart(false), 1800);
   };
 
   const handleWishlist = (e) => {
@@ -60,49 +77,37 @@ export default function ProductCard({ product }) {
     dispatch(toggleWishlist(product));
   };
 
-  const formattedPrice = Number(product.price).toLocaleString('en-IN');
-  const formattedOldPrice = product.oldPrice ? Number(product.oldPrice).toLocaleString('en-IN') : null;
-  const sku = product.sku || (product._id ? `R${product._id.slice(-6).toUpperCase()}` : 'R267982');
-
   return (
     <motion.div
-      whileHover={{ y: -2 }}
+      whileHover={{ y: -3 }}
       transition={{ duration: 0.2 }}
-      className="bg-white p-4 sm:p-5 flex flex-col justify-between h-full border-r border-b border-gray-200 relative group hover:shadow-md transition-all duration-300"
+      className="bg-white p-3.5 sm:p-4 flex flex-col justify-between h-full rounded-2xl relative group transition-all duration-300"
     >
       <div>
-        {/* ── TOP LINE: Category Name + Wishlist Heart Icon ── */}
-        <div className="flex items-center justify-between gap-2 mb-2">
-          <span className="text-xs font-bold text-gray-800 truncate max-w-[80%]">
-            {product.category || product.subcategory || 'IoT Project'}
-          </span>
+        {/* ── TOP SECTION: MINT GREEN IMAGE CONTAINER WITH FLOATING WISHLIST BUTTON ── */}
+        <div className="relative w-full aspect-square bg-[#EAF2EC] rounded-2xl flex items-center justify-center p-0 mb-3 overflow-hidden">
+          {/* Wishlist Floating White Circle Button */}
           <button
             onClick={handleWishlist}
             title="Wishlist"
             aria-label="Wishlist"
-            className={`w-8 h-8 rounded-full flex items-center justify-center border transition-all duration-200 shrink-0 ${
-              isWishlisted
-                ? 'bg-rose-50 border-rose-200 text-rose-500 shadow-2xs'
-                : 'bg-gray-100/80 border-gray-200 text-gray-700 hover:bg-gray-200 shadow-2xs'
-            }`}
+            className="absolute top-2.5 right-2.5 z-20 w-8 h-8 rounded-full bg-white flex items-center justify-center shadow-xs hover:scale-110 active:scale-95 transition-transform"
           >
-            <FiHeart className={`text-sm ${isWishlisted ? 'fill-rose-500' : ''}`} />
+            <FiHeart className={`text-sm ${isWishlisted ? 'fill-rose-500 text-rose-500' : 'fill-black text-black'}`} />
           </button>
-        </div>
 
-        {/* ── PRODUCT IMAGE FRAME ── */}
-        <div className="relative w-full aspect-square flex items-center justify-center p-2 mb-3 overflow-hidden bg-white">
+          {/* Product Image */}
           <Link to={`/products/${prodId}`} className="w-full h-full flex items-center justify-center">
             <img
               src={getMediaUrl(product.image)}
               alt={product.name}
               loading="lazy"
-              className="max-h-full max-w-full object-contain transition-transform duration-300 group-hover:scale-105"
+              className="w-full h-full object-cover"
               onError={(e) => { e.target.src = '/favicon.svg'; }}
             />
           </Link>
 
-          {/* Out of Stock Diagonal Ribbon Tag */}
+          {/* Out of Stock Ribbon Tag */}
           {isOutOfStock && (
             <div className="absolute top-4 right-[-35px] bg-rose-500 text-white font-extrabold text-[9px] uppercase tracking-wider py-1 w-32 text-center rotate-45 shadow-sm z-10">
               Out of Stock
@@ -110,51 +115,96 @@ export default function ProductCard({ product }) {
           )}
         </div>
 
+        {/* ── BESTSELLER / BADGE TAG ── */}
+        <div className="mb-1">
+          <span className="bg-[#FCEBE8] text-[#C85A65] text-[8px] min-[380px]:text-[9px] font-extrabold px-2 py-0.5 rounded-md uppercase tracking-wider inline-block">
+            {badgeText}
+          </span>
+        </div>
+
         {/* ── PRODUCT TITLE ── */}
         <Link to={`/products/${prodId}`}>
-          <h3 className="font-bold text-gray-900 text-xs sm:text-sm line-clamp-2 leading-snug hover:text-purple-700 transition-colors mb-1 min-h-[2.4rem]">
+          <h3 className="font-bold text-gray-900 text-[10px] min-[380px]:text-xs sm:text-sm line-clamp-1 leading-snug hover:text-primary-600 transition-colors mb-1 min-h-[1.1rem]">
             {product.name}
           </h3>
         </Link>
 
-        {/* ── PRICE LINE ── */}
-        <div className="flex items-baseline gap-1.5 flex-wrap mb-4">
-          <span className="font-extrabold text-blue-600 text-base sm:text-lg">
-            ₹{formattedPrice}.00
-          </span>
-          <span className="text-[10px] text-gray-400 font-normal">
-            (Incl. GST)
-          </span>
-          {formattedOldPrice && product.oldPrice > product.price && (
-            <span className="text-gray-400 text-xs line-through ml-1">
-              ₹{formattedOldPrice}.00
-            </span>
-          )}
+        {/* ── SKU & CATEGORY MONOSPACE LINE ── */}
+        <div className="flex items-center justify-between text-[9px] min-[380px]:text-[10px] text-gray-400 font-mono mb-2">
+          <span className="truncate max-w-[50%]">{product.brand || 'Robo-Shop'}</span>
+          <span className="truncate max-w-[50%] text-right">{product.category || product.subcategory || 'Displays'}</span>
         </div>
       </div>
 
-      {/* ── ADD TO CART BUTTON (Blue Outline Pill/Rounded) ── */}
-      <button
-        onClick={handleAddToCart}
-        disabled={isOutOfStock}
-        className={`w-full py-2.5 px-4 rounded-xl border font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all duration-200 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed shadow-2xs ${
-          addedToCart
-            ? 'bg-emerald-600 border-emerald-600 text-white'
-            : isOutOfStock
-            ? 'bg-gray-100 border-gray-200 text-gray-400'
-            : 'border-blue-600 text-blue-600 hover:bg-blue-600 hover:text-white bg-white'
-        }`}
-      >
-        {addedToCart ? (
-          'Added to Cart ✓'
-        ) : isOutOfStock ? (
-          'Out of Stock'
-        ) : (
-          <>
-            Add to Cart <FiShoppingCart className="text-xs" />
-          </>
-        )}
-      </button>
+      {/* ── BOTTOM SECTION: STEPPER, PRICE & FULL-WIDTH ADD TO CART BUTTON ── */}
+      <div className="mt-auto space-y-2">
+        {/* Quantity Stepper & Price Line */}
+        <div className="flex items-center justify-between gap-1">
+          {/* Quantity Stepper Pill */}
+          <div className="flex items-center bg-[#FAF6F0] rounded-lg px-1.5 py-0.5 border border-[#F3EFEA] shrink-0">
+            <button
+              type="button"
+              onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleQtyChange(quantity - 1); }}
+              disabled={isOutOfStock || quantity <= 1}
+              className="w-4 h-4 rounded-md flex items-center justify-center text-gray-700 hover:bg-white active:scale-95 disabled:opacity-30 disabled:cursor-not-allowed font-bold text-[8px] min-[380px]:text-[9px] transition-all"
+              title="Decrease Quantity"
+            >
+              <FiMinus />
+            </button>
+            <input
+              type="number"
+              min="1"
+              max={maxStock}
+              value={quantity}
+              onClick={(e) => { e.preventDefault(); e.stopPropagation(); }}
+              onChange={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                const val = Math.max(1, Number(e.target.value) || 1);
+                handleQtyChange(val);
+              }}
+              className="w-6 text-center text-[9px] min-[380px]:text-[10px] font-mono font-bold bg-transparent text-gray-900 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+            />
+            <button
+              type="button"
+              onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleQtyChange(quantity + 1); }}
+              disabled={isOutOfStock || quantity >= maxStock}
+              className="w-4 h-4 rounded-md flex items-center justify-center text-gray-700 hover:bg-white active:scale-95 disabled:opacity-30 disabled:cursor-not-allowed font-bold text-[8px] min-[380px]:text-[9px] transition-all"
+              title="Increase Quantity"
+            >
+              <FiPlus />
+            </button>
+          </div>
+
+          {/* Price Display */}
+          <div className="flex items-baseline gap-1 shrink-0">
+            {formattedOldPrice && (
+              <span className="text-gray-400 text-[9px] min-[380px]:text-[10px] sm:text-xs line-through font-mono">
+                ₹{formattedOldPrice}
+              </span>
+            )}
+            <span className="font-extrabold text-[#005274] text-[10px] min-[380px]:text-xs sm:text-sm md:text-base">
+              ₹{formattedPrice}
+            </span>
+          </div>
+        </div>
+
+        {/* Full-Width Add to Cart Button */}
+        <button
+          type="button"
+          onClick={handleAddToCartDirect}
+          disabled={isOutOfStock}
+          className={`w-full py-2 px-3 rounded-lg font-bold text-[10px] min-[380px]:text-[11px] sm:text-xs transition-all duration-200 active:scale-98 disabled:opacity-50 disabled:cursor-not-allowed shadow-xs flex items-center justify-center ${
+            addedToCart
+              ? 'bg-emerald-600 text-white'
+              : isOutOfStock
+              ? 'bg-gray-200 text-gray-400'
+              : 'bg-[#005274] hover:bg-[#00415c] text-white'
+          }`}
+        >
+          {addedToCart ? 'Added ✓' : isOutOfStock ? 'Out of Stock' : 'Add to cart'}
+        </button>
+      </div>
     </motion.div>
   );
 }
