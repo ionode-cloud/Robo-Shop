@@ -289,20 +289,20 @@ export default function Home() {
   return (
     <div className="bg-white min-h-screen w-full">
       {/* ════ 1. SPLIT BLUEPRINT-GRID HERO BANNER ════ */}
-      <section className="py-2 md:py-3 relative w-full blueprint-grid border-b border-sky-100/50">
-        <div className="container-fluid">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+      <section className="py-4 sm:py-6 md:py-8 relative w-full blueprint-grid border-b border-sky-100/50">
+        <div className="w-full px-4 sm:px-6 lg:px-8 xl:px-12">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
             
             {/* Left Column: Hero Text, Search, Badges */}
-            <div className="lg:col-span-7 space-y-6">
+            <div className="lg:col-span-7 space-y-4 sm:space-y-5">
               {/* Makers Tag */}
-              <div className="inline-flex items-center gap-1.5 text-[10px] font-mono font-bold tracking-wider px-3.5 py-1.5 rounded-full bg-sky-50 text-sky-700 border border-sky-100 shadow-3xs uppercase">
+              <div className="inline-flex items-center gap-1.5 text-[10px] font-mono font-bold tracking-wider px-3 py-1.5 rounded-full bg-sky-50 text-sky-700 border border-sky-100 shadow-xs uppercase">
                 <span className="w-1.5 h-1.5 rounded-full bg-sky-500 animate-pulse shrink-0" />
                 142 Makers checked out in the last hour
               </div>
 
               {/* Heading */}
-              <h1 className="font-sans font-black text-4xl sm:text-5xl md:text-6xl text-gray-900 leading-tight tracking-tight">
+              <h1 className="font-sans font-black text-3xl sm:text-4xl md:text-5xl lg:text-6xl text-gray-900 leading-tight tracking-tight">
                 Everything your <span className="text-[#005274]">next build</span> needs.
               </h1>
 
@@ -312,7 +312,7 @@ export default function Home() {
               </p>
 
               {/* Search Bar */}
-              <div className="relative max-w-lg w-full" id="hero-search-form">
+              <div className="relative w-full max-w-lg" id="hero-search-form">
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
@@ -321,10 +321,10 @@ export default function Home() {
                       setShowHeroSuggestions(false);
                     }
                   }}
-                  className="flex items-center bg-white rounded-2xl shadow-md border border-gray-100 p-1.5 w-full"
+                  className="flex items-center bg-white rounded-2xl shadow-md border border-gray-100 p-1 sm:p-1.5 w-full"
                 >
-                  <div className="flex-1 flex items-center gap-2 px-3">
-                    <FiSearch className="text-gray-400 text-lg shrink-0" />
+                  <div className="flex-1 flex items-center gap-2 px-2.5 sm:px-3">
+                    <FiSearch className="text-gray-400 text-base sm:text-lg shrink-0" />
                     <input
                       type="text"
                       value={heroSearchQuery}
@@ -334,10 +334,10 @@ export default function Home() {
                       }}
                       onFocus={() => setShowHeroSuggestions(true)}
                       placeholder="Try 'servo motor' or 'OLED'..."
-                      className="w-full bg-transparent border-none text-sm text-gray-800 focus:outline-none"
+                      className="w-full bg-transparent border-none text-xs sm:text-sm text-gray-800 focus:outline-none py-2 sm:py-2.5"
                     />
                   </div>
-                  <button type="submit" className="bg-[#005274] hover:bg-[#00415c] text-white font-bold text-xs sm:text-sm px-6 py-2.5 rounded-xl transition-all shadow-xs shrink-0 active:scale-95">
+                  <button type="submit" className="bg-[#005274] hover:bg-[#00415c] text-white font-bold text-xs sm:text-sm px-4 sm:px-6 py-2 sm:py-2.5 rounded-xl transition-all shadow-xs shrink-0 active:scale-95">
                     Search
                   </button>
                 </form>
@@ -415,24 +415,24 @@ export default function Home() {
               </div>
 
               {/* Maker Badges */}
-              <div className="flex flex-wrap items-center gap-2 pt-2">
-                <span className="text-[10px] font-mono font-bold text-gray-500 bg-white/80 border border-gray-200 px-3.5 py-1.5 rounded-full shadow-3xs flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <span className="text-[10px] font-medium text-gray-500 bg-white/80 border border-gray-200 px-3 py-1.5 rounded-full shadow-xs flex items-center gap-1.5">
                   <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
                   50,000+ makers served
                 </span>
-                <span className="text-[10px] font-mono font-bold text-gray-500 bg-white/80 border border-gray-200 px-3.5 py-1.5 rounded-full shadow-3xs flex items-center gap-1.5">
+                <span className="text-[10px] font-medium text-gray-500 bg-white/80 border border-gray-200 px-3 py-1.5 rounded-full shadow-xs flex items-center gap-1.5">
                   <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
                   1-yr replacement warranty
                 </span>
-                <span className="text-[10px] font-mono font-bold text-gray-500 bg-white/80 border border-gray-200 px-3.5 py-1.5 rounded-full shadow-3xs flex items-center gap-1.5">
+                <span className="text-[10px] font-medium text-gray-500 bg-white/80 border border-gray-200 px-3 py-1.5 rounded-full shadow-xs flex items-center gap-1.5">
                   <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
                   COD available
                 </span>
               </div>
             </div>
 
-            {/* Right Column: Deal of the Day Box */}
-            <div className="lg:col-span-5 flex justify-center lg:justify-end">
+            {/* Right Column: Deal of the Day Box — hidden on mobile, shown lg+ */}
+            <div className="hidden lg:flex lg:col-span-5 justify-center lg:justify-end">
               {(() => {
                 const dealProduct = bestOffers[0] || {
                   _id: '64d2b27dfc13ae32a8000101',
@@ -454,7 +454,7 @@ export default function Home() {
                 };
 
                 return (
-                  <div className="w-full max-w-[400px] bg-[#0a5875] text-white rounded-3xl p-6 shadow-2xl relative flex flex-col justify-between overflow-hidden group">
+                  <div className="w-full max-w-[380px] bg-[#0a5875] text-white rounded-3xl p-5 shadow-2xl relative flex flex-col justify-between overflow-hidden group">
                     {/* Background decorative pattern */}
                     <div className="absolute inset-0 opacity-5 pointer-events-none bg-[radial-gradient(#fff_1px,transparent_1px)] [background-size:16px_16px]" />
                     
@@ -534,8 +534,6 @@ export default function Home() {
         </div>
       </section>
 
-
-
       {/* ════ 2. POPULAR CATEGORIES ════ */}
       <section id="categories" className="py-3 bg-gray-50/60 w-full">
         <div className="w-full px-4 sm:px-6 lg:px-8 xl:px-10">
@@ -549,15 +547,15 @@ export default function Home() {
                 onClick={() => setShowAllCategories(false)}
                 className="text-[#005274] font-bold text-xs flex items-center gap-1 hover:text-[#00415c] transition-all"
               >
-                Show Less Categories
+                Show Less
               </button>
             ) : (
-              categories.length > 10 && (
+              categories.length > 4 && (
                 <button
                   onClick={() => setShowAllCategories(true)}
                   className="text-[#005274] font-bold text-xs flex items-center gap-1 hover:text-[#00415c] transition-all"
                 >
-                  View All Categories <FiArrowRight />
+                  View All <FiArrowRight />
                 </button>
               )
             )}
@@ -568,15 +566,28 @@ export default function Home() {
               <div className="w-8 h-8 border-2 border-primary-200 border-t-primary-600 rounded-full animate-spin" />
             </div>
           ) : (
-            <div className="grid grid-cols-2 min-[400px]:grid-cols-3 sm:grid-cols-5 md:grid-cols-7 lg:grid-cols-10 gap-3">
-              {(showAllCategories ? categories : categories.slice(0, 10)).map((cat, i) => {
+            <div className="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-7 lg:grid-cols-10 gap-2 sm:gap-3">
+              {categories.map((cat, i) => {
                 const color = defaultColors[i % defaultColors.length];
                 const icon = defaultIcons[i % defaultIcons.length];
+
+                // CSS-only responsive visibility (no JS breakpoint detection):
+                // Mobile (< sm): show only first 4 unless expanded
+                // Desktop (>= sm): show first 10 unless expanded
+                let visClass = '';
+                if (!showAllCategories) {
+                  if (i >= 10) {
+                    visClass = 'hidden';
+                  } else if (i >= 4) {
+                    visClass = 'hidden sm:flex';
+                  }
+                }
+
                 return (
                   <Link
                     key={cat._id}
                     to={`/products?category=${encodeURIComponent(cat.name)}`}
-                    className="group flex flex-col items-center bg-white rounded-2xl p-3 shadow-xs hover:shadow-md hover:-translate-y-1 transition-all duration-200 text-center border border-gray-100"
+                    className={`group flex-col items-center bg-white rounded-2xl p-3 shadow-xs hover:shadow-md hover:-translate-y-1 transition-all duration-200 text-center border border-gray-100 ${visClass || 'flex'}`}
                   >
                     <div className={`w-11 h-11 bg-gradient-to-br ${color} rounded-2xl flex items-center justify-center mb-2 text-lg shadow-xs group-hover:scale-110 transition-transform`}>
                       {icon}

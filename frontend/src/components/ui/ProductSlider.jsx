@@ -93,14 +93,14 @@ export default function ProductSlider({
           {displayProducts.map((product, idx) => (
             <div
               key={product._id || product.id || idx}
-              className="w-full min-[380px]:w-[calc(100%/2)] sm:w-[calc(100%/3)] md:w-[calc(100%/4)] lg:w-[calc(100%/5)] xl:w-[calc(100%/7)] shrink-0 snap-start flex flex-col"
+              className="w-[calc(100%/2)] sm:w-[calc(100%/3)] md:w-[calc(100%/4)] lg:w-[calc(100%/5)] xl:w-[calc(100%/7)] shrink-0 snap-start flex flex-col"
             >
               <ProductCard product={product} />
             </div>
           ))}
 
           {/* ── End Card: Click Here For More Options ── */}
-          <div className="w-full min-[380px]:w-[calc(100%/2)] sm:w-[calc(100%/3)] md:w-[calc(100%/4)] lg:w-[calc(100%/5)] xl:w-[calc(100%/7)] shrink-0 snap-start flex flex-col justify-center items-center">
+          <div className="w-[calc(100%/2)] sm:w-[calc(100%/3)] md:w-[calc(100%/4)] lg:w-[calc(100%/5)] xl:w-[calc(100%/7)] shrink-0 snap-start flex flex-col justify-center items-center">
             <Link
               to={targetLink}
               className="w-full h-full min-h-[300px] bg-gradient-to-br from-primary-50 via-white to-blue-50/60 rounded-2xl border-2 border-dashed border-primary-200 p-6 flex flex-col items-center justify-center text-center hover:border-primary-600 hover:shadow-xl transition-all duration-300 group/endcard cursor-pointer"

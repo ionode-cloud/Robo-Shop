@@ -238,32 +238,32 @@ export default function ProductDetail() {
         </nav>
 
         {/* ════ MAIN PRODUCT SECTION ════ */}
-        <div className="bg-white rounded-3xl shadow-xs border border-gray-100 overflow-hidden mb-8">
+        <div className="bg-white rounded-3xl shadow-xs border border-gray-100 overflow-hidden mb-6 sm:mb-8">
           <div className="grid grid-cols-1 lg:grid-cols-12">
 
             {/* ── LEFT: Product Image Gallery ── */}
-            <div className="lg:col-span-6 p-6 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-gray-100">
+            <div className="lg:col-span-6 p-4 sm:p-6 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-gray-100">
               {/* Main Image Frame with Mouse Hover Magnifier */}
               <div
                 onMouseEnter={() => setIsHovered(true)}
                 onMouseMove={handleMouseMove}
                 onMouseLeave={() => setIsHovered(false)}
-                className="relative bg-white rounded-2xl overflow-hidden flex items-center justify-center p-4 border border-gray-100 min-h-[340px] sm:min-h-[420px] cursor-crosshair group select-none"
+                className="relative bg-white rounded-2xl overflow-hidden flex items-center justify-center p-3 sm:p-4 border border-gray-100 min-h-[260px] sm:min-h-[400px] cursor-crosshair group select-none"
               >
                 {/* Previous/Next Overlay Arrows */}
                 {images.length > 1 && (
                   <>
                     <button
                       onClick={prevImage}
-                      className="absolute left-2 z-20 w-9 h-9 rounded-full bg-white/90 shadow-md flex items-center justify-center text-gray-700 hover:bg-purple-700 hover:text-white transition"
+                      className="absolute left-2 z-20 w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white/90 shadow-md flex items-center justify-center text-gray-700 hover:bg-[#005274] hover:text-white transition"
                     >
-                      <FiChevronLeft className="text-lg" />
+                      <FiChevronLeft className="text-base sm:text-lg" />
                     </button>
                     <button
                       onClick={nextImage}
-                      className="absolute right-2 z-20 w-9 h-9 rounded-full bg-white/90 shadow-md flex items-center justify-center text-gray-700 hover:bg-purple-700 hover:text-white transition"
+                      className="absolute right-2 z-20 w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white/90 shadow-md flex items-center justify-center text-gray-700 hover:bg-[#005274] hover:text-white transition"
                     >
-                      <FiChevronRight className="text-lg" />
+                      <FiChevronRight className="text-base sm:text-lg" />
                     </button>
                   </>
                 )}
@@ -273,7 +273,7 @@ export default function ProductDetail() {
                   <img
                     src={images[activeMediaIndex]}
                     alt={product.name}
-                    className="max-h-[360px] w-auto object-contain transition-transform duration-100 ease-out"
+                    className="max-h-[260px] sm:max-h-[360px] w-auto object-contain transition-transform duration-100 ease-out"
                     style={{
                       transformOrigin: `${mousePos.x}% ${mousePos.y}%`,
                       transform: isHovered ? 'scale(2.4)' : 'scale(1)'
@@ -285,7 +285,7 @@ export default function ProductDetail() {
                 {/* Zoom Icon Button */}
                 <button
                   onClick={() => setZoomed(true)}
-                  className="absolute bottom-3 right-3 z-20 p-2 bg-white/90 backdrop-blur-xs rounded-full shadow-md text-gray-600 hover:bg-purple-700 hover:text-white transition"
+                  className="absolute bottom-3 right-3 z-20 p-2 bg-white/90 backdrop-blur-xs rounded-full shadow-md text-gray-600 hover:bg-[#005274] hover:text-white transition"
                   title="Zoom Image"
                 >
                   <FiZoomIn className="text-base" />
@@ -294,14 +294,14 @@ export default function ProductDetail() {
 
               {/* Thumbnails Gallery Managed via Admin Panel */}
               {images.length > 1 && (
-                <div className="flex items-center justify-center gap-3 mt-4 overflow-x-auto no-scrollbar py-1">
+                <div className="flex items-center justify-center gap-2 sm:gap-3 mt-3 sm:mt-4 overflow-x-auto no-scrollbar py-1">
                   {images.map((img, idx) => (
                     <button
                       key={idx}
                       onClick={() => setActiveMediaIndex(idx)}
-                      className={`w-16 h-16 rounded-xl border-2 overflow-hidden bg-white p-1 shrink-0 transition-all ${
+                      className={`w-14 h-14 sm:w-16 sm:h-16 rounded-xl border-2 overflow-hidden bg-white p-1 shrink-0 transition-all ${
                         activeMediaIndex === idx
-                          ? 'border-purple-600 shadow-md scale-105'
+                          ? 'border-[#005274] shadow-md scale-105'
                           : 'border-gray-200 hover:border-gray-300 opacity-80 hover:opacity-100'
                       }`}
                     >
@@ -312,81 +312,82 @@ export default function ProductDetail() {
               )}
             </div>
 
-            {/* ── RIGHT: Product Details & Actions (Exact User Reference Match) ── */}
-            <div className="lg:col-span-6 p-6 lg:p-8 flex flex-col justify-between relative bg-white">
+            {/* ── RIGHT: Product Details & Actions ── */}
+            <div className="lg:col-span-6 p-4 sm:p-6 lg:p-8 flex flex-col justify-between relative bg-white">
               
               <div>
                 {/* Category Subtitle */}
-                <p className="text-xs font-semibold text-purple-700 hover:underline cursor-pointer mb-1">
+                <p className="text-xs font-semibold text-[#005274] hover:underline cursor-pointer mb-1">
                   {product.category || 'Pro-Range DIY Project Kits'}
                 </p>
 
                 {/* Product Title */}
-                <h1 className="font-display font-bold text-xl sm:text-2xl text-gray-900 leading-snug mb-3">
+                <h1 className="font-display font-bold text-lg sm:text-2xl text-gray-900 leading-snug mb-2 sm:mb-3">
                   {product.name}
                 </h1>
 
                 {/* Price Display */}
                 <div className="mb-3">
                   <div className="flex items-baseline gap-2 flex-wrap">
-                    <span className="font-bold text-2xl text-[#4F1787]">
+                    <span className="font-bold text-xl sm:text-2xl text-[#005274]">
                       ₹{Number(displayPrice).toLocaleString('en-IN')}.00
                     </span>
                     <span className="text-xs text-gray-500 font-medium">(Incl. GST)</span>
                     {displayOldPrice && displayOldPrice > displayPrice && (
-                      <span className="text-gray-400 text-sm line-through ml-2">
+                      <span className="text-gray-400 text-xs sm:text-sm line-through ml-1 sm:ml-2">
                         ₹{Number(displayOldPrice).toLocaleString('en-IN')}
                       </span>
                     )}
                   </div>
                 </div>
 
-                {/* Availability */}
-                <p className="text-xs text-gray-700 font-medium mb-1">
-                  Availability: <span className="text-emerald-600 font-bold">In Stock</span>
-                </p>
+                {/* Desktop-only Info Block (Hidden on mobile) */}
+                <div className="hidden sm:block">
+                  {/* Availability */}
+                  <p className="text-xs text-gray-700 font-medium mb-1">
+                    Availability: <span className="text-emerald-600 font-bold">In Stock</span>
+                  </p>
 
-                {/* Bulk Orders Note */}
-                <p className="text-xs text-gray-600 font-medium mb-4">
-                  For bulk orders or B2B inquiries, email us: <a href="mailto:support@robo-shop.in" className="text-purple-700 font-bold underline">support@robo-shop.in</a>
-                </p>
+                  {/* Bulk Orders Note */}
+                  <p className="text-xs text-gray-600 font-medium mb-3 sm:mb-4">
+                    For bulk orders or B2B inquiries, email us: <a href="mailto:support@robogenesis.in" className="text-[#005274] font-bold underline">support@robogenesis.in</a>
+                  </p>
 
-                {/* Key Features Numbered List */}
-                <div className="mb-5 space-y-1.5 text-xs text-gray-700 bg-gray-50/60 p-4 rounded-2xl border border-gray-100">
-                  {product.specs && Object.keys(product.specs).length > 0 ? (
-                    Object.entries(product.specs).slice(0, 8).map(([key, val], idx) => (
-                      <p key={idx} className="font-medium">
-                        <strong className="text-gray-900 font-bold">{idx + 1}. {key}:</strong> {val}
-                      </p>
-                    ))
-                  ) : (
-                    <>
-                      <p className="font-medium"><strong className="text-gray-900 font-bold">1. DC Voltage Range:</strong> 2.000V / 20.00V / 200.0V / 600V</p>
-                      <p className="font-medium"><strong className="text-gray-900 font-bold">2. AC Voltage Range:</strong> 2.000V / 20.00V / 200.0V / 600V</p>
-                      <p className="font-medium"><strong className="text-gray-900 font-bold">3. Resistance Range:</strong> 200.0Ω / 20.00kΩ / 200.0kΩ / 2.000MΩ</p>
-                      <p className="font-medium"><strong className="text-gray-900 font-bold">4. Range Selection:</strong> Auto</p>
-                      <p className="font-medium"><strong className="text-gray-900 font-bold">5. Electrical Test Functions:</strong> True RMS, Live Test, NCV Detection, Continuity</p>
-                      <p className="font-medium"><strong className="text-gray-900 font-bold">6. Display Counts:</strong> 2000</p>
-                    </>
-                  )}
-                </div>
-
-                {/* MPN / Brand / Category Meta */}
-                <div className="mb-6 space-y-1 text-xs text-gray-600 font-medium">
-                  <div className="grid grid-cols-12 gap-2">
-                    <span className="col-span-3 text-gray-800 font-bold">MPN</span>
-                    <span className="col-span-1">:</span>
-                    <span className="col-span-8 text-gray-600">N/A</span>
+                  {/* Key Features Numbered List */}
+                  <div className="mb-4 sm:mb-5 space-y-1.5 text-xs text-gray-700 bg-gray-50/60 p-3 sm:p-4 rounded-2xl border border-gray-100">
+                    {product.specs && Object.keys(product.specs).length > 0 ? (
+                      Object.entries(product.specs).slice(0, 8).map(([key, val], idx) => (
+                        <p key={idx} className="font-medium">
+                          <strong className="text-gray-900 font-bold">{idx + 1}. {key}:</strong> {val}
+                        </p>
+                      ))
+                    ) : (
+                      <>
+                        <p className="font-medium"><strong className="text-gray-900 font-bold">1. DC Voltage Range:</strong> 2.000V / 20.00V / 200.0V / 600V</p>
+                        <p className="font-medium"><strong className="text-gray-900 font-bold">2. AC Voltage Range:</strong> 2.000V / 20.00V / 200.0V / 600V</p>
+                        <p className="font-medium"><strong className="text-gray-900 font-bold">3. Resistance Range:</strong> 200.0Ω / 20.00kΩ / 200.0kΩ / 2.000MΩ</p>
+                        <p className="font-medium"><strong className="text-gray-900 font-bold">4. Range Selection:</strong> Auto</p>
+                      </>
+                    )}
                   </div>
-                  <div className="grid grid-cols-12 gap-2">
-                    <span className="col-span-3 text-gray-800 font-bold">Brand</span>
-                    <span className="col-span-1">:</span>
-                    <span className="col-span-8 text-purple-700 font-bold">Robo-Shop Pro</span>
-                  </div>
-                  <div className="grid grid-cols-12 gap-2">
-                    <span className="col-span-3 text-gray-800 font-bold">Category</span>
-                    <span className="col-span-1">:</span>
-                    <span className="col-span-8 text-purple-700 font-bold">{product.category}</span>
+
+                  {/* MPN / Brand / Category Meta */}
+                  <div className="mb-4 sm:mb-6 space-y-1 text-xs text-gray-600 font-medium">
+                    <div className="grid grid-cols-12 gap-2">
+                      <span className="col-span-4 sm:col-span-3 text-gray-800 font-bold">MPN</span>
+                      <span className="col-span-1">:</span>
+                      <span className="col-span-7 sm:col-span-8 text-gray-600">N/A</span>
+                    </div>
+                    <div className="grid grid-cols-12 gap-2">
+                      <span className="col-span-4 sm:col-span-3 text-gray-800 font-bold">Brand</span>
+                      <span className="col-span-1">:</span>
+                      <span className="col-span-7 sm:col-span-8 text-[#005274] font-bold">Robo-Shop Pro</span>
+                    </div>
+                    <div className="grid grid-cols-12 gap-2">
+                      <span className="col-span-4 sm:col-span-3 text-gray-800 font-bold">Category</span>
+                      <span className="col-span-1">:</span>
+                      <span className="col-span-7 sm:col-span-8 text-[#005274] font-bold">{product.category}</span>
+                    </div>
                   </div>
                 </div>
 
@@ -402,9 +403,9 @@ export default function ProductDetail() {
                           key={idx}
                           type="button"
                           onClick={() => setSelectedSideIndex(idx)}
-                          className={`px-3.5 py-1.5 rounded-xl border text-xs font-bold transition-all shadow-2xs ${
+                          className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition-all ${
                             selectedSideIndex === idx
-                              ? 'bg-[#4F1787] text-white border-[#4F1787] scale-102 shadow-sm'
+                              ? 'bg-[#005274] text-white border-[#005274] shadow-xs'
                               : 'bg-white text-gray-800 border-gray-300 hover:border-gray-400 hover:bg-gray-50'
                           }`}
                         >
@@ -416,9 +417,9 @@ export default function ProductDetail() {
                 )}
 
                 {/* Bottom Action Controls Row */}
-                <div className="flex items-center gap-3 flex-wrap pt-2">
-                  {/* Stepper `- [126] +` with direct numeric input */}
-                  <div className="flex items-center border border-gray-300 rounded-2xl px-3 py-1 bg-white shrink-0 min-w-[125px] justify-between shadow-2xs">
+                <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 pt-2">
+                  {/* Stepper `- [1] +` */}
+                  <div className="flex items-center border border-gray-300 rounded-xl px-2.5 py-1 bg-white shrink-0 justify-between">
                     <button
                       type="button"
                       onClick={() => { setQtyError(''); setQuantity(q => Math.max(1, (Number(q) || 1) - 1)); }}
@@ -452,7 +453,7 @@ export default function ProductDetail() {
                           setQuantity(1);
                         }
                       }}
-                      className="w-12 text-center font-extrabold text-gray-900 text-sm focus:outline-none bg-transparent"
+                      className="w-8 text-center font-extrabold text-gray-900 text-sm focus:outline-none bg-transparent"
                     />
                     <button
                       type="button"
@@ -473,7 +474,7 @@ export default function ProductDetail() {
                   {/* Wishlist Heart Button */}
                   <button
                     onClick={() => dispatch(toggleWishlist(product))}
-                    className={`p-3 rounded-xl border transition-all shadow-2xs ${
+                    className={`p-2.5 sm:p-3 rounded-xl border transition-all ${
                       isWishlisted ? 'bg-rose-50 border-rose-200 text-rose-500' : 'bg-white border-gray-300 text-gray-600 hover:bg-gray-50'
                     }`}
                     title={isWishlisted ? 'Remove from Wishlist' : 'Add to Wishlist'}
@@ -481,32 +482,32 @@ export default function ProductDetail() {
                     <FiHeart className={`text-base ${isWishlisted ? 'fill-rose-500' : ''}`} />
                   </button>
 
-                  {/* Compare / Refresh Icon Button */}
+                  {/* Compare Button */}
                   <button
                     onClick={() => window.dispatchEvent(new CustomEvent('showToast', { detail: { type: 'success', message: 'Product added to comparison list!' } }))}
-                    className="p-3 rounded-xl border border-gray-300 bg-white text-gray-600 hover:bg-gray-50 transition shadow-2xs"
+                    className="p-2.5 sm:p-3 rounded-xl border border-gray-300 bg-white text-gray-600 hover:bg-gray-50 transition"
                     title="Compare Product"
                   >
                     <FiRefreshCw className="text-base" />
                   </button>
 
-                  {/* Add to Cart Light Purple Button */}
+                  {/* Add to Cart Button */}
                   <button
                     onClick={handleAddToCart}
                     disabled={isOutOfStock}
-                    className="flex-1 py-3 px-5 bg-[#EBE5F9] hover:bg-[#DDD2F5] text-[#4F1787] font-bold rounded-xl text-center text-xs sm:text-sm transition shadow-2xs disabled:opacity-50 active:scale-95 cursor-pointer flex items-center justify-center gap-2"
+                    className="flex-1 min-w-[120px] py-2.5 sm:py-3 px-4 bg-sky-50 hover:bg-sky-100 text-[#005274] border border-sky-100 font-bold rounded-xl text-center text-xs sm:text-sm transition disabled:opacity-50 active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
                   >
                     <FiShoppingCart className="text-sm" />
-                    {addedToCart ? 'Added ✓' : 'Add to Cart '}
+                    {addedToCart ? 'Added ✓' : 'Add to Cart'}
                   </button>
 
-                  {/* Buy Now Peach/Amber Button */}
+                  {/* Buy Now Button */}
                   <button
                     onClick={handleBuyNow}
                     disabled={isOutOfStock}
-                    className="flex-1 py-3 px-5 bg-[#FDF0DF] hover:bg-[#FCE3C5] text-[#D97706] font-bold rounded-xl text-center text-xs sm:text-sm transition shadow-2xs disabled:opacity-50 active:scale-95 cursor-pointer flex items-center justify-center gap-2"
+                    className="flex-1 min-w-[120px] py-2.5 sm:py-3 px-4 bg-[#005274] hover:bg-[#00415c] text-white font-bold rounded-xl text-center text-xs sm:text-sm transition disabled:opacity-50 active:scale-95 cursor-pointer flex items-center justify-center gap-1.5 shadow-xs"
                   >
-                    Buy Now 
+                    Buy Now
                   </button>
                 </div>
 

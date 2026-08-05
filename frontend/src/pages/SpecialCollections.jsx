@@ -109,7 +109,7 @@ export default function SpecialCollections({ collectionType }) {
         
         {/* Grid Container */}
         {loading ? (
-          <div className="grid grid-cols-1 min-[380px]:grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 gap-6">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 gap-6">
             {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].map(i => (
               <div key={i} className="bg-white rounded-2xl border border-gray-100 p-5 shadow-sm animate-pulse space-y-4">
                 <div className="bg-gray-100 rounded-xl h-44 w-full" />
@@ -127,7 +127,7 @@ export default function SpecialCollections({ collectionType }) {
             <p className="text-xs text-gray-400">Please check back later for newly added items.</p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 min-[380px]:grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 gap-0 border-t border-l border-gray-200 rounded-2xl overflow-hidden bg-white">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 gap-0 border-t border-l border-gray-200 rounded-2xl overflow-hidden bg-white">
             {products.map(product => (
               <ProductCard key={product._id} product={product} />
             ))}

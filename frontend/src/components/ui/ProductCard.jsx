@@ -81,19 +81,19 @@ export default function ProductCard({ product }) {
     <motion.div
       whileHover={{ y: -3 }}
       transition={{ duration: 0.2 }}
-      className="bg-white p-3.5 sm:p-4 flex flex-col justify-between h-full rounded-2xl relative group transition-all duration-300"
+      className="bg-white p-2.5 sm:p-4 flex flex-col justify-between h-full rounded-2xl relative group transition-all duration-300 w-full"
     >
       <div>
         {/* ── TOP SECTION: MINT GREEN IMAGE CONTAINER WITH FLOATING WISHLIST BUTTON ── */}
-        <div className="relative w-full aspect-square bg-[#EAF2EC] rounded-2xl flex items-center justify-center p-0 mb-3 overflow-hidden">
+        <div className="relative w-full aspect-square bg-[#EAF2EC] rounded-2xl flex items-center justify-center p-0 mb-2 sm:mb-3 overflow-hidden">
           {/* Wishlist Floating White Circle Button */}
           <button
             onClick={handleWishlist}
             title="Wishlist"
             aria-label="Wishlist"
-            className="absolute top-2.5 right-2.5 z-20 w-8 h-8 rounded-full bg-white flex items-center justify-center shadow-xs hover:scale-110 active:scale-95 transition-transform"
+            className="absolute top-2 right-2 z-20 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-white flex items-center justify-center shadow-xs hover:scale-110 active:scale-95 transition-transform"
           >
-            <FiHeart className={`text-sm ${isWishlisted ? 'fill-rose-500 text-rose-500' : 'fill-black text-black'}`} />
+            <FiHeart className={`text-xs sm:text-sm ${isWishlisted ? 'fill-rose-500 text-rose-500' : 'fill-black text-black'}`} />
           </button>
 
           {/* Product Image */}
@@ -109,7 +109,7 @@ export default function ProductCard({ product }) {
 
           {/* Out of Stock Ribbon Tag */}
           {isOutOfStock && (
-            <div className="absolute top-4 right-[-35px] bg-rose-500 text-white font-extrabold text-[9px] uppercase tracking-wider py-1 w-32 text-center rotate-45 shadow-sm z-10">
+            <div className="absolute top-3 right-[-35px] bg-rose-500 text-white font-extrabold text-[8px] sm:text-[9px] uppercase tracking-wider py-1 w-32 text-center rotate-45 shadow-sm z-10">
               Out of Stock
             </div>
           )}
@@ -117,20 +117,20 @@ export default function ProductCard({ product }) {
 
         {/* ── BESTSELLER / BADGE TAG ── */}
         <div className="mb-1">
-          <span className="bg-[#FCEBE8] text-[#C85A65] text-[8px] min-[380px]:text-[9px] font-extrabold px-2 py-0.5 rounded-md uppercase tracking-wider inline-block">
+          <span className="bg-[#FCEBE8] text-[#C85A65] text-[8px] min-[380px]:text-[9px] font-extrabold px-1.5 sm:px-2 py-0.5 rounded-md uppercase tracking-wider inline-block">
             {badgeText}
           </span>
         </div>
 
         {/* ── PRODUCT TITLE ── */}
         <Link to={`/products/${prodId}`}>
-          <h3 className="font-bold text-gray-900 text-[10px] min-[380px]:text-xs sm:text-sm line-clamp-1 leading-snug hover:text-primary-600 transition-colors mb-1 min-h-[1.1rem]">
+          <h3 className="font-bold text-gray-900 text-[11px] sm:text-sm line-clamp-2 leading-tight sm:leading-snug hover:text-primary-600 transition-colors mb-1 min-h-[2rem]">
             {product.name}
           </h3>
         </Link>
 
         {/* ── SKU & CATEGORY MONOSPACE LINE ── */}
-        <div className="flex items-center justify-between text-[9px] min-[380px]:text-[10px] text-gray-400 font-mono mb-2">
+        <div className="flex items-center justify-between text-[8px] sm:text-[10px] text-gray-400 font-mono mb-2 gap-1">
           <span className="truncate max-w-[50%]">{product.brand || 'Robo-Shop'}</span>
           <span className="truncate max-w-[50%] text-right">{product.category || product.subcategory || 'Displays'}</span>
         </div>
@@ -139,9 +139,9 @@ export default function ProductCard({ product }) {
       {/* ── BOTTOM SECTION: STEPPER, PRICE & FULL-WIDTH ADD TO CART BUTTON ── */}
       <div className="mt-auto space-y-2">
         {/* Quantity Stepper & Price Line */}
-        <div className="flex items-center justify-between gap-1">
+        <div className="flex items-center justify-between gap-1 flex-wrap">
           {/* Quantity Stepper Pill */}
-          <div className="flex items-center bg-[#FAF6F0] rounded-lg px-1.5 py-0.5 border border-[#F3EFEA] shrink-0">
+          <div className="flex items-center bg-[#FAF6F0] rounded-lg px-1 sm:px-1.5 py-0.5 border border-[#F3EFEA] shrink-0">
             <button
               type="button"
               onClick={(e) => { e.preventDefault(); e.stopPropagation(); handleQtyChange(quantity - 1); }}
@@ -163,7 +163,7 @@ export default function ProductCard({ product }) {
                 const val = Math.max(1, Number(e.target.value) || 1);
                 handleQtyChange(val);
               }}
-              className="w-6 text-center text-[9px] min-[380px]:text-[10px] font-mono font-bold bg-transparent text-gray-900 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+              className="w-5 sm:w-6 text-center text-[9px] sm:text-[10px] font-mono font-bold bg-transparent text-gray-900 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
             />
             <button
               type="button"
@@ -177,13 +177,13 @@ export default function ProductCard({ product }) {
           </div>
 
           {/* Price Display */}
-          <div className="flex items-baseline gap-1 shrink-0">
+          <div className="flex items-baseline gap-1 shrink-0 ml-auto">
             {formattedOldPrice && (
-              <span className="text-gray-400 text-[9px] min-[380px]:text-[10px] sm:text-xs line-through font-mono">
+              <span className="text-gray-400 text-[8px] sm:text-[10px] line-through font-mono">
                 ₹{formattedOldPrice}
               </span>
             )}
-            <span className="font-extrabold text-[#005274] text-[10px] min-[380px]:text-xs sm:text-sm md:text-base">
+            <span className="font-extrabold text-[#005274] text-[11px] sm:text-sm md:text-base">
               ₹{formattedPrice}
             </span>
           </div>
@@ -194,7 +194,7 @@ export default function ProductCard({ product }) {
           type="button"
           onClick={handleAddToCartDirect}
           disabled={isOutOfStock}
-          className={`w-full py-2 px-3 rounded-lg font-bold text-[10px] min-[380px]:text-[11px] sm:text-xs transition-all duration-200 active:scale-98 disabled:opacity-50 disabled:cursor-not-allowed shadow-xs flex items-center justify-center ${
+          className={`w-full py-1.5 sm:py-2 px-2 sm:px-3 rounded-lg font-bold text-[10px] sm:text-xs transition-all duration-200 active:scale-98 disabled:opacity-50 disabled:cursor-not-allowed shadow-xs flex items-center justify-center ${
             addedToCart
               ? 'bg-emerald-600 text-white'
               : isOutOfStock

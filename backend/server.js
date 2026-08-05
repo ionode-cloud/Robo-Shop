@@ -58,6 +58,13 @@ app.use(cors({
 }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+
+// Set COOP header to allow popup window communication without console warnings
+app.use((req, res, next) => {
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+  next();
+});
+
 if (process.env.NODE_ENV === 'development') app.use(morgan('dev'));
 
 // ── Routes ──
