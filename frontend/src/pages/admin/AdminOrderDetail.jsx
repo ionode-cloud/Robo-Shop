@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   FiArrowLeft, FiUser, FiTruck, FiMapPin, FiCreditCard, FiClock,
-  FiCheckCircle, FiAlertTriangle, FiPrinter, FiEdit, FiLayers, FiAlertCircle, FiX
+  FiCheckCircle, FiAlertTriangle, FiPrinter, FiEdit, FiLayers, FiAlertCircle, FiX, FiFileText, FiDownload
 } from 'react-icons/fi';
 import api, { getMediaUrl } from '../../lib/api';
 import AdminHeader from '../../components/admin/AdminHeader';
@@ -16,6 +16,7 @@ export default function AdminOrderDetail() {
   const [couriers, setCouriers] = useState([]);
   
   // Modals / Actions state
+  const [showInvoiceModal, setShowInvoiceModal] = useState(false);
   const [showStatusModal, setShowStatusModal] = useState(false);
   const [statusForm, setStatusForm] = useState({ orderStatus: '', paymentStatus: '', notes: '' });
 
@@ -213,8 +214,8 @@ export default function AdminOrderDetail() {
           </button>
           
           <div className="flex flex-wrap gap-2">
-            <button onClick={printInvoice} className="flex items-center gap-2 px-3.5 py-2 bg-gray-800 hover:bg-gray-900 text-white text-xs font-bold rounded-lg transition-all shadow-sm">
-              <FiPrinter /> Print Invoice
+            <button onClick={() => setShowInvoiceModal(true)} className="flex items-center gap-2 px-3.5 py-2 bg-blue-50 hover:bg-blue-100 text-blue-600 text-xs font-bold rounded-lg transition-all shadow-sm border border-blue-200">
+              <FiFileText /> View Invoice
             </button>
             <button onClick={() => setShowEditModal(true)} className="flex items-center gap-2 px-3.5 py-2 bg-amber-50 hover:bg-amber-100 text-amber-600 text-xs font-bold rounded-lg transition-all shadow-sm border border-amber-200">
               <FiEdit /> Edit Details
@@ -790,6 +791,167 @@ export default function AdminOrderDetail() {
                   <button type="submit" className="px-4 py-2 rounded-lg text-white font-bold" style={{ background: 'linear-gradient(135deg,#2563EB,#06B6D4)' }}>Save Specifications</button>
                 </div>
               </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* ── View Invoice Modal ── */}
+      <AnimatePresence>
+        {showInvoiceModal && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden border border-gray-100"
+            >
+              {/* Modal Top Bar */}
+              <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 bg-gray-50/80">
+                <div className="flex items-center gap-2">
+                  <FiFileText className="text-[#2563eb] text-lg" />
+                  <h3 className="font-display font-black text-gray-800 text-base">
+                    Order Invoice <span className="text-xs font-mono text-[#2563eb]">#{order.orderNumber || `RoBo-IND-${order._id.slice(-6).toUpperCase()}`}</span>
+                  </h3>
+                </div>
+                <button
+                  onClick={() => setShowInvoiceModal(false)}
+                  className="w-8 h-8 rounded-full bg-white text-gray-400 hover:text-red-500 hover:bg-red-50 flex items-center justify-center transition border border-gray-200 shadow-sm"
+                >
+                  <FiX className="text-base" />
+                </button>
+              </div>
+
+              {/* Scrollable Invoice Details */}
+              <div className="p-6 overflow-y-auto flex-1 space-y-6 text-gray-800">
+                {/* Header Branding */}
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-5 border-b border-gray-200">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ background: 'linear-gradient(135deg, #2563EB 0%, #06B6D4 100%)' }}>
+                        <span className="text-white font-black text-xs">⚡</span>
+                      </div>
+                      <span className="font-display font-black text-xl text-[#0F172A]">
+                        Robo<span className="text-[#2563eb]">-Shop</span>
+                      </span>
+                    </div>
+                    <p className="text-xs text-gray-500 mt-1 font-medium">India's Trusted IoT & Robotics Component Store</p>
+                    <p className="text-[11px] text-gray-400">Email: support@robo-shop.in | GSTIN: 29AAAAA0000A1Z5</p>
+                  </div>
+                  <div className="text-left sm:text-right bg-blue-50/60 p-3 rounded-xl border border-blue-100 min-w-[180px]">
+                    <span className="text-[10px] font-bold text-blue-600 uppercase tracking-widest block">Tax Invoice</span>
+                    <p className="font-mono text-sm font-bold text-gray-800 mt-0.5">#{order.orderNumber || `RoBo-IND-${order._id.slice(-6).toUpperCase()}`}</p>
+                    <p className="text-xs text-gray-500">Date: {new Date(order.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
+                  </div>
+                </div>
+
+                {/* Customer & Order Metadata */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                  <div className="bg-gray-50 p-4 rounded-xl border border-gray-100">
+                    <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block mb-1">Billed & Shipped To</span>
+                    {typeof order.shippingAddress === 'object' && order.shippingAddress ? (
+                      <div className="space-y-1 font-medium text-gray-700">
+                        <p className="font-bold text-gray-900 text-sm">{order.shippingAddress.fullName || order.user?.fullName}</p>
+                        <p>📞 {order.shippingAddress.mobile || order.user?.mobile}</p>
+                        <p className="leading-relaxed">{order.shippingAddress.addressLine}</p>
+                        <p>{order.shippingAddress.city}, {order.shippingAddress.state} - <strong>{order.shippingAddress.pincode}</strong></p>
+                      </div>
+                    ) : (
+                      <p className="font-medium text-gray-700">{order.shippingAddress || 'No address provided'}</p>
+                    )}
+                  </div>
+
+                  <div className="bg-gray-50 p-4 rounded-xl border border-gray-100 space-y-2 font-medium">
+                    <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block mb-1">Payment & Order Details</span>
+                    <div className="flex justify-between">
+                      <span className="text-gray-500">Payment Status:</span>
+                      <span className="font-bold text-gray-800">{order.paymentStatus}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-gray-500">Payment Method:</span>
+                      <span className="font-bold text-gray-800">{order.paymentMethod}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-gray-500">Order Status:</span>
+                      <span className="font-bold text-blue-600">{order.orderStatus}</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Items Table */}
+                <div>
+                  <h4 className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-2">Order Items</h4>
+                  <div className="border border-gray-200 rounded-xl overflow-hidden text-xs">
+                    <table className="w-full text-left border-collapse">
+                      <thead className="bg-gray-50 text-gray-600 font-bold border-b border-gray-200">
+                        <tr>
+                          <th className="p-3">Item Description</th>
+                          <th className="p-3 text-center">Unit Price</th>
+                          <th className="p-3 text-center">Qty</th>
+                          <th className="p-3 text-right">Total</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100">
+                        {order.items?.map((item, idx) => (
+                          <tr key={idx}>
+                            <td className="p-3 font-semibold text-gray-800">{item.name}</td>
+                            <td className="p-3 text-center text-gray-600">₹{item.price?.toLocaleString('en-IN')}</td>
+                            <td className="p-3 text-center font-bold">{item.quantity}</td>
+                            <td className="p-3 text-right font-bold text-gray-900">₹{(item.price * item.quantity)?.toLocaleString('en-IN')}.00</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* Totals Summary */}
+                <div className="flex justify-end pt-2">
+                  <div className="w-full sm:w-64 space-y-2 text-xs bg-gray-50/70 p-4 rounded-xl border border-gray-100">
+                    <div className="flex justify-between text-gray-600">
+                      <span>Subtotal</span>
+                      <span className="font-semibold text-gray-800">₹{order.subtotal?.toLocaleString('en-IN')}.00</span>
+                    </div>
+                    {order.couponDiscount > 0 && (
+                      <div className="flex justify-between text-green-600 font-bold">
+                        <span>Coupon Discount</span>
+                        <span>-₹{order.couponDiscount?.toLocaleString('en-IN')}.00</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between text-gray-600">
+                      <span>Delivery Charge</span>
+                      <span className="font-semibold text-gray-800">
+                        {order.shippingCharge === 0 ? 'FREE' : `₹${order.shippingCharge}.00`}
+                      </span>
+                    </div>
+                    <div className="border-t border-gray-200 pt-2 flex justify-between text-sm font-black text-[#2563eb]">
+                      <span>Grand Total</span>
+                      <span>₹{order.totalAmount?.toLocaleString('en-IN')}.00</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Modal Bottom Footer with Download / Print Button */}
+              <div className="flex items-center justify-between p-4 px-6 border-t border-gray-100 bg-gray-50/80">
+                <button
+                  onClick={() => setShowInvoiceModal(false)}
+                  className="px-4 py-2.5 rounded-xl border border-gray-200 text-xs font-bold text-gray-600 hover:bg-gray-100 transition"
+                >
+                  Close
+                </button>
+                
+                <button
+                  onClick={() => {
+                    setShowInvoiceModal(false);
+                    printInvoice();
+                  }}
+                  className="flex items-center gap-2 text-xs font-bold text-white px-5 py-2.5 rounded-xl transition shadow-md hover:opacity-95"
+                  style={{ background: 'linear-gradient(135deg, #2563EB 0%, #06B6D4 100%)' }}
+                >
+                  <FiDownload className="text-sm" /> Download Invoice
+                </button>
+              </div>
             </motion.div>
           </div>
         )}

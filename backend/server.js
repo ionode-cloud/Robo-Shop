@@ -5,6 +5,9 @@ const cors = require('cors');
 const morgan = require('morgan');
 const connectDB = require('./config/db');
 
+const helmet = require('helmet');
+const rateLimit = require('express-rate-limit');
+
 // ── Connect to MongoDB ──
 connectDB().then(() => {
   const seedData = require('./config/seed');
@@ -12,6 +15,25 @@ connectDB().then(() => {
 });
 
 const app = express();
+
+// ── Security Headers & Middleware ──
+app.use(helmet({
+  crossOriginResourcePolicy: { policy: "cross-origin" },
+  contentSecurityPolicy: false,
+}));
+
+// Rate limiter for authentication routes (prevents brute-force credential attacks)
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes window
+  max: 20, // max 20 login/register requests per IP per 15 mins
+  message: { success: false, message: 'Too many authentication attempts from this IP. Please try again after 15 minutes.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+app.use('/api/auth/login', authLimiter);
+app.use('/api/auth/register', authLimiter);
+app.use('/api/auth/admin/login', authLimiter);
 
 // Serve uploaded files statically
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
@@ -85,9 +107,21 @@ app.use('/api/delivery-settings', require('./routes/deliverySettingsRoutes'));
 app.use('/api/couriers', require('./routes/courierRoutes'));
 app.use('/api/payment', require('./routes/paymentRoutes'));
 
+const cluster = require('cluster');
+
 // ── Health Check ──
 app.get('/api/health', (req, res) => {
-  res.json({ success: true, message: '🤖 Robo-Shop API is running', env: process.env.NODE_ENV });
+  res.json({
+    success: true,
+    message: '🤖 Robo-Shop API is running',
+    env: process.env.NODE_ENV,
+    loadBalancing: {
+      isClusterWorker: cluster.isWorker,
+      workerPid: process.pid,
+      masterPid: cluster.isWorker ? process.ppid : process.pid,
+      mode: cluster.isWorker ? 'Multi-Core Cluster Load Balanced' : 'Single Instance'
+    }
+  });
 });
 
 // ── 404 Handler ──

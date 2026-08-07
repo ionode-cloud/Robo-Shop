@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   FiUser, FiShoppingBag, FiMapPin, FiHeart, FiLogOut, FiEdit2, FiCheck, FiUploadCloud, FiMail, FiPhone, FiLock,
   FiChevronDown, FiChevronUp, FiDownload, FiHome, FiBriefcase, FiMoreHorizontal, FiPlus, FiNavigation, FiLoader, FiTrash2, FiRotateCcw,
-  FiAlertTriangle, FiTruck, FiXCircle
+  FiAlertTriangle, FiTruck, FiXCircle, FiFileText, FiX
 } from 'react-icons/fi';
 import api, { getMediaUrl } from '../lib/api';
 import { handleUserLogoutSession } from '../lib/authSession';
@@ -27,6 +27,7 @@ export default function Profile() {
   const [loadingOrders, setLoadingOrders] = useState(false);
   const [loadingProfile, setLoadingProfile] = useState(true);
   const [expandedOrderId, setExpandedOrderId] = useState(null);
+  const [viewingInvoiceOrder, setViewingInvoiceOrder] = useState(null);
   const [addresses, setAddresses] = useState([]);
   const [showAddForm, setShowAddForm] = useState(false);
   const [editingIdx, setEditingIdx] = useState(null);
@@ -444,45 +445,58 @@ export default function Profile() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 py-10">
-      <div className="container-custom max-w-6xl">
-        <div className="flex flex-col md:flex-row gap-8 items-start">
+    <div className="min-h-screen bg-gray-50 py-0 sm:py-6 px-0 sm:px-4 md:px-6 w-full">
+      <div className="w-full max-w-full sm:max-w-6xl mx-auto">
+        <div className="flex flex-col md:flex-row gap-0 md:gap-8 items-stretch md:items-start w-full">
           
-          {/* ── LEFT SIDEBAR NAVIGATION ── */}
-          <aside className="w-full md:w-64 shrink-0 bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden p-4">
+          {/* ── RESPONSIVE SIDEBAR / NAVIGATION ── */}
+          <aside className="w-full md:w-64 shrink-0 bg-white rounded-none sm:rounded-2xl border-x-0 border-t-0 sm:border border-gray-100 shadow-sm overflow-hidden p-4 sm:p-5">
             {/* User overview block */}
-            <div className="flex flex-col items-center text-center pb-5 mb-5 border-b border-gray-100">
-              <div className="relative group w-20 h-20 rounded-full bg-gradient-to-br from-primary-500 to-primary-700 text-white font-bold flex items-center justify-center text-2xl shadow-md overflow-hidden mb-3">
-                {avatar ? (
-                  <img src={getMediaUrl(avatar)} alt="Profile avatar" className="w-full h-full object-cover" />
-                ) : (
-                  user?.fullName?.[0]?.toUpperCase() || 'U'
-                )}
-                
-                {/* Upload Hover Overlay */}
-                <div
-                  onClick={() => fileInputRef.current?.click()}
-                  className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center text-white text-[10px] font-bold cursor-pointer"
-                >
-                  <FiUploadCloud className="text-base mb-0.5" />
-                  <span>Update</span>
+            <div className="flex md:flex-col items-center justify-between md:justify-center text-left md:text-center pb-3.5 md:pb-5 mb-3.5 md:mb-5 border-b border-gray-100 gap-3">
+              <div className="flex items-center md:flex-col gap-3 md:gap-0">
+                <div className="relative group w-14 h-14 sm:w-20 sm:h-20 rounded-full bg-gradient-to-br from-primary-500 to-primary-700 text-white font-bold flex items-center justify-center text-xl sm:text-2xl shadow-md overflow-hidden shrink-0 md:mb-3">
+                  {avatar ? (
+                    <img src={getMediaUrl(avatar)} alt="Profile avatar" className="w-full h-full object-cover" />
+                  ) : (
+                    user?.fullName?.[0]?.toUpperCase() || 'U'
+                  )}
+                  
+                  {/* Upload Hover Overlay */}
+                  <div
+                    onClick={() => fileInputRef.current?.click()}
+                    className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center text-white text-[9px] sm:text-[10px] font-bold cursor-pointer"
+                  >
+                    <FiUploadCloud className="text-sm sm:text-base mb-0.5" />
+                    <span>Update</span>
+                  </div>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    ref={fileInputRef}
+                    onChange={handleAvatarUpload}
+                    className="hidden"
+                  />
                 </div>
-                <input
-                  type="file"
-                  accept="image/*"
-                  ref={fileInputRef}
-                  onChange={handleAvatarUpload}
-                  className="hidden"
-                />
+
+                <div className="min-w-0">
+                  {uploading && <p className="text-[10px] text-primary-600 animate-pulse font-bold mb-0.5">Uploading...</p>}
+                  <h3 className="font-display font-black text-gray-800 text-sm sm:text-base truncate max-w-[180px] sm:max-w-full">{user?.fullName}</h3>
+                  <p className="text-gray-400 text-xs truncate max-w-[180px] sm:max-w-full">{user?.email}</p>
+                </div>
               </div>
 
-              {uploading && <p className="text-[10px] text-primary-600 animate-pulse font-bold mb-1">Uploading Image...</p>}
-              <h3 className="font-display font-black text-gray-800 text-sm">{user?.fullName}</h3>
-              <p className="text-gray-400 text-xs truncate max-w-full">{user?.email}</p>
+              {/* Mobile Sign Out Button */}
+              <button
+                onClick={handleLogout}
+                className="md:hidden flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-red-500 hover:bg-red-50 transition border border-red-100 shrink-0"
+              >
+                <FiLogOut className="text-xs" />
+                <span>Logout</span>
+              </button>
             </div>
 
-            {/* Sidebar menu items */}
-            <div className="space-y-1">
+            {/* Sidebar menu items - Swipeable horizontally on mobile */}
+            <div className="flex md:flex-col overflow-x-auto gap-1.5 pb-1 md:pb-0 scrollbar-none">
               {TABS.map(tab => {
                 const Icon = tab.icon;
                 const isSelected = activeTab === tab.id;
@@ -490,13 +504,13 @@ export default function Profile() {
                   <button
                     key={tab.id}
                     onClick={() => setSearchParams({ tab: tab.id })}
-                    className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-semibold transition ${
+                    className={`flex items-center gap-2 sm:gap-3 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition shrink-0 whitespace-nowrap md:w-full ${
                       isSelected
                         ? 'bg-primary-600 text-white shadow-md'
-                        : 'text-gray-600 hover:bg-gray-50 hover:text-primary-600'
+                        : 'text-gray-600 bg-gray-50 md:bg-transparent hover:bg-gray-100 md:hover:bg-gray-50 hover:text-primary-600'
                     }`}
                   >
-                    <Icon className="text-base" />
+                    <Icon className="text-sm sm:text-base shrink-0" />
                     <span>{tab.label}</span>
                   </button>
                 );
@@ -504,7 +518,7 @@ export default function Profile() {
 
               <button
                 onClick={handleLogout}
-                className="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-semibold text-red-500 hover:bg-red-50 transition mt-4 border-t border-gray-50 pt-4"
+                className="hidden md:flex w-full items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-semibold text-red-500 hover:bg-red-50 transition mt-4 border-t border-gray-50 pt-4"
               >
                 <FiLogOut className="text-base" />
                 <span>Sign Out</span>
@@ -513,7 +527,7 @@ export default function Profile() {
           </aside>
 
           {/* ── RIGHT PANEL CONTENT ── */}
-          <main className="flex-1 bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden p-6 md:p-8 min-w-0">
+          <main className="flex-1 w-full bg-white rounded-none sm:rounded-2xl border-x-0 border-b-0 sm:border border-gray-100 shadow-sm overflow-hidden p-4 sm:p-6 md:p-8 min-w-0">
             {msg.text && (
               <div className={`mb-5 p-3 rounded-lg text-xs font-semibold border ${
                 msg.type === 'success' ? 'bg-green-50 border-green-200 text-green-700' : 'bg-red-50 border-red-200 text-red-700'
@@ -650,7 +664,7 @@ export default function Profile() {
                                 onClick={() => toggleOrderExpand(order._id)}
                                 className="flex justify-between items-center flex-wrap gap-4 p-5 bg-gray-50/70 hover:bg-gray-50 border-b border-gray-100 cursor-pointer select-none"
                               >
-                                <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 flex-1">
+                                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5 sm:gap-4 flex-1">
                                   <div>
                                     <span className="text-[10px] text-gray-400 font-bold uppercase block tracking-wider mb-0.5">Order Reference</span>
                                     <span className="font-mono text-xs font-bold text-primary-600">{order.orderNumber || `RoBo-IND-${order._id.slice(-6).toUpperCase()}`}</span>
@@ -936,18 +950,18 @@ export default function Profile() {
                                       </div>
 
                                       {/* ── ACTION BUTTONS ── */}
-                                      <div className="flex flex-wrap gap-3 pt-3 border-t border-gray-100 justify-end">
+                                      <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 pt-3 border-t border-gray-100 justify-end w-full">
                                         <button
-                                          onClick={() => downloadInvoice(order)}
-                                          className="flex items-center gap-2 text-xs font-bold text-gray-600 border border-gray-200 px-4 py-2.5 rounded-lg hover:bg-gray-50 transition"
+                                          onClick={() => setViewingInvoiceOrder(order)}
+                                          className="w-full sm:w-auto flex items-center justify-center gap-2 text-xs font-bold text-[#2563eb] border border-[#2563eb]/30 bg-blue-50/50 px-4 py-2.5 rounded-lg hover:bg-blue-100/50 transition"
                                         >
-                                          <FiDownload /> Download Invoice
+                                          <FiFileText className="text-sm" /> View Invoice
                                         </button>
 
                                         {['Placed', 'Confirmed'].includes(order.orderStatus) && (
                                           <button
                                             onClick={() => handleCancelOrder(order._id)}
-                                            className="flex items-center gap-2 text-xs font-bold text-red-600 border border-red-100 bg-red-50/30 px-4 py-2.5 rounded-lg hover:bg-red-50 transition"
+                                            className="w-full sm:w-auto flex items-center justify-center gap-2 text-xs font-bold text-red-600 border border-red-100 bg-red-50/30 px-4 py-2.5 rounded-lg hover:bg-red-50 transition"
                                           >
                                             ✕ Cancel Order
                                           </button>
@@ -956,7 +970,7 @@ export default function Profile() {
                                         {order.orderStatus === 'Delivered' && !order.returnRejectReason && (
                                           <button
                                             onClick={() => triggerReturnFlow(order._id)}
-                                            className="flex items-center gap-2 text-xs font-bold text-amber-600 border border-amber-100 bg-amber-50/30 px-4 py-2.5 rounded-lg hover:bg-amber-50 transition"
+                                            className="w-full sm:w-auto flex items-center justify-center gap-2 text-xs font-bold text-amber-600 border border-amber-100 bg-amber-50/30 px-4 py-2.5 rounded-lg hover:bg-amber-50 transition"
                                           >
                                             ↺ Return Order
                                           </button>
@@ -1106,10 +1120,10 @@ export default function Profile() {
                                         {/* Actions */}
                                         <div className="flex justify-end pt-2 border-t border-gray-100">
                                           <button
-                                            onClick={() => downloadInvoice(order)}
-                                            className="flex items-center gap-2 text-xs font-bold text-gray-600 border border-gray-200 px-4 py-2.5 rounded-lg hover:bg-gray-50 transition"
+                                            onClick={() => setViewingInvoiceOrder(order)}
+                                            className="flex items-center gap-2 text-xs font-bold text-[#2563eb] border border-[#2563eb]/30 bg-blue-50/50 px-4 py-2.5 rounded-lg hover:bg-blue-100/50 transition"
                                           >
-                                            <FiDownload /> Download Invoice
+                                            <FiFileText className="text-sm" /> View Invoice
                                           </button>
                                         </div>
                                       </div>
@@ -1404,6 +1418,157 @@ export default function Profile() {
                   </button>
                 </div>
               </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+      {/* ── INVOICE VIEW MODAL ── */}
+      <AnimatePresence>
+        {viewingInvoiceOrder && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 20 }}
+              className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden border border-gray-100"
+            >
+              {/* Modal Top Bar */}
+              <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 bg-gray-50/80">
+                <div className="flex items-center gap-2">
+                  <FiFileText className="text-[#2563eb] text-lg" />
+                  <h3 className="font-display font-black text-gray-800 text-base">
+                    Order Invoice <span className="text-xs font-mono text-[#2563eb]">#{viewingInvoiceOrder.orderNumber || `RoBo-IND-${viewingInvoiceOrder._id.slice(-6).toUpperCase()}`}</span>
+                  </h3>
+                </div>
+                <button
+                  onClick={() => setViewingInvoiceOrder(null)}
+                  className="w-8 h-8 rounded-full bg-white text-gray-400 hover:text-red-500 hover:bg-red-50 flex items-center justify-center transition border border-gray-200 shadow-sm"
+                >
+                  <FiX className="text-base" />
+                </button>
+              </div>
+
+              {/* Scrollable Printable Bill Content */}
+              <div className="p-6 overflow-y-auto flex-1 space-y-6 text-gray-800">
+                {/* Header Branding */}
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-5 border-b border-gray-200">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ background: 'linear-gradient(135deg, #2563EB 0%, #06B6D4 100%)' }}>
+                        <span className="text-white font-black text-xs">⚡</span>
+                      </div>
+                      <span className="font-display font-black text-xl text-[#0F172A]">
+                        Robo<span className="text-[#2563eb]">-Shop</span>
+                      </span>
+                    </div>
+                    <p className="text-xs text-gray-500 mt-1 font-medium">India's Trusted IoT & Robotics Component Store</p>
+                    <p className="text-[11px] text-gray-400">Email: support@robo-shop.in | GSTIN: 29AAAAA0000A1Z5</p>
+                  </div>
+                  <div className="text-left sm:text-right bg-blue-50/60 p-3 rounded-xl border border-blue-100 min-w-[180px]">
+                    <span className="text-[10px] font-bold text-blue-600 uppercase tracking-widest block">Tax Invoice</span>
+                    <p className="font-mono text-sm font-bold text-gray-800 mt-0.5">#{viewingInvoiceOrder.orderNumber || `RoBo-IND-${viewingInvoiceOrder._id.slice(-6).toUpperCase()}`}</p>
+                    <p className="text-xs text-gray-500">Date: {new Date(viewingInvoiceOrder.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
+                  </div>
+                </div>
+
+                {/* Customer & Order Metadata */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                  <div className="bg-gray-50 p-4 rounded-xl border border-gray-100">
+                    <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block mb-1">Billed & Shipped To</span>
+                    {typeof viewingInvoiceOrder.shippingAddress === 'object' && viewingInvoiceOrder.shippingAddress ? (
+                      <div className="space-y-1 font-medium text-gray-700">
+                        <p className="font-bold text-gray-900 text-sm">{viewingInvoiceOrder.shippingAddress.fullName}</p>
+                        <p>📞 {viewingInvoiceOrder.shippingAddress.mobile}</p>
+                        <p className="leading-relaxed">{viewingInvoiceOrder.shippingAddress.addressLine}</p>
+                        <p>{viewingInvoiceOrder.shippingAddress.city}, {viewingInvoiceOrder.shippingAddress.state} - <strong>{viewingInvoiceOrder.shippingAddress.pincode}</strong></p>
+                      </div>
+                    ) : (
+                      <p className="font-medium text-gray-700">{viewingInvoiceOrder.shippingAddress || 'No address provided'}</p>
+                    )}
+                  </div>
+
+                  <div className="bg-gray-50 p-4 rounded-xl border border-gray-100 space-y-2 font-medium">
+                    <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block mb-1">Payment & Order Details</span>
+                    <div className="flex justify-between">
+                      <span className="text-gray-500">Payment Status:</span>
+                      <span className="font-bold text-gray-800">{viewingInvoiceOrder.paymentStatus}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-gray-500">Payment Method:</span>
+                      <span className="font-bold text-gray-800">{viewingInvoiceOrder.paymentMethod}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-gray-500">Order Status:</span>
+                      <span className="font-bold text-blue-600">{viewingInvoiceOrder.orderStatus}</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Items Table */}
+                <div>
+                  <h4 className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-2">Order Items</h4>
+                  <div className="border border-gray-200 rounded-xl overflow-hidden text-xs">
+                    <table className="w-full text-left border-collapse">
+                      <thead className="bg-gray-50 text-gray-600 font-bold border-b border-gray-200">
+                        <tr>
+                          <th className="p-3">Item Description</th>
+                          <th className="p-3 text-center">Unit Price</th>
+                          <th className="p-3 text-center">Qty</th>
+                          <th className="p-3 text-right">Total</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-gray-100">
+                        {viewingInvoiceOrder.items?.map((item, idx) => (
+                          <tr key={idx}>
+                            <td className="p-3 font-semibold text-gray-800">{item.name}</td>
+                            <td className="p-3 text-center text-gray-600">₹{item.price?.toLocaleString('en-IN')}</td>
+                            <td className="p-3 text-center font-bold">{item.quantity}</td>
+                            <td className="p-3 text-right font-bold text-gray-900">₹{(item.price * item.quantity)?.toLocaleString('en-IN')}.00</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* Totals Summary */}
+                <div className="flex justify-end pt-2">
+                  <div className="w-full sm:w-64 space-y-2 text-xs bg-gray-50/70 p-4 rounded-xl border border-gray-100">
+                    <div className="flex justify-between text-gray-600">
+                      <span>Subtotal</span>
+                      <span className="font-semibold text-gray-800">₹{viewingInvoiceOrder.subtotal?.toLocaleString('en-IN')}.00</span>
+                    </div>
+                    <div className="flex justify-between text-gray-600">
+                      <span>Delivery Charge</span>
+                      <span className="font-semibold text-gray-800">
+                        {viewingInvoiceOrder.shippingCharge === 0 ? 'FREE' : `₹${viewingInvoiceOrder.shippingCharge}.00`}
+                      </span>
+                    </div>
+                    <div className="border-t border-gray-200 pt-2 flex justify-between text-sm font-black text-[#2563eb]">
+                      <span>Grand Total</span>
+                      <span>₹{viewingInvoiceOrder.totalAmount?.toLocaleString('en-IN')}.00</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Modal Bottom Footer with Download / Print Button */}
+              <div className="flex items-center justify-between p-4 px-6 border-t border-gray-100 bg-gray-50/80">
+                <button
+                  onClick={() => setViewingInvoiceOrder(null)}
+                  className="px-4 py-2.5 rounded-xl border border-gray-200 text-xs font-bold text-gray-600 hover:bg-gray-100 transition"
+                >
+                  Close
+                </button>
+                
+                <button
+                  onClick={() => downloadInvoice(viewingInvoiceOrder)}
+                  className="flex items-center gap-2 text-xs font-bold text-white px-5 py-2.5 rounded-xl transition shadow-md hover:opacity-95"
+                  style={{ background: 'linear-gradient(135deg, #2563EB 0%, #06B6D4 100%)' }}
+                >
+                  <FiDownload className="text-sm" /> Download Invoice
+                </button>
+              </div>
             </motion.div>
           </div>
         )}

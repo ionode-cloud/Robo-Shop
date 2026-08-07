@@ -181,6 +181,24 @@ export default function Home() {
   }, []);
 
   // Dynamic Site Config settings states
+  const [heroTag, setHeroTag] = useState('142 MAKERS CHECKED OUT IN THE LAST HOUR');
+  const [heroTitle, setHeroTitle] = useState('Everything your next build needs.');
+  const [heroDescription, setHeroDescription] = useState('Genuine ESP32, Arduino, sensors and robotics kits — sorted, bench-tested, and shipped within 24 hours from Bhubaneswar.');
+  const [searchPlaceholder, setSearchPlaceholder] = useState("Try 'servo motor' or 'OLED'...");
+  const [featurePill1, setFeaturePill1] = useState('50,000+ makers served');
+  const [featurePill2, setFeaturePill2] = useState('1-yr replacement warranty');
+  const [featurePill3, setFeaturePill3] = useState('COD available');
+  const [dealOfDay, setDealOfDay] = useState({
+    badge: '⚡ Deal of the day',
+    name: 'MPU6050 6-axis IMU Sensor',
+    price: 99,
+    oldPrice: 179,
+    discount: '45% OFF',
+    image: '/favicon.svg',
+    buttonText: 'ADD DEAL TO CART',
+    buttonLink: '/products'
+  });
+
   const [slides, setSlides] = useState(heroSlides);
   const [autoplaySpeed, setAutoplaySpeed] = useState(5000);
   const [rightPromoCards, setRightPromoCards] = useState(promoCards);
@@ -200,13 +218,19 @@ export default function Home() {
   const loadHomeData = async () => {
     setLoading(true);
     try {
-      const [catRes, featRes, newRes, bestRes, allProdRes, contentRes] = await Promise.all([
+      let contentRes;
+      try {
+        contentRes = await api.get('/admin/content/home');
+      } catch {
+        contentRes = await api.get('/content/home');
+      }
+
+      const [catRes, featRes, newRes, bestRes, allProdRes] = await Promise.all([
         api.get('/categories'),
         api.get('/products?featured=true&limit=30'),
         api.get('/products?isNew=true&limit=30'),
         api.get('/products?isBestOffer=true&limit=30'),
-        api.get('/products?limit=30'),
-        api.get('/admin/content/home')
+        api.get('/products?limit=30')
       ]);
 
       setCategories(catRes.data.categories || []);
@@ -220,38 +244,31 @@ export default function Home() {
       setRecentlyViewed(getRecentlyViewed());
 
       const dbHomeData = contentRes?.data?.data || {};
+      if (dbHomeData.heroTag) setHeroTag(dbHomeData.heroTag);
+      if (dbHomeData.heroTitle) setHeroTitle(dbHomeData.heroTitle);
+      if (dbHomeData.heroDescription) setHeroDescription(dbHomeData.heroDescription);
+      if (dbHomeData.searchPlaceholder) setSearchPlaceholder(dbHomeData.searchPlaceholder);
+      if (dbHomeData.featurePill1) setFeaturePill1(dbHomeData.featurePill1);
+      if (dbHomeData.featurePill2) setFeaturePill2(dbHomeData.featurePill2);
+      if (dbHomeData.featurePill3) setFeaturePill3(dbHomeData.featurePill3);
+      if (dbHomeData.dealOfDay) {
+        setDealOfDay({
+          badge: dbHomeData.dealOfDay.badge || '⚡ Deal of the day',
+          name: dbHomeData.dealOfDay.name || 'MPU6050 6-axis IMU Sensor',
+          price: dbHomeData.dealOfDay.price !== undefined ? dbHomeData.dealOfDay.price : 99,
+          oldPrice: dbHomeData.dealOfDay.oldPrice !== undefined ? dbHomeData.dealOfDay.oldPrice : 179,
+          discount: dbHomeData.dealOfDay.discount || '45% OFF',
+          image: dbHomeData.dealOfDay.image || '/favicon.svg',
+          buttonText: dbHomeData.dealOfDay.buttonText || 'ADD DEAL TO CART',
+          buttonLink: dbHomeData.dealOfDay.buttonLink || '/products'
+        });
+      }
+
       if (dbHomeData.slides && dbHomeData.slides.length > 0) {
         setSlides(dbHomeData.slides);
       }
       if (dbHomeData.autoplaySpeed) {
         setAutoplaySpeed(dbHomeData.autoplaySpeed);
-      }
-      if (dbHomeData.promoCards && dbHomeData.promoCards.length > 0) {
-        const mergedPromos = promoCards.map((staticPromo, index) => {
-          const dbPromo = dbHomeData.promoCards[index];
-          if (!dbPromo) return staticPromo;
-          return {
-            ...staticPromo,
-            title: dbPromo.title || staticPromo.title,
-            subtitle: dbPromo.subtitle || staticPromo.subtitle,
-            discount: dbPromo.discount || staticPromo.discount,
-            icon: dbPromo.icon || staticPromo.icon,
-            link: dbPromo.link || staticPromo.link,
-            bg: dbPromo.bg || staticPromo.bg
-          };
-        });
-        setRightPromoCards(mergedPromos);
-      }
-      if (dbHomeData.megaSale) {
-        setMegaSale({
-          tag: dbHomeData.megaSale.tag || '',
-          title: dbHomeData.megaSale.title || '',
-          description: dbHomeData.megaSale.description || '',
-          startDate: dbHomeData.megaSale.startDate || '2026-07-06T00:00:00',
-          endDate: dbHomeData.megaSale.endDate || '2026-12-31T23:59:59',
-          ctaText: dbHomeData.megaSale.ctaText || '',
-          ctaLink: dbHomeData.megaSale.ctaLink || ''
-        });
       }
     } catch (err) {
       console.error('Failed to load home page data:', err);
@@ -298,17 +315,17 @@ export default function Home() {
               {/* Makers Tag */}
               <div className="inline-flex items-center gap-1.5 text-[10px] font-mono font-bold tracking-wider px-3 py-1.5 rounded-full bg-sky-50 text-sky-700 border border-sky-100 shadow-xs uppercase">
                 <span className="w-1.5 h-1.5 rounded-full bg-sky-500 animate-pulse shrink-0" />
-                142 Makers checked out in the last hour
+                {heroTag || '142 Makers checked out in the last hour'}
               </div>
 
               {/* Heading */}
               <h1 className="font-sans font-black text-3xl sm:text-4xl md:text-5xl lg:text-6xl text-gray-900 leading-tight tracking-tight">
-                Everything your <span className="text-[#005274]">next build</span> needs.
+                {heroTitle || 'Everything your next build needs.'}
               </h1>
 
               {/* Description */}
               <p className="text-gray-500 text-sm sm:text-base leading-relaxed max-w-xl">
-                Genuine ESP32, Arduino, sensors and robotics kits — sorted, bench-tested, and shipped within 24 hours from Bhubaneswar.
+                {heroDescription || 'Genuine ESP32, Arduino, sensors and robotics kits — sorted, bench-tested, and shipped within 24 hours from Bhubaneswar.'}
               </p>
 
               {/* Search Bar */}
@@ -333,7 +350,7 @@ export default function Home() {
                         setShowHeroSuggestions(true);
                       }}
                       onFocus={() => setShowHeroSuggestions(true)}
-                      placeholder="Try 'servo motor' or 'OLED'..."
+                      placeholder={searchPlaceholder || "Try 'servo motor' or 'OLED'..."}
                       className="w-full bg-transparent border-none text-xs sm:text-sm text-gray-800 focus:outline-none py-2 sm:py-2.5"
                     />
                   </div>
@@ -416,40 +433,45 @@ export default function Home() {
 
               {/* Maker Badges */}
               <div className="flex flex-wrap items-center gap-2 pt-1">
-                <span className="text-[10px] font-medium text-gray-500 bg-white/80 border border-gray-200 px-3 py-1.5 rounded-full shadow-xs flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                  50,000+ makers served
-                </span>
-                <span className="text-[10px] font-medium text-gray-500 bg-white/80 border border-gray-200 px-3 py-1.5 rounded-full shadow-xs flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                  1-yr replacement warranty
-                </span>
-                <span className="text-[10px] font-medium text-gray-500 bg-white/80 border border-gray-200 px-3 py-1.5 rounded-full shadow-xs flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                  COD available
-                </span>
+                {featurePill1 && (
+                  <span className="text-[10px] font-medium text-gray-500 bg-white/80 border border-gray-200 px-3 py-1.5 rounded-full shadow-xs flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                    {featurePill1}
+                  </span>
+                )}
+                {featurePill2 && (
+                  <span className="text-[10px] font-medium text-gray-500 bg-white/80 border border-gray-200 px-3 py-1.5 rounded-full shadow-xs flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                    {featurePill2}
+                  </span>
+                )}
+                {featurePill3 && (
+                  <span className="text-[10px] font-medium text-gray-500 bg-white/80 border border-gray-200 px-3 py-1.5 rounded-full shadow-xs flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                    {featurePill3}
+                  </span>
+                )}
               </div>
             </div>
 
             {/* Right Column: Deal of the Day Box — hidden on mobile, shown lg+ */}
             <div className="hidden lg:flex lg:col-span-5 justify-center lg:justify-end">
               {(() => {
-                const dealProduct = bestOffers[0] || {
-                  _id: '64d2b27dfc13ae32a8000101',
-                  name: 'MPU6050 6-axis IMU Sensor',
-                  price: 99,
-                  oldPrice: 179,
-                  image: '/favicon.svg'
+                const dealItem = {
+                  name: dealOfDay.name || 'MPU6050 6-axis IMU Sensor',
+                  price: dealOfDay.price !== undefined ? dealOfDay.price : 99,
+                  oldPrice: dealOfDay.oldPrice !== undefined ? dealOfDay.oldPrice : 179,
+                  image: dealOfDay.image || '/favicon.svg'
                 };
-                const dealDiscount = dealProduct.oldPrice ? Math.round(((dealProduct.oldPrice - dealProduct.price) / dealProduct.oldPrice) * 100) : 45;
+                const dealDiscountText = dealOfDay.discount || `${dealItem.oldPrice ? Math.round(((dealItem.oldPrice - dealItem.price) / dealItem.oldPrice) * 100) : 45}% OFF`;
 
                 const handleAddDealToCart = (e) => {
                   e.preventDefault();
                   e.stopPropagation();
-                  dispatch(addToCart({ ...dealProduct, quantity: 1 }));
+                  dispatch(addToCart({ ...dealItem, quantity: 1 }));
                   dispatch(openDrawer());
                   window.dispatchEvent(new CustomEvent('showToast', {
-                    detail: { type: 'success', message: `Added '${dealProduct.name}' to cart.` }
+                    detail: { type: 'success', message: `Added '${dealItem.name}' to cart.` }
                   }));
                 };
 
@@ -462,16 +484,16 @@ export default function Home() {
                       {/* Top Header Row */}
                       <div className="flex items-center justify-between mb-4">
                         <span className="inline-flex items-center gap-1 text-[9px] font-mono font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-white/10 text-white border border-white/5">
-                          ⚡ Deal of the day
+                          {dealOfDay.badge || '⚡ Deal of the day'}
                         </span>
                       </div>
 
                       {/* Centered Circle Product Image Frame */}
                       <div className="relative w-36 h-36 mx-auto rounded-full bg-white/10 flex items-center justify-center p-3 mb-4 shadow-inner border border-white/10 overflow-hidden">
-                        <Link to={`/products/${dealProduct._id || dealProduct.id}`} className="w-full h-full flex items-center justify-center">
+                        <Link to={dealOfDay.buttonLink || '/products'} className="w-full h-full flex items-center justify-center">
                           <img
-                            src={getMediaUrl(dealProduct.image)}
-                            alt={dealProduct.name}
+                            src={getMediaUrl(dealItem.image)}
+                            alt={dealItem.name}
                             className="max-h-full max-w-full object-contain drop-shadow-md group-hover:scale-105 transition-transform duration-300"
                             onError={(e) => { e.target.src = '/favicon.svg'; }}
                           />
@@ -479,24 +501,24 @@ export default function Home() {
                       </div>
 
                       {/* Product Name */}
-                      <Link to={`/products/${dealProduct._id || dealProduct.id}`} className="block text-center hover:underline mb-2 shrink-0">
+                      <Link to={dealOfDay.buttonLink || '/products'} className="block text-center hover:underline mb-2 shrink-0">
                         <h3 className="font-sans font-bold text-white text-base leading-snug line-clamp-1">
-                          {dealProduct.name}
+                          {dealItem.name}
                         </h3>
                       </Link>
 
                       {/* Price display row */}
                       <div className="flex items-baseline justify-center gap-2 mb-4">
                         <span className="font-extrabold text-2xl text-white">
-                          ₹{dealProduct.price}
+                          ₹{dealItem.price}
                         </span>
-                        {dealProduct.oldPrice && (
+                        {dealItem.oldPrice > 0 && (
                           <span className="text-white/60 text-sm line-through font-mono">
-                            ₹{dealProduct.oldPrice}
+                            ₹{dealItem.oldPrice}
                           </span>
                         )}
                         <span className="bg-[#ffd54f] text-[#332200] font-mono font-black text-[9px] px-2 py-0.5 rounded-md uppercase tracking-wider">
-                          {dealDiscount}% OFF
+                          {dealDiscountText}
                         </span>
                       </div>
                     </div>
@@ -523,7 +545,7 @@ export default function Home() {
                       onClick={handleAddDealToCart}
                       className="w-full bg-white hover:bg-gray-100 text-[#0a5875] font-black text-xs uppercase tracking-wider py-3 rounded-2xl shadow-lg transition-all duration-200 active:scale-98 flex items-center justify-center"
                     >
-                      Add deal to cart
+                      {dealOfDay.buttonText || 'Add deal to cart'}
                     </button>
                   </div>
                 );

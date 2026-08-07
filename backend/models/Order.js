@@ -118,6 +118,10 @@ const orderSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+orderSchema.index({ user: 1, createdAt: -1 });
+orderSchema.index({ orderStatus: 1 });
+orderSchema.index({ paymentStatus: 1 });
+
 orderSchema.pre('save', function (next) {
   if (!this.orderNumber && this._id) {
     this.orderNumber = `RoBo-IND-${this._id.toString().slice(-6).toUpperCase()}`;

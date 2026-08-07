@@ -4,7 +4,7 @@ const { emitUpdate } = require('../config/socket');
 // Save a contact submission (Public)
 exports.saveContact = async (req, res) => {
   try {
-    const { name, email, subject, message } = req.body;
+    const { name, email, phone, subject, message } = req.body;
     if (!name || !email || !subject || !message) {
       return res.status(400).json({ success: false, message: 'All fields are required' });
     }
@@ -12,6 +12,7 @@ exports.saveContact = async (req, res) => {
     const contact = await Contact.create({
       name,
       email,
+      phone: phone || '',
       subject,
       message,
     });

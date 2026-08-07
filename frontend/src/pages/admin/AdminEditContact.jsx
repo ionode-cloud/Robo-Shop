@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FiSave, FiInfo, FiMail, FiPhone, FiMapPin, FiClock, FiRefreshCw, FiNavigation, FiPlus, FiTrash2, FiHelpCircle } from 'react-icons/fi';
 import AdminHeader from '../../components/admin/AdminHeader';
+import PagesManagementTabs from '../../components/admin/PagesManagementTabs';
 import api from '../../lib/api';
 
 const AUTH = () => ({ Authorization: `Bearer ${localStorage.getItem('admin_token')}` });
@@ -36,11 +37,16 @@ export default function AdminEditContact() {
   const fetchContactContent = async () => {
     setLoading(true);
     try {
-      const { data } = await api.get('/admin/content/contact');
-      const info = data.data || {};
-      setHeroTag(info.heroTag || '');
-      setHeroTitle(info.heroTitle || '');
-      setHeroDescription(info.heroDescription || '');
+      let res;
+      try {
+        res = await api.get('/admin/content/contact');
+      } catch {
+        res = await api.get('/content/contact');
+      }
+      const info = res?.data?.data || {};
+      setHeroTag(info.heroTag || '📞 GET IN TOUCH');
+      setHeroTitle(info.heroTitle || 'Contact Us | Support Desk');
+      setHeroDescription(info.heroDescription || 'Have questions about product details, bulk orders, or order status? Send us a message and our technical support team will reach back within 24 hours.');
       setPhone(info.phone || '+91 98765 43210');
       setPhoneSubtitle(info.phoneSubtitle || 'Mon–Sat, 9AM – 6PM IST');
       setEmail(info.email || 'support@robo-shop.in');
@@ -49,7 +55,7 @@ export default function AdminEditContact() {
       setAddressSubtitle(info.addressSubtitle || 'Patrapada, Bhubaneswar, Odisha 751019');
       setBusinessHours(info.businessHours || 'Mon – Sat: 9AM – 6PM');
       setBusinessHoursSubtitle(info.businessHoursSubtitle || 'Sunday: Closed');
-      const loadedEmbed = info.mapEmbedUrl || 'https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3742.8!2d85.7602!3d20.2456!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x0%3A0x0!2zMjDCsDE0JzQ0LjIiTiA8NcKwNDUnMzYuNyJF!5e0!3m2!1sen!2sin!4v1234567890';
+      const loadedEmbed = info.mapEmbedUrl || 'https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3742.8!2d85.7602!3d20.2456!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x0%3A0x0!2zMjDCsDE0JzQ0LjIiTiA4NcKwNDUnMzYuNyJF!5e0!3m2!1sen!2sin!4v1234567890';
       const loadedLink = info.mapLink || 'https://maps.app.goo.gl/5ggK61jueqPAkobG9';
       setMapEmbedUrl(loadedEmbed);
       setMapLink(loadedLink);
@@ -65,7 +71,7 @@ export default function AdminEditContact() {
         { question: 'How to check product compatibility?', answer: 'Detailed datasheets, wiring diagrams, and sample codes are available on each product description page. If you need assistance, please contact our support team.' }
       ]);
     } catch (err) {
-      notify(err.response?.data?.message || 'Failed to fetch contact configurations', 'error');
+      console.error('Failed to fetch contact configurations:', err);
     } finally {
       setLoading(false);
     }
@@ -174,6 +180,8 @@ export default function AdminEditContact() {
       </AnimatePresence>
 
       <div className="flex-1 p-6 w-full">
+        <PagesManagementTabs />
+        
         {loading ? (
           <div className="flex items-center justify-center py-32">
             <div className="w-10 h-10 border-2 border-blue-200 border-t-blue-500 rounded-full animate-spin" />

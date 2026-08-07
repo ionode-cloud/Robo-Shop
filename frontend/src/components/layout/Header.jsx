@@ -11,6 +11,7 @@ import { MdElectricBolt } from 'react-icons/md';
 import { selectCartCount, openDrawer } from '../../store/cartSlice';
 import { selectWishlistCount } from '../../store/wishlistSlice';
 import api, { getMediaUrl } from '../../lib/api';
+import { getSocket } from '../../lib/socket';
 import { handleUserLogoutSession } from '../../lib/authSession';
 
 const navItems = [
@@ -60,6 +61,8 @@ export default function Header({ onAuthOpen }) {
   const [expandedMobileCat, setExpandedMobileCat] = useState(null);
 
   // Header dynamic settings
+  const [announcement, setAnnouncement] = useState('⚡ Welcome to Robo-Shop! Free shipping on orders above ₹999 • COD available • 1-year replacement warranty');
+  const [marqueeSpeed, setMarqueeSpeed] = useState(25);
   const [email, setEmail] = useState('support@robo-shop.in');
   const [phone, setPhone] = useState('+91 98765 43210');
 
@@ -113,18 +116,36 @@ export default function Header({ onAuthOpen }) {
     } catch {}
   };
 
-  useEffect(() => {
-    const fetchHeaderData = async () => {
+  const fetchHeaderData = async () => {
+    try {
+      let res;
       try {
-        const { data } = await api.get('/content/header');
-        const info = data.data || {};
-        if (info.email) setEmail(info.email);
-        if (info.phone) setPhone(info.phone);
-      } catch (err) {
-        console.error('Failed to load header content:', err);
+        res = await api.get('/admin/content/header');
+      } catch {
+        res = await api.get('/content/header');
+      }
+      const info = res?.data?.data || {};
+      if (info.announcement) setAnnouncement(info.announcement);
+      if (info.marqueeSpeed) setMarqueeSpeed(info.marqueeSpeed);
+      if (info.email) setEmail(info.email);
+      if (info.phone) setPhone(info.phone);
+    } catch (err) {
+      console.error('Failed to load header content:', err);
+    }
+  };
+
+  useEffect(() => {
+    fetchHeaderData();
+    const socket = getSocket();
+    const handleUpdate = (payload) => {
+      if (!payload || payload.key === 'header') {
+        fetchHeaderData();
       }
     };
-    fetchHeaderData();
+    socket.on('site_content_update', handleUpdate);
+    return () => {
+      socket.off('site_content_update', handleUpdate);
+    };
   }, []);
 
   // Debounced desktop live search
@@ -271,40 +292,38 @@ export default function Header({ onAuthOpen }) {
         {/* ── TOP BAR ── */}
         <div className="bg-[#0a5875] text-white py-1.5 px-3 sm:px-4 text-[11px] flex items-center justify-between border-b border-white/5 w-full">
           {/* Marquee */}
-          <div className="flex-1 mr-2 sm:mr-4 overflow-hidden flex select-none relative h-4">
-            <div className="animate-marquee flex gap-6 sm:gap-8 shrink-0 pr-6 sm:pr-8">
-              <span>🔧 Free shipping above ₹999</span>
-              <span>•</span>
-              <span>COD available on all orders</span>
-              <span>•</span>
-              <span>Same-day dispatch before 2 PM</span>
-              <span>•</span>
-              <span>50,000+ makers trust Robo-Shop</span>
-              <span>•</span>
-              <span>1-year replacement warranty</span>
-              <span>•</span>
-            </div>
-            <div className="animate-marquee flex gap-6 sm:gap-8 shrink-0 pr-6 sm:pr-8" aria-hidden="true">
-              <span>🔧 Free shipping above ₹999</span>
-              <span>•</span>
-              <span>COD available on all orders</span>
-              <span>•</span>
-              <span>Same-day dispatch before 2 PM</span>
-              <span>•</span>
-              <span>50,000+ makers trust Robo-Shop</span>
-              <span>•</span>
-              <span>1-year replacement warranty</span>
-              <span>•</span>
-            </div>
-          </div>
+          {(() => {
+            const displayAnnouncement = (announcement || '').replace(/[\r\n]+/g, ' • ').trim();
+            return (
+              <div className="flex-1 mr-2 sm:mr-4 overflow-hidden flex select-none relative h-5 items-center">
+                <div
+                  className="animate-marquee flex gap-8 shrink-0 min-w-full items-center whitespace-nowrap"
+                  style={{ animationDuration: `${marqueeSpeed || 25}s` }}
+                >
+                  <span className="whitespace-nowrap inline-block text-[11px] font-medium">{displayAnnouncement}</span>
+                </div>
+                <div
+                  className="animate-marquee flex gap-8 shrink-0 min-w-full items-center whitespace-nowrap"
+                  aria-hidden="true"
+                  style={{ animationDuration: `${marqueeSpeed || 25}s` }}
+                >
+                  <span className="whitespace-nowrap inline-block text-[11px] font-medium">{displayAnnouncement}</span>
+                </div>
+              </div>
+            );
+          })()}
           {/* Right contact - hidden on xs, visible sm+ */}
           <div className="hidden sm:flex items-center gap-3 shrink-0 text-[10px]">
-            <a href="tel:+919853583228" className="flex items-center gap-1 hover:text-white/80 transition">
-              📞 +91 98535 83228
-            </a>
-            <a href="mailto:support@robogenesis.in" className="flex items-center gap-1 hover:text-white/80 transition">
-              ✉ support@robogenesis.in
-            </a>
+            {phone && (
+              <a href={`tel:${phone}`} className="flex items-center gap-1 hover:text-white/80 transition">
+                📞 {phone}
+              </a>
+            )}
+            {email && (
+              <a href={`mailto:${email}`} className="flex items-center gap-1 hover:text-white/80 transition">
+                ✉ {email}
+              </a>
+            )}
           </div>
         </div>
 

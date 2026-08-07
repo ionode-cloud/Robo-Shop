@@ -275,58 +275,6 @@ export default function AdminSidebar({ user, onLogout }) {
               </div>
             </div>
           </div>
-        </div>
-
-        {/* SECTION 4: CONTENT & USERS */}
-        <div className="space-y-1">
-          <p className="text-[10px] font-black text-gray-400 tracking-widest uppercase px-3 mb-2">Content &amp; Access</p>
-
-          <div>
-            <button
-              type="button"
-              onClick={() => setUserViewOpen(!userViewOpen)}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 group ${
-                location.pathname === '/admin/edit-home' ||
-                location.pathname === '/admin/edit-about' ||
-                location.pathname === '/admin/edit-contact' ||
-                location.pathname === '/admin/edit-header-footer'
-                  ? 'text-primary-600 bg-primary-50/80 border border-primary-100/60'
-                  : 'text-gray-600 hover:text-primary-600 hover:bg-blue-50/60'
-              }`}
-            >
-              <FiEye className="text-base shrink-0" />
-              <span className="flex-1 text-left">Pages Management</span>
-              <FiChevronDown className={`text-xs transition-transform duration-300 ${userViewOpen ? 'rotate-180' : ''}`} />
-            </button>
-
-            <div
-              className="overflow-hidden transition-all duration-300"
-              style={{ maxHeight: userViewOpen ? '200px' : '0', opacity: userViewOpen ? 1 : 0 }}
-            >
-              <div className="mt-1 pl-3.5 ml-3 space-y-1 border-l-2 border-gray-100">
-                {[
-                  { to: '/admin/edit-home', label: 'Home Page' },
-                  { to: '/admin/edit-about', label: 'About Page' },
-                  { to: '/admin/edit-contact', label: 'Contact Page Editor' },
-                  { to: '/admin/edit-header-footer', label: 'Header & Footer' },
-                ].map(sub => {
-                  const isSubActive = location.pathname === sub.to;
-                  return (
-                    <NavLink
-                      key={sub.to}
-                      to={sub.to}
-                      className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                        isSubActive ? 'text-white shadow-sm' : 'text-gray-600 hover:text-primary-600 hover:bg-blue-50/60'
-                      }`}
-                      style={isSubActive ? activeGrad : {}}
-                    >
-                      <span>{sub.label}</span>
-                    </NavLink>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
 
           <NavLink
             to="/admin/contact"
@@ -338,7 +286,38 @@ export default function AdminSidebar({ user, onLogout }) {
             style={({ isActive }) => (isActive ? activeGrad : {})}
           >
             <FiMail className="text-base shrink-0" />
-            <span className="flex-1">B2B Contacts</span>
+            <span className="flex-1">Bulk Order</span>
+            <FiChevronRight className="text-xs opacity-0 group-hover:opacity-60 transition-opacity" />
+          </NavLink>
+        </div>
+
+        {/* SECTION 4: CONTENT & USERS */}
+        <div className="space-y-1">
+          <p className="text-[10px] font-black text-gray-400 tracking-widest uppercase px-3 mb-2">Content &amp; Access</p>
+
+          <NavLink
+            to="/admin/edit-home"
+            className={({ isActive }) =>
+              `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 group ${
+                location.pathname === '/admin/edit-home' ||
+                location.pathname === '/admin/edit-about' ||
+                location.pathname === '/admin/edit-contact' ||
+                location.pathname === '/admin/edit-header-footer'
+                  ? 'text-white shadow-md shadow-blue-500/20'
+                  : 'text-gray-600 hover:text-primary-600 hover:bg-blue-50/60'
+              }`
+            }
+            style={({ isActive }) =>
+              location.pathname === '/admin/edit-home' ||
+              location.pathname === '/admin/edit-about' ||
+              location.pathname === '/admin/edit-contact' ||
+              location.pathname === '/admin/edit-header-footer'
+                ? activeGrad
+                : {}
+            }
+          >
+            <FiEye className="text-base shrink-0" />
+            <span className="flex-1">Pages Management</span>
             <FiChevronRight className="text-xs opacity-0 group-hover:opacity-60 transition-opacity" />
           </NavLink>
 

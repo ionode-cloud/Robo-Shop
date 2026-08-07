@@ -117,6 +117,7 @@ export default function Contact() {
       const payload = {
         name: form.name,
         email: form.email,
+        phone: form.phone,
         subject: `[BULK ORDER] ${form.subject}`,
         message: `Mobile Number: ${form.phone}\n\n${form.message}`
       };

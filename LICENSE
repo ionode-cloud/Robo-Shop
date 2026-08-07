@@ -1,0 +1,58 @@
+================================================================================
+          PROPRIETARY SOFTWARE & UI/UX STRICT COPYRIGHT LICENSE
+================================================================================
+Copyright (c) 2026 Robo-Shop Tech Center / Robo-Shop Ltd. All Rights Reserved.
+
+CONFIDENTIAL & PROPRIETARY DOCUMENT.
+
+NOTICE TO ALL USERS, DEVELOPERS, AND THIRD PARTIES:
+This entire project repository and software application, including without limitation:
+  1. All Source Code (JavaScript, React, Node.js, Express, HTML5, CSS3, TailwindCSS).
+  2. All User Interface (UI) and User Experience (UX) Designs, Layouts, and Specs.
+  3. Visual Artworks, Color Palettes, Iconography, Animations, and Micro-interactions.
+  4. Database Schemas, API Endpoint Logics, Algorithms, and Architecture.
+  5. Trademarks, Logos, Brand Assets, and Product Documentation.
+(collectively, the "Proprietary Work") are the exclusive intellectual property of 
+Robo-Shop Tech Center ("Owner").
+
+--------------------------------------------------------------------------------
+1. STRICT PROHIBITION ON COPYING AND CLONING (ALL RIGHTS RESERVED)
+--------------------------------------------------------------------------------
+No part of this Proprietary Work may be copied, cloned, reproduced, duplicated,
+republished, distributed, sublicensed, rented, sold, reverse-engineered, decompiled,
+or transmitted in any form or by any means (electronic, mechanical, photocopying,
+recording, or otherwise) without the prior explicit written permission of the Owner.
+
+--------------------------------------------------------------------------------
+2. UI/UX "LOOK AND FEEL" PROTECTION & ANTI-CLONING CLAUSE
+--------------------------------------------------------------------------------
+The distinctive visual presentation, aesthetic design, user interface layout, 
+component structures, micro-animations, glassmorphism elements, and user experience
+flows of Robo-Shop are proprietary trade dress and protected copyright assets. 
+Creating derivative works, "look-alike" websites, template copies, or clone applications
+emulating this UI/UX design is strictly forbidden under law.
+
+--------------------------------------------------------------------------------
+3. DMCA TAKEDOWN NOTICES & COPYRIGHT STRIKE ENFORCEMENT
+--------------------------------------------------------------------------------
+The Owner actively monitors public repositories, website deployments, domain registries,
+and cloud hosts (including GitHub, GitLab, Vercel, Netlify, AWS, Render, DigitalOcean, etc.).
+
+Any unauthorized copy, clone, public mirror, or theft of this codebase or its UI/UX
+will trigger immediate legal enforcement, including:
+  a) Formal DMCA Takedown Notices and Copyright Strikes issued to domain registrars,
+     hosting providers, and repository platforms.
+  b) Immediate domain blocking, repository takedowns, and account suspensions.
+  c) Pursuit of civil lawsuits for statutory damages, lost profits, punitive damages,
+     and full recovery of attorney fees under applicable Copyright Laws.
+
+--------------------------------------------------------------------------------
+4. NO OPEN-SOURCE OR PUBLIC LICENSE
+--------------------------------------------------------------------------------
+This repository is NOT open-source software. Granting access to view, review, or
+clone this repository for evaluation or pair programming does NOT constitute a waiver
+of intellectual property rights, nor does it grant any license or right to use, run,
+deploy, or modify the code for public, personal, educational, or commercial use.
+
+For licensing permissions or business inquiries, contact: legal@robo-shop.in
+================================================================================

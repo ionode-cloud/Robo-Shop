@@ -39,6 +39,11 @@ const sendToken = (user, statusCode, res) => {
   res.status(statusCode).json({ success: true, token, user });
 };
 
+/* ── Helper Email Validator ── */
+const isValidEmail = (email) => {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+};
+
 /* ── POST /api/auth/register ── */
 const register = async (req, res) => {
   try {
@@ -48,14 +53,33 @@ const register = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Please provide name, email and password' });
     }
 
-    const existing = await User.findOne({ email });
+    const cleanEmail = String(email).trim().toLowerCase();
+    const cleanPassword = String(password);
+
+    if (!isValidEmail(cleanEmail)) {
+      return res.status(400).json({ success: false, message: 'Please provide a valid email address' });
+    }
+
+    if (cleanPassword.length < 6) {
+      return res.status(400).json({ success: false, message: 'Password must be at least 6 characters long' });
+    }
+
+    const existing = await User.findOne({ email: cleanEmail });
     if (existing) {
       return res.status(400).json({ success: false, message: 'Email already registered' });
     }
 
-    const user = await User.create({ fullName, email, mobile, password });
+    const user = await User.create({
+      fullName: String(fullName).trim(),
+      email: cleanEmail,
+      mobile: String(mobile || '').trim(),
+      password: cleanPassword
+    });
     sendToken(user, 201, res);
   } catch (error) {
+    if (error.code === 11000) {
+      return res.status(400).json({ success: false, message: 'This email or mobile number is already registered' });
+    }
     res.status(500).json({ success: false, message: error.message });
   }
 };
@@ -69,8 +93,11 @@ const login = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Please provide email and password' });
     }
 
-    const user = await User.findOne({ email }).select('+password');
-    if (!user || !(await user.comparePassword(password))) {
+    const cleanEmail = String(email).trim().toLowerCase();
+    const cleanPassword = String(password);
+
+    const user = await User.findOne({ email: cleanEmail }).select('+password');
+    if (!user || !(await user.comparePassword(cleanPassword))) {
       return res.status(401).json({ success: false, message: 'Invalid email or password' });
     }
 
@@ -93,8 +120,11 @@ const adminLogin = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Please provide email and password' });
     }
 
-    const user = await User.findOne({ email, role: 'admin' }).select('+password');
-    if (!user || !(await user.comparePassword(password))) {
+    const cleanEmail = String(email).trim().toLowerCase();
+    const cleanPassword = String(password);
+
+    const user = await User.findOne({ email: cleanEmail, role: 'admin' }).select('+password');
+    if (!user || !(await user.comparePassword(cleanPassword))) {
       return res.status(401).json({ success: false, message: 'Invalid admin credentials' });
     }
 
@@ -145,6 +175,9 @@ const updateProfile = async (req, res) => {
 
     res.status(200).json({ success: true, user });
   } catch (error) {
+    if (error.code === 11000) {
+      return res.status(400).json({ success: false, message: 'This email or mobile number is already registered to another account' });
+    }
     res.status(500).json({ success: false, message: error.message });
   }
 };
@@ -172,11 +205,9 @@ const googleLogin = async (req, res) => {
     const decoded = await getGoogleUserInfo(accessToken);
     const { sub: googleId, email, name: fullName, picture: avatar } = decoded;
 
-    if (!email) {
-      return res.status(400).json({ success: false, message: 'Google account does not have an email address' });
-    }
+    const cleanEmail = String(email).trim().toLowerCase();
 
-    let user = await User.findOne({ email });
+    let user = await User.findOne({ email: cleanEmail });
 
     if (user) {
       // Link Google ID if not already linked
@@ -200,7 +231,7 @@ const googleLogin = async (req, res) => {
       // Create user
       user = await User.create({
         fullName,
-        email,
+        email: cleanEmail,
         googleId,
         avatar,
         authProvider: 'google',

@@ -75,4 +75,9 @@ userSchema.methods.comparePassword = async function (candidatePassword) {
   return await bcrypt.compare(candidatePassword, this.password);
 };
 
-module.exports = mongoose.model('User', userSchema);
+const User = mongoose.model('User', userSchema);
+
+// Drop legacy non-sparse unique index on mobile_1 if present in MongoDB
+User.collection.dropIndex('mobile_1').catch(() => {});
+
+module.exports = User;

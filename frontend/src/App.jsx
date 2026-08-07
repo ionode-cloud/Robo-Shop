@@ -58,7 +58,6 @@ const AdminDeliveryFees = React.lazy(() => import('./pages/admin/AdminDeliveryFe
 const AdminDiscounts = React.lazy(() => import('./pages/admin/AdminDiscounts'));
 const AdminContact = React.lazy(() => import('./pages/admin/AdminContact'));
 const AdminEditHome = React.lazy(() => import('./pages/admin/AdminEditHome'));
-const AdminEditAbout = React.lazy(() => import('./pages/admin/AdminEditAbout'));
 const AdminEditContact = React.lazy(() => import('./pages/admin/AdminEditContact'));
 const AdminEditHeaderFooter = React.lazy(() => import('./pages/admin/AdminEditHeaderFooter'));
 const AdminDeliverySettings = React.lazy(() => import('./pages/admin/AdminDeliverySettings'));
@@ -424,11 +423,6 @@ function App() {
                 <Route path="/admin/edit-home" element={
                   <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
                     <AdminEditHome />
-                  </AdminLayout>
-                } />
-                <Route path="/admin/edit-about" element={
-                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
-                    <AdminEditAbout />
                   </AdminLayout>
                 } />
                 <Route path="/admin/edit-contact" element={

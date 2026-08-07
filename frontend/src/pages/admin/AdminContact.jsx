@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { FiSearch, FiTrash2, FiMail, FiCalendar, FiUser, FiEye, FiX } from 'react-icons/fi';
+import { FiSearch, FiTrash2, FiMail, FiCalendar, FiUser, FiPhone, FiEye, FiX } from 'react-icons/fi';
 import AdminHeader from '../../components/admin/AdminHeader';
 import api from '../../lib/api';
 import { getSocket } from '../../lib/socket';
@@ -19,13 +19,22 @@ export default function AdminContact() {
     setTimeout(() => setToast(null), 3500);
   };
 
+  const getMobileNumber = (c) => {
+    if (c.phone) return c.phone;
+    if (c.message && c.message.includes('Mobile Number:')) {
+      const match = c.message.match(/Mobile Number:\s*([^\n\r]+)/i);
+      if (match && match[1]) return match[1].trim();
+    }
+    return '';
+  };
+
   const fetchContacts = async () => {
     setLoading(true);
     try {
       const { data } = await api.get('/contact', { headers: AUTH() });
       setContacts(data.contacts || []);
     } catch (err) {
-      notify(err.response?.data?.message || 'Failed to load contact submissions', 'error');
+      notify(err.response?.data?.message || 'Failed to load bulk order requests', 'error');
     } finally {
       setLoading(false);
     }
@@ -43,29 +52,34 @@ export default function AdminContact() {
   }, []);
 
   const handleDelete = async (id) => {
-    if (!window.confirm('Are you sure you want to delete this message?')) return;
+    if (!window.confirm('Are you sure you want to delete this submission?')) return;
     try {
       await api.delete(`/contact/${id}`, { headers: AUTH() });
-      notify('Message deleted successfully');
+      notify('Submission deleted successfully');
       setContacts(prev => prev.filter(c => c._id !== id));
       if (selectedMessage?._id === id) {
         setSelectedMessage(null);
       }
     } catch (err) {
-      notify(err.response?.data?.message || 'Failed to delete message', 'error');
+      notify(err.response?.data?.message || 'Failed to delete submission', 'error');
     }
   };
 
-  const filteredContacts = contacts.filter(c =>
-    c.name.toLowerCase().includes(search.toLowerCase()) ||
-    c.email.toLowerCase().includes(search.toLowerCase()) ||
-    c.subject.toLowerCase().includes(search.toLowerCase()) ||
-    c.message.toLowerCase().includes(search.toLowerCase())
-  );
+  const filteredContacts = contacts.filter(c => {
+    const mob = getMobileNumber(c);
+    const q = search.toLowerCase();
+    return (
+      c.name.toLowerCase().includes(q) ||
+      c.email.toLowerCase().includes(q) ||
+      mob.toLowerCase().includes(q) ||
+      c.subject.toLowerCase().includes(q) ||
+      c.message.toLowerCase().includes(q)
+    );
+  });
 
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col">
-      <AdminHeader title="Contact Submissions" />
+      <AdminHeader title="Bulk Order Inquiries" />
 
       {/* Toast Alert */}
       <AnimatePresence>
@@ -83,12 +97,12 @@ export default function AdminContact() {
         )}
       </AnimatePresence>
 
-      <div className="flex-1 p-6 max-w-6xl mx-auto w-full">
+      <div className="flex-1 p-4 sm:p-6 w-full">
         {/* Statistics and Toolbar */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
           <div className="flex items-center gap-4">
             <div className="bg-white px-4 py-2 rounded-2xl border border-gray-100 shadow-sm flex items-center gap-2">
-              <span className="text-gray-400 font-medium text-sm">Total Submissions:</span>
+              <span className="text-gray-400 font-medium text-sm">Total Bulk Order Inquiries:</span>
               <strong className="text-primary-600 text-base font-bold">{contacts.length}</strong>
             </div>
             {search && (
@@ -102,7 +116,7 @@ export default function AdminContact() {
             <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm" />
             <input
               className="w-full pl-9 pr-4 py-2.5 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-200 focus:border-blue-400 transition-all shadow-sm"
-              placeholder="Search by name, email, message..."
+              placeholder="Search name, mobile, email, message..."
               value={search}
               onChange={e => setSearch(e.target.value)}
             />
@@ -120,20 +134,21 @@ export default function AdminContact() {
               <FiMail className="text-3xl" />
             </div>
             <p className="font-semibold text-gray-600">
-              {search ? 'No messages match your search filter' : 'No contact messages yet'}
+              {search ? 'No requests match your search filter' : 'No bulk order inquiries yet'}
             </p>
             <p className="text-xs text-gray-400 mt-1">
-              {search ? 'Try adjusting your search terms' : 'Submissions from the front-end Contact Us form will appear here'}
+              {search ? 'Try adjusting your search terms' : 'Quotations and bulk order requests submitted from the front-end will appear here'}
             </p>
           </div>
         ) : (
-          <div className="bg-white rounded-3xl border border-gray-100 shadow-sm overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left">
+          <div className="bg-white rounded-3xl border border-gray-100 shadow-sm overflow-hidden w-full">
+            <div className="overflow-x-auto w-full">
+              <table className="w-full border-collapse text-left min-w-[850px]">
                 <thead>
                   <tr className="bg-gray-50/75 border-b border-gray-100 text-xs font-bold text-gray-500 uppercase tracking-wider">
                     <th className="p-4 pl-6">Date</th>
                     <th className="p-4">Sender</th>
+                    <th className="p-4">Mobile No</th>
                     <th className="p-4">Subject</th>
                     <th className="p-4">Message Snippet</th>
                     <th className="p-4 pr-6 text-right">Actions</th>
@@ -141,64 +156,80 @@ export default function AdminContact() {
                 </thead>
                 <tbody className="divide-y divide-gray-100 text-sm text-gray-700">
                   <AnimatePresence initial={false}>
-                    {filteredContacts.map(c => (
-                      <motion.tr
-                        key={c._id}
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        className="hover:bg-gray-50/50 transition-colors"
-                      >
-                        <td className="p-4 pl-6 whitespace-nowrap text-xs text-gray-400">
-                          <div className="flex items-center gap-1.5">
-                            <FiCalendar className="shrink-0" />
-                            {new Date(c.createdAt).toLocaleDateString(undefined, {
-                              month: 'short',
-                              day: 'numeric',
-                              year: 'numeric',
-                            })}
-                          </div>
-                        </td>
-                        <td className="p-4">
-                          <div>
-                            <div className="font-bold text-gray-800 flex items-center gap-1">
-                              <FiUser className="text-gray-400 text-xs shrink-0" />
-                              {c.name}
+                    {filteredContacts.map(c => {
+                      const mob = getMobileNumber(c);
+                      return (
+                        <motion.tr
+                          key={c._id}
+                          initial={{ opacity: 0 }}
+                          animate={{ opacity: 1 }}
+                          exit={{ opacity: 0 }}
+                          className="hover:bg-gray-50/50 transition-colors"
+                        >
+                          <td className="p-4 pl-6 whitespace-nowrap text-xs text-gray-400">
+                            <div className="flex items-center gap-1.5">
+                              <FiCalendar className="shrink-0" />
+                              {new Date(c.createdAt).toLocaleDateString(undefined, {
+                                month: 'short',
+                                day: 'numeric',
+                                year: 'numeric',
+                              })}
                             </div>
-                            <a
-                              href={`mailto:${c.email}`}
-                              className="text-xs text-blue-500 hover:underline block mt-0.5"
-                            >
-                              {c.email}
-                            </a>
-                          </div>
-                        </td>
-                        <td className="p-4 font-semibold text-gray-800 max-w-[150px] truncate">
-                          {c.subject}
-                        </td>
-                        <td className="p-4 text-gray-500 max-w-[250px] truncate">
-                          {c.message}
-                        </td>
-                        <td className="p-4 pr-6 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-2">
-                            <button
-                              onClick={() => setSelectedMessage(c)}
-                              className="p-2 rounded-xl bg-blue-50 text-blue-600 hover:bg-blue-100 transition-colors"
-                              title="Read Message"
-                            >
-                              <FiEye className="text-sm" />
-                            </button>
-                            <button
-                              onClick={() => handleDelete(c._id)}
-                              className="p-2 rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100 transition-colors"
-                              title="Delete Message"
-                            >
-                              <FiTrash2 className="text-sm" />
-                            </button>
-                          </div>
-                        </td>
-                      </motion.tr>
-                    ))}
+                          </td>
+                          <td className="p-4 whitespace-nowrap">
+                            <div>
+                              <div className="font-bold text-gray-800 flex items-center gap-1">
+                                <FiUser className="text-gray-400 text-xs shrink-0" />
+                                {c.name}
+                              </div>
+                              <a
+                                href={`mailto:${c.email}`}
+                                className="text-xs text-blue-500 hover:underline block mt-0.5"
+                              >
+                                {c.email}
+                              </a>
+                            </div>
+                          </td>
+                          <td className="p-4 whitespace-nowrap">
+                            {mob ? (
+                              <a
+                                href={`tel:${mob.replace(/\s+/g, '')}`}
+                                className="text-xs font-mono font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 px-2.5 py-1 rounded-lg border border-emerald-100/80 inline-flex items-center gap-1.5 transition-colors"
+                              >
+                                <FiPhone className="text-emerald-500 text-xs shrink-0" />
+                                {mob}
+                              </a>
+                            ) : (
+                              <span className="text-xs text-gray-400 font-mono">—</span>
+                            )}
+                          </td>
+                          <td className="p-4 font-semibold text-gray-800 max-w-[180px] truncate">
+                            {c.subject}
+                          </td>
+                          <td className="p-4 text-gray-500 max-w-[300px] truncate">
+                            {c.message}
+                          </td>
+                          <td className="p-4 pr-6 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-2">
+                              <button
+                                onClick={() => setSelectedMessage(c)}
+                                className="p-2 rounded-xl bg-blue-50 text-blue-600 hover:bg-blue-100 transition-colors"
+                                title="Read Message Detail"
+                              >
+                                <FiEye className="text-sm" />
+                              </button>
+                              <button
+                                onClick={() => handleDelete(c._id)}
+                                className="p-2 rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100 transition-colors"
+                                title="Delete Message"
+                              >
+                                <FiTrash2 className="text-sm" />
+                              </button>
+                            </div>
+                          </td>
+                        </motion.tr>
+                      );
+                    })}
                   </AnimatePresence>
                 </tbody>
               </table>
@@ -221,7 +252,7 @@ export default function AdminContact() {
                 <div className="flex items-center gap-2 text-primary-600">
                   <FiMail className="text-lg" />
                   <h3 className="font-display font-bold text-gray-800 text-base">
-                    Contact Message Detail
+                    Bulk Order Inquiry Detail
                   </h3>
                 </div>
                 <button
@@ -248,14 +279,30 @@ export default function AdminContact() {
                   </div>
                 </div>
 
-                <div>
-                  <span className="text-gray-400 font-semibold block text-xs uppercase">Email Address</span>
-                  <a
-                    href={`mailto:${selectedMessage.email}`}
-                    className="font-semibold text-blue-600 hover:underline text-sm mt-0.5 inline-block"
-                  >
-                    {selectedMessage.email}
-                  </a>
+                <div className="grid grid-cols-2 gap-4 text-xs">
+                  <div>
+                    <span className="text-gray-400 font-semibold block uppercase">Email Address</span>
+                    <a
+                      href={`mailto:${selectedMessage.email}`}
+                      className="font-semibold text-blue-600 hover:underline text-sm mt-0.5 inline-block"
+                    >
+                      {selectedMessage.email}
+                    </a>
+                  </div>
+                  <div>
+                    <span className="text-gray-400 font-semibold block uppercase">Mobile Number</span>
+                    {getMobileNumber(selectedMessage) ? (
+                      <a
+                        href={`tel:${getMobileNumber(selectedMessage).replace(/\s+/g, '')}`}
+                        className="font-semibold font-mono text-emerald-700 hover:underline text-sm mt-0.5 inline-flex items-center gap-1"
+                      >
+                        <FiPhone className="text-emerald-500 text-xs" />
+                        {getMobileNumber(selectedMessage)}
+                      </a>
+                    ) : (
+                      <span className="text-gray-400 font-mono text-xs mt-0.5 block">—</span>
+                    )}
+                  </div>
                 </div>
 
                 <div>
@@ -278,7 +325,7 @@ export default function AdminContact() {
                   onClick={() => handleDelete(selectedMessage._id)}
                   className="px-4 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 font-semibold text-xs transition-colors flex items-center gap-1.5"
                 >
-                  <FiTrash2 /> Delete Submision
+                  <FiTrash2 /> Delete Submission
                 </button>
                 <button
                   onClick={() => setSelectedMessage(null)}

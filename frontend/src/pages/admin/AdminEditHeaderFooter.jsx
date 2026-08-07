@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FiSave, FiInfo, FiSliders, FiRefreshCw, FiFacebook, FiTwitter, FiGithub, FiYoutube, FiInstagram, FiLinkedin } from 'react-icons/fi';
 import AdminHeader from '../../components/admin/AdminHeader';
+import PagesManagementTabs from '../../components/admin/PagesManagementTabs';
 import api from '../../lib/api';
 
 const AUTH = () => ({ Authorization: `Bearer ${localStorage.getItem('admin_token')}` });
@@ -14,6 +15,7 @@ export default function AdminEditHeaderFooter() {
 
   // Header State
   const [announcement, setAnnouncement] = useState('');
+  const [marqueeSpeed, setMarqueeSpeed] = useState(25);
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
 
@@ -47,22 +49,31 @@ export default function AdminEditHeaderFooter() {
   const fetchContent = async () => {
     setLoading(true);
     try {
-      const [headerRes, footerRes] = await Promise.all([
-        api.get('/admin/content/header'),
-        api.get('/admin/content/footer')
-      ]);
+      let headerRes, footerRes;
+      try {
+        [headerRes, footerRes] = await Promise.all([
+          api.get('/admin/content/header'),
+          api.get('/admin/content/footer')
+        ]);
+      } catch {
+        [headerRes, footerRes] = await Promise.all([
+          api.get('/content/header'),
+          api.get('/content/footer')
+        ]);
+      }
 
-      const headerInfo = headerRes.data.data || {};
-      setAnnouncement(headerInfo.announcement || '');
+      const headerInfo = headerRes?.data?.data || {};
+      setAnnouncement(headerInfo.announcement || '⚡ Welcome to Robo-Shop! Free shipping on orders above ₹999 • COD available • 1-year replacement warranty');
+      setMarqueeSpeed(headerInfo.marqueeSpeed || 25);
       setEmail(headerInfo.email || 'support@robo-shop.in');
       setPhone(headerInfo.phone || '+91 98765 43210');
 
-      const footerInfo = footerRes.data.data || {};
-      setCopyright(footerInfo.copyright || '');
-      setDescription(footerInfo.description || '');
-      setAddress(footerInfo.address || '');
-      setFooterPhone(footerInfo.phone || '');
-      setFooterEmail(footerInfo.email || '');
+      const footerInfo = footerRes?.data?.data || {};
+      setCopyright(footerInfo.copyright || '© 2026 Robo-Shop. All Rights Reserved.');
+      setDescription(footerInfo.description || "India's premier online store for IoT components, microcontrollers, sensors, and robotics. Quality products delivered fast.");
+      setAddress(footerInfo.address || 'Plot 282/1998, 2nd Floor, Side of NH16, Near Aradhya Medicine Store, Patrapada, Bhubaneswar, Odisha 751019');
+      setFooterPhone(footerInfo.phone || '+91 98765 43210');
+      setFooterEmail(footerInfo.email || 'support@robo-shop.in');
       setFacebook(footerInfo.facebook || '');
       setTwitter(footerInfo.twitter || '');
       setInstagram(footerInfo.instagram || '');
@@ -70,14 +81,35 @@ export default function AdminEditHeaderFooter() {
       setLinkedin(footerInfo.linkedin || '');
       setPlaystore(footerInfo.playstore || '');
       setAppstore(footerInfo.appstore || '');
-      setNewsletterTitle(footerInfo.newsletterTitle || '');
-      setNewsletterSubtitle(footerInfo.newsletterSubtitle || '');
-      setCategoriesLinks(footerInfo.categoriesLinks || []);
-      setUsefulLinks(footerInfo.usefulLinks || []);
-      setCustomerServiceLinks(footerInfo.customerServiceLinks || []);
-      setBottomLinks(footerInfo.bottomLinks || []);
+      setNewsletterTitle(footerInfo.newsletterTitle || 'Subscribe to Our Newsletter');
+      setNewsletterSubtitle(footerInfo.newsletterSubtitle || 'Get the latest IoT project ideas, deals & tutorials in your inbox.');
+      setCategoriesLinks(footerInfo.categoriesLinks || [
+        { label: 'ESP32', path: '/products?category=ESP32' },
+        { label: 'Arduino', path: '/products?category=Arduino' },
+        { label: 'Sensors', path: '/products?category=Sensors' },
+        { label: 'Motors', path: '/products?category=Motors' },
+        { label: 'Displays', path: '/products?category=Displays' }
+      ]);
+      setUsefulLinks(footerInfo.usefulLinks || [
+        { label: 'Home', path: '/' },
+        { label: 'Products', path: '/products' },
+        { label: 'Bulk Order', path: '/contact' },
+        { label: 'Blog', path: '/#blog' }
+      ]);
+      setCustomerServiceLinks(footerInfo.customerServiceLinks || [
+        { label: 'Shipping Policy', path: '/shipping' },
+        { label: 'Returns & Refunds', path: '/returns' },
+        { label: 'Privacy Policy', path: '/privacy' },
+        { label: 'Terms of Service', path: '/terms' },
+        { label: 'Track Order', path: '/track' }
+      ]);
+      setBottomLinks(footerInfo.bottomLinks || [
+        { label: 'Privacy', path: '/privacy' },
+        { label: 'Terms', path: '/terms' },
+        { label: 'Sitemap', path: '/sitemap' }
+      ]);
     } catch (err) {
-      notify(err.response?.data?.message || 'Failed to fetch configurations', 'error');
+      console.error('Failed to fetch header & footer configurations:', err);
     } finally {
       setLoading(false);
     }
@@ -91,9 +123,10 @@ export default function AdminEditHeaderFooter() {
     e.preventDefault();
     setSaving(true);
     try {
+      const cleanedAnnouncement = announcement.replace(/[\r\n]+/g, ' • ').trim();
       await Promise.all([
         api.put('/admin/content/header', {
-          data: { announcement, email, phone }
+          data: { announcement: cleanedAnnouncement, marqueeSpeed: Number(marqueeSpeed) || 25, email, phone }
         }, { headers: AUTH() }),
         api.put('/admin/content/footer', {
           data: {
@@ -210,6 +243,8 @@ export default function AdminEditHeaderFooter() {
       </AnimatePresence>
 
       <div className="flex-1 p-6 w-full">
+        <PagesManagementTabs />
+        
         {loading ? (
           <div className="flex items-center justify-center py-32">
             <div className="w-10 h-10 border-2 border-blue-200 border-t-blue-500 rounded-full animate-spin" />
@@ -248,29 +283,114 @@ export default function AdminEditHeaderFooter() {
                 <div className="bg-white rounded-3xl border border-gray-100 p-6 shadow-sm space-y-5">
                   <div className="flex items-center gap-2 mb-2 text-primary-600 font-bold border-b border-gray-50 pb-3">
                     <FiInfo className="text-lg" />
-                    <h3 className="text-gray-800 text-base">Header Top Info Settings</h3>
+                    <h3 className="text-gray-800 text-base">Header Top Bar Settings</h3>
                   </div>
+
                   <div>
-                    <label className="text-xs font-semibold text-gray-500 uppercase">Gmail / Support Email</label>
-                    <input
-                      type="email"
-                      value={email}
-                      onChange={e => setEmail(e.target.value)}
+                    <label className="text-xs font-semibold text-gray-500 uppercase">Header Marquee Tag Announcement Text</label>
+                    <textarea
+                      rows={2}
+                      value={announcement}
+                      onChange={e => setAnnouncement(e.target.value)}
                       required
-                      className="w-full pl-3 pr-3 py-2 bg-gray-50/50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 mt-1 transition-all"
-                      placeholder="support@robo-shop.in"
+                      className="w-full pl-3 pr-3 py-2 bg-gray-50/50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 mt-1 transition-all resize-none font-medium"
+                      placeholder="e.g. 🔧 Free shipping above ₹999 • COD available on all orders • Same-day dispatch before 2 PM"
                     />
+                    <span className="text-[11px] text-gray-400 mt-1 block">
+                      This tag scrolls continuously in the top bar marquee of the header across all store pages.
+                    </span>
                   </div>
-                  <div>
-                    <label className="text-xs font-semibold text-gray-500 uppercase">Mobile Number</label>
-                    <input
-                      type="text"
-                      value={phone}
-                      onChange={e => setPhone(e.target.value)}
-                      required
-                      className="w-full pl-3 pr-3 py-2 bg-gray-50/50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 mt-1 transition-all"
-                      placeholder="+91 98765 43210"
-                    />
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="text-xs font-semibold text-gray-500 uppercase">Gmail / Support Email</label>
+                      <input
+                        type="email"
+                        value={email}
+                        onChange={e => setEmail(e.target.value)}
+                        required
+                        className="w-full pl-3 pr-3 py-2 bg-gray-50/50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 mt-1 transition-all"
+                        placeholder="support@robo-shop.in"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-gray-500 uppercase">Mobile Number</label>
+                      <input
+                        type="text"
+                        value={phone}
+                        onChange={e => setPhone(e.target.value)}
+                        required
+                        className="w-full pl-3 pr-3 py-2 bg-gray-50/50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 mt-1 transition-all font-mono"
+                        placeholder="+91 98765 43210"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Marquee Speed Settings */}
+                  <div className="border border-gray-100 bg-gray-50/40 p-4 rounded-2xl space-y-3">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-bold text-gray-700 uppercase tracking-wide">
+                        Marquee Scroll Animation Speed
+                      </label>
+                      <span className="text-xs font-mono font-bold text-blue-600 bg-blue-50 px-2.5 py-1 rounded-lg border border-blue-100">
+                        {marqueeSpeed} seconds / loop
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+                      <div>
+                        <label className="text-[10px] font-semibold text-gray-400 uppercase">Speed presets</label>
+                        <div className="flex gap-2 mt-1">
+                          <button
+                            type="button"
+                            onClick={() => setMarqueeSpeed(15)}
+                            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                              Number(marqueeSpeed) === 15
+                                ? 'bg-blue-600 text-white shadow-sm'
+                                : 'bg-white text-gray-700 border border-gray-200 hover:bg-gray-50'
+                            }`}
+                          >
+                            ⚡ Fast (15s)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setMarqueeSpeed(25)}
+                            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                              Number(marqueeSpeed) === 25
+                                ? 'bg-blue-600 text-white shadow-sm'
+                                : 'bg-white text-gray-700 border border-gray-200 hover:bg-gray-50'
+                            }`}
+                          >
+                            ⚖️ Normal (25s)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setMarqueeSpeed(40)}
+                            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                              Number(marqueeSpeed) === 40
+                                ? 'bg-blue-600 text-white shadow-sm'
+                                : 'bg-white text-gray-700 border border-gray-200 hover:bg-gray-50'
+                            }`}
+                          >
+                            🐢 Slow (40s)
+                          </button>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="text-[10px] font-semibold text-gray-400 uppercase">Or Custom Duration (seconds)</label>
+                        <input
+                          type="number"
+                          value={marqueeSpeed}
+                          onChange={e => setMarqueeSpeed(e.target.value)}
+                          min={5}
+                          max={120}
+                          required
+                          className="w-full pl-3 pr-3 py-1.5 bg-white border border-gray-200 rounded-xl text-xs font-mono focus:outline-none focus:ring-1 focus:ring-blue-400 mt-1"
+                          placeholder="e.g. 25"
+                        />
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>

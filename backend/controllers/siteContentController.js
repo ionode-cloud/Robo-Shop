@@ -4,9 +4,23 @@ const { emitUpdate } = require('../config/socket');
 // Default page configurations
 const DEFAULT_CONTENT = {
   home: {
-    heroTag: '🛠️ ROBOTICS & IoT CATALOG',
-    heroTitle: 'All Products | Maker Store',
-    heroDescription: 'Browse our complete range of high-performance microcontrollers, diagnostic modules, IoT adapters, robotics gears, and sensors.',
+    heroTag: '142 MAKERS CHECKED OUT IN THE LAST HOUR',
+    heroTitle: 'Everything your next build needs.',
+    heroDescription: 'Genuine ESP32, Arduino, sensors and robotics kits — sorted, bench-tested, and shipped within 24 hours from Bhubaneswar.',
+    searchPlaceholder: "Try 'servo motor' or 'OLED'...",
+    featurePill1: '50,000+ makers served',
+    featurePill2: '1-yr replacement warranty',
+    featurePill3: 'COD available',
+    dealOfDay: {
+      badge: '⚡ DEAL OF THE DAY',
+      name: 'MPU6050 6-axis IMU Sensor',
+      price: 99,
+      oldPrice: 179,
+      discount: '45% OFF',
+      image: '/favicon.svg',
+      buttonText: 'ADD DEAL TO CART',
+      buttonLink: '/products'
+    },
     autoplaySpeed: 5000,
     promoCards: [
       {
@@ -139,7 +153,8 @@ const DEFAULT_CONTENT = {
     ]
   },
   header: {
-    announcement: '⚡ Welcome to Robo-Shop! Free shipping on orders above ₹999',
+    announcement: '⚡ Welcome to Robo-Shop! Free shipping on orders above ₹999 • COD available • 1-year replacement warranty',
+    marqueeSpeed: 25,
     email: 'support@robo-shop.in',
     phone: '+91 98765 43210'
   },
