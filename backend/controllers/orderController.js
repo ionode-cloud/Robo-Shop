@@ -7,6 +7,30 @@ const CourierPartner = require('../models/CourierPartner');
 const { emitUpdate } = require('../config/socket');
 const { notifyCustomer } = require('../utils/notifier');
 
+/* Helper: Restore stock for cancelled/returned orders */
+const restoreOrderStock = async (order) => {
+  if (!order || !order.items || order.isStockRestored) return;
+  for (const item of order.items) {
+    const prodId = item.product?._id || item.product;
+    if (!prodId) continue;
+    const qty = Number(item.quantity) || 1;
+    const prod = await Product.findByIdAndUpdate(
+      prodId,
+      { $inc: { stockQty: qty } },
+      { new: true }
+    );
+    if (prod) {
+      if (prod.stockQty > 5) {
+        prod.stock = 'In Stock';
+      } else if (prod.stockQty > 0) {
+        prod.stock = 'Limited';
+      }
+      await prod.save();
+    }
+  }
+  order.isStockRestored = true;
+};
+
 /* ── POST /api/orders (User - Create Order) ── */
 const createOrder = async (req, res) => {
   try {
@@ -26,15 +50,7 @@ const createOrder = async (req, res) => {
         return res.status(400).json({ success: false, message: 'Product not found.' });
       }
 
-      // Requirement 1: Max 10 per product check
-      if (item.quantity > 10) {
-        return res.status(400).json({
-          success: false,
-          message: 'Maximum 10 units can be purchased per product.'
-        });
-      }
-
-      // Requirement 2 & 6: Out of stock or Insufficient stock check
+      // Out of stock or Insufficient stock check
       const currentStock = prod.stockQty !== undefined ? prod.stockQty : 0;
       if (currentStock <= 0 || prod.stock === 'Out of Stock') {
         return res.status(400).json({
@@ -317,6 +333,7 @@ const updateOrderStatus = async (req, res) => {
       if (cancellationReason || notes) {
         order.cancellationReason = cancellationReason || notes;
       }
+      await restoreOrderStock(order);
     } else if (orderStatus === 'Returned') {
       order.returnDate = new Date();
       order.returnRequestDate = order.returnRequestDate || new Date();
@@ -490,6 +507,7 @@ const updateUserOrderStatus = async (req, res) => {
         status: 'Cancelled',
         notes: 'Order cancelled by customer.'
       });
+      await restoreOrderStock(order);
     }
 
     if (status === 'Returned') {

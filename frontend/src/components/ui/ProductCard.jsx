@@ -37,7 +37,14 @@ export default function ProductCard({ product }) {
 
   const handleQtyChange = (newQty) => {
     if (isOutOfStock) return;
-    const qty = Math.max(1, Math.min(maxStock, newQty));
+    if (newQty > maxStock) {
+      window.dispatchEvent(new CustomEvent('showToast', {
+        detail: { type: 'error', message: `Only ${maxStock} units available in stock!` }
+      }));
+      setQuantity(maxStock);
+      return;
+    }
+    const qty = Math.max(1, newQty);
     setQuantity(qty);
   };
 

@@ -345,7 +345,14 @@ export default function ProductDetail() {
                 <div className="hidden sm:block">
                   {/* Availability */}
                   <p className="text-xs text-gray-700 font-medium mb-1">
-                    Availability: <span className="text-emerald-600 font-bold">In Stock</span>
+                    Availability:{' '}
+                    {isOutOfStock ? (
+                      <span className="text-red-600 font-bold">Out of Stock</span>
+                    ) : maxStock <= 10 ? (
+                      <span className="text-amber-600 font-bold">⚡ Limited Stock (Only {maxStock} left)</span>
+                    ) : (
+                      <span className="text-emerald-600 font-bold">In Stock ({maxStock} units available)</span>
+                    )}
                   </p>
 
                   {/* Bulk Orders Note */}
@@ -442,7 +449,10 @@ export default function ProductDetail() {
                         const num = parseInt(val, 10);
                         if (num > maxStock) {
                           setQuantity(maxStock);
-                          setQtyError(`Only ${maxStock} items available in stock.`);
+                          setQtyError(`Only ${maxStock} units available in stock! Cannot select ${num} units.`);
+                          window.dispatchEvent(new CustomEvent('showToast', {
+                            detail: { type: 'error', message: `Only ${maxStock} units available in stock!` }
+                          }));
                         } else {
                           setQuantity(num);
                           setQtyError('');
@@ -459,7 +469,10 @@ export default function ProductDetail() {
                       type="button"
                       onClick={() => {
                         if (Number(quantity) >= maxStock) {
-                          setQtyError(`Only ${maxStock} items available.`);
+                          setQtyError(`Only ${maxStock} units available in stock.`);
+                          window.dispatchEvent(new CustomEvent('showToast', {
+                            detail: { type: 'error', message: `Only ${maxStock} units available in stock!` }
+                          }));
                           return;
                         }
                         setQtyError('');

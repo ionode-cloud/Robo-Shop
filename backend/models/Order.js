@@ -113,7 +113,8 @@ const orderSchema = new mongoose.Schema(
       bankName: { type: String, default: '' },
       accountNumber: { type: String, default: '' },
       ifscCode: { type: String, default: '' }
-    }
+    },
+    isStockRestored: { type: Boolean, default: false }
   },
   { timestamps: true }
 );

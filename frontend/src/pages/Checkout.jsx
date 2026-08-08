@@ -591,11 +591,6 @@ export default function Checkout() {
     setPlacing(true);
     try {
       for (const item of items) {
-        if (item.quantity > 10) {
-          alert(`Maximum 10 units can be purchased per product ('${item.name}').`);
-          setPlacing(false);
-          return;
-        }
         if (item.stockQty !== undefined && item.quantity > item.stockQty) {
           alert(`Only ${item.stockQty} items are available in stock for '${item.name}'.`);
           setPlacing(false);
