@@ -48,6 +48,13 @@ function ProductModal({ product, onClose, onSave, defaultFilter }) {
       : []
   );
 
+  // Key Features textarea state (each line is a feature point)
+  const [featuresText, setFeaturesText] = useState(
+    product?.features && Array.isArray(product.features)
+      ? product.features.join('\n')
+      : (typeof product?.features === 'string' ? product.features : '')
+  );
+
   // Sides / Size variant array: [{ name, price, oldPrice, stockQty }]
   const [sidesList, setSidesList] = useState(
     product?.sides && product.sides.length > 0
@@ -157,9 +164,16 @@ function ProductModal({ product, onClose, onSave, defaultFilter }) {
           stockQty: s.stockQty !== undefined ? Number(s.stockQty) : 50
         }));
 
-      // Reassemble main image, gallery, videos, sides, and specs before submit
+      // Filter and format key features from textarea lines
+      const validFeatures = featuresText
+        .split('\n')
+        .map(f => f.trim().replace(/^[•\-\*\s]+/, ''))
+        .filter(Boolean);
+
+      // Reassemble main image, gallery, videos, sides, features, and specs before submit
       const updatedForm = {
         ...form,
+        features: validFeatures,
         sides: validSides,
         image: images[0] || '',
         gallery: images.slice(1),
@@ -538,6 +552,23 @@ function ProductModal({ product, onClose, onSave, defaultFilter }) {
                 <input type="checkbox" checked={form.isBestOffer} onChange={e=>f('isBestOffer',e.target.checked)} className="rounded border-gray-300 text-primary-600 focus:ring-primary-500/20" />
                 <span className="text-sm font-semibold text-gray-700">The Best Offer</span>
               </label>
+            </div>
+
+            {/* Key Features & Highlights Textarea */}
+            <div className="border-t border-gray-100 pt-6">
+              <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                <FiList className="text-primary-600" /> Features
+              </label>
+              <textarea
+                rows={5}
+                className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all resize-y leading-relaxed"
+                placeholder="Enter key features (one per line):&#10;• High efficiency power regulation&#10;• 5V-12V operating voltage range&#10;• ESD & Surge protected I/O pins"
+                value={featuresText}
+                onChange={(e) => setFeaturesText(e.target.value)}
+              />
+              <p className="text-[11px] text-gray-400 mt-1 font-medium">
+                Tip: Enter each feature or highlight point on a new line. They will automatically be displayed as bullet points.
+              </p>
             </div>
 
             {/* Dynamic Specifications builder */}

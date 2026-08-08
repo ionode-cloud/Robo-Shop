@@ -73,6 +73,10 @@ const productSchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    features: {
+      type: [String],
+      default: [],
+    },
     warranty: {
       type: String,
       default: '1 Year',

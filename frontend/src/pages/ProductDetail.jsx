@@ -360,7 +360,7 @@ export default function ProductDetail() {
                     For bulk orders or B2B inquiries, email us: <a href="mailto:support@robogenesis.in" className="text-[#005274] font-bold underline">support@robogenesis.in</a>
                   </p>
 
-                  {/* Key Features Numbered List */}
+                  {/* Product Specifications List */}
                   <div className="mb-4 sm:mb-5 space-y-1.5 text-xs text-gray-700 bg-gray-50/60 p-3 sm:p-4 rounded-2xl border border-gray-100">
                     {product.specs && Object.keys(product.specs).length > 0 ? (
                       Object.entries(product.specs).slice(0, 8).map(([key, val], idx) => (
@@ -370,10 +370,10 @@ export default function ProductDetail() {
                       ))
                     ) : (
                       <>
-                        <p className="font-medium"><strong className="text-gray-900 font-bold">1. DC Voltage Range:</strong> 2.000V / 20.00V / 200.0V / 600V</p>
-                        <p className="font-medium"><strong className="text-gray-900 font-bold">2. AC Voltage Range:</strong> 2.000V / 20.00V / 200.0V / 600V</p>
-                        <p className="font-medium"><strong className="text-gray-900 font-bold">3. Resistance Range:</strong> 200.0Ω / 20.00kΩ / 200.0kΩ / 2.000MΩ</p>
-                        <p className="font-medium"><strong className="text-gray-900 font-bold">4. Range Selection:</strong> Auto</p>
+                        <p className="font-medium"><strong className="text-gray-900 font-bold">1. Operating Voltage:</strong> 3.3V - 5V DC</p>
+                        <p className="font-medium"><strong className="text-gray-900 font-bold">2. Output Type:</strong> Digital / Analog Output</p>
+                        <p className="font-medium"><strong className="text-gray-900 font-bold">3. Detection Range:</strong> 2cm – 30cm (Adjustable)</p>
+                        <p className="font-medium"><strong className="text-gray-900 font-bold">4. Pinout Interface:</strong> VCC, GND, OUT</p>
                       </>
                     )}
                   </div>
@@ -538,7 +538,7 @@ export default function ProductDetail() {
         {/* ════ SPECIFICATIONS & TABS SECTION ════ */}
         <div className="bg-white rounded-3xl shadow-xs border border-gray-100 overflow-hidden mb-10">
           <div className="flex border-b border-gray-100 overflow-x-auto no-scrollbar">
-            {['description', 'specs', 'features', 'warranty', 'faqs'].map(t => (
+            {['description', 'specs', 'features', 'warranty'].map(t => (
               <button
                 key={t}
                 onClick={() => setActiveTab(t)}
@@ -575,11 +575,22 @@ export default function ProductDetail() {
             )}
 
             {activeTab === 'features' && (
-              <ul className="space-y-2 text-xs font-semibold text-gray-700 max-w-xl">
-                <li className="flex items-center gap-2">✓ High efficiency power regulation</li>
-                <li className="flex items-center gap-2">✓ ESD &amp; Surge protected I/O pins</li>
-                <li className="flex items-center gap-2">✓ Breadboard-friendly pinout pitch</li>
-                <li className="flex items-center gap-2">✓ Arduino &amp; PlatformIO library support</li>
+              <ul className="space-y-2.5 text-xs font-semibold text-gray-700 max-w-xl">
+                {product.features && product.features.length > 0 ? (
+                  product.features.map((feat, idx) => (
+                    <li key={idx} className="flex items-start gap-2 bg-emerald-50/50 p-2.5 rounded-xl border border-emerald-100/60">
+                      <span className="text-emerald-600 font-bold shrink-0">✓</span>
+                      <span className="text-gray-800 font-medium">{feat}</span>
+                    </li>
+                  ))
+                ) : (
+                  <>
+                    <li className="flex items-center gap-2">✓ High efficiency power regulation</li>
+                    <li className="flex items-center gap-2">✓ ESD &amp; Surge protected I/O pins</li>
+                    <li className="flex items-center gap-2">✓ Breadboard-friendly pinout pitch</li>
+                    <li className="flex items-center gap-2">✓ Arduino &amp; PlatformIO library support</li>
+                  </>
+                )}
               </ul>
             )}
 
@@ -587,19 +598,6 @@ export default function ProductDetail() {
               <div className="text-xs text-gray-600 max-w-xl space-y-2">
                 <p><strong>Warranty Period:</strong> {product.warranty || '6 Months Manufacturer Defect Warranty'}</p>
                 <p>Covers technical hardware failures. Does not cover physical damage or overvoltage burn.</p>
-              </div>
-            )}
-
-            {activeTab === 'faqs' && (
-              <div className="space-y-3 max-w-2xl text-xs">
-                <div className="p-4 bg-gray-50 rounded-xl space-y-1">
-                  <p className="font-bold text-gray-900">Q: Is this compatible with 3.3V logic?</p>
-                  <p className="text-gray-600">A: Yes, it operates natively on 3.3V logic levels.</p>
-                </div>
-                <div className="p-4 bg-gray-50 rounded-xl space-y-1">
-                  <p className="font-bold text-gray-900">Q: Does it come pre-soldered with headers?</p>
-                  <p className="text-gray-600">A: Yes, standard male headers are included in the box.</p>
-                </div>
               </div>
             )}
           </div>
