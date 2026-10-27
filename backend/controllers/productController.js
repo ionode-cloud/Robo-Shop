@@ -11,24 +11,72 @@ const getProducts = async (req, res) => {
     if (featured === 'true') filter.isFeatured = true;
     if (isNew === 'true') filter.isNew = true;
     if (isBestOffer === 'true') filter.isBestOffer = true;
-    if (search) {
-      const regex = { $regex: search, $options: 'i' };
+
+    const pageNum = Math.max(1, parseInt(page, 10) || 1);
+    const limitNum = Math.min(Math.max(1, parseInt(limit, 10) || 20), 100);
+    const skip = (pageNum - 1) * limitNum;
+
+    if (search && search.trim()) {
+      const cleanTerm = search.trim();
+      const escaped = cleanTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const termRegex = new RegExp(escaped, 'i');
+      const startsWithRegex = new RegExp('^' + escaped, 'i');
+      const wordBoundaryRegex = new RegExp('\\b' + escaped, 'i');
+
       filter.$or = [
-        { name: regex },
-        { category: regex },
-        { description: regex }
+        { name: termRegex },
+        { category: termRegex },
+        { subcategory: termRegex },
+        { tags: termRegex },
+        { description: termRegex }
       ];
+
+      const total = await Product.countDocuments(filter);
+
+      const pipeline = [
+        { $match: filter },
+        {
+          $addFields: {
+            searchScore: {
+              $add: [
+                // Top boost: Product name starts with search term (e.g. 'Arduino UNO...')
+                { $cond: [{ $regexMatch: { input: '$name', regex: startsWithRegex } }, 100, 0] },
+                // High boost: Whole word match in product name
+                { $cond: [{ $regexMatch: { input: '$name', regex: wordBoundaryRegex } }, 60, 0] },
+                // Medium boost: Name contains search term anywhere
+                { $cond: [{ $regexMatch: { input: '$name', regex: termRegex } }, 40, 0] },
+                // Category match
+                { $cond: [{ $regexMatch: { input: '$category', regex: termRegex } }, 20, 0] },
+                // Description match (lowest score so accessories don't overshadow main products)
+                { $cond: [{ $regexMatch: { input: { $ifNull: ['$description', ''] }, regex: termRegex } }, 5, 0] }
+              ]
+            }
+          }
+        },
+        { $sort: { searchScore: -1, createdAt: -1 } },
+        { $skip: skip },
+        { $limit: limitNum }
+      ];
+
+      const products = await Product.aggregate(pipeline);
+
+      return res.status(200).json({
+        success: true,
+        total,
+        page: Number(page),
+        pages: Math.ceil(total / limitNum),
+        products,
+      });
     }
 
-    const skip = (Number(page) - 1) * Number(limit);
     const total = await Product.countDocuments(filter);
-    const products = await Product.find(filter).skip(skip).limit(Number(limit)).sort({ createdAt: -1 });
+    const products = await Product.find(filter).skip(skip).limit(limitNum).sort({ createdAt: -1 });
 
     res.status(200).json({
       success: true,
       total,
       page: Number(page),
-      pages: Math.ceil(total / Number(limit)),
+      pages: Math.ceil(total / limitNum),
       products,
     });
   } catch (error) {

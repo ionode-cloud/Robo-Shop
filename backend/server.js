@@ -8,6 +8,9 @@ const connectDB = require('./config/db');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 
+const validateEnv = require('./config/validateEnv');
+validateEnv();
+
 // ── Connect to MongoDB ──
 connectDB().then(() => {
   const seedData = require('./config/seed');
@@ -15,29 +18,68 @@ connectDB().then(() => {
 });
 
 const app = express();
+app.disable('x-powered-by');
 
 // ── Security Headers & Middleware ──
 app.use(helmet({
   crossOriginResourcePolicy: { policy: "cross-origin" },
   crossOriginOpenerPolicy: { policy: "same-origin-allow-popups" },
+  hidePoweredBy: true,
+  noSniff: true,
+  frameguard: { action: 'deny' },
+  hsts: { maxAge: 31536000, includeSubDomains: true, preload: true },
+  referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
   contentSecurityPolicy: false,
 }));
 
-// Rate limiter for authentication routes (prevents brute-force credential attacks)
+// Multi-Tier Rate Limiting
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes window
+  max: 500, // max 500 requests per IP
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: 'Too many requests from this IP. Please try again after 15 minutes.' },
+});
+
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes window
   max: 20, // max 20 login/register requests per IP per 15 mins
-  message: { success: false, message: 'Too many authentication attempts from this IP. Please try again after 15 minutes.' },
   standardHeaders: true,
   legacyHeaders: false,
+  message: { success: false, message: 'Too many authentication attempts from this IP. Please try again after 15 minutes.' },
 });
 
+const contactLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: 'Too many contact messages submitted. Please try again later.' },
+});
+
+const uploadLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: 'File upload rate limit reached. Please try again later.' },
+});
+
+// Apply rate limiters
+app.use('/api/', apiLimiter);
 app.use('/api/auth/login', authLimiter);
 app.use('/api/auth/register', authLimiter);
 app.use('/api/auth/admin/login', authLimiter);
+app.use('/api/contact', contactLimiter);
+app.use('/api/upload', uploadLimiter);
 
-// Serve uploaded files statically
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+// Serve uploaded files statically with security headers (nosniff and strict CSP)
+app.use('/uploads', express.static(path.join(__dirname, 'uploads'), {
+  setHeaders: (res) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; media-src 'self'; img-src 'self'");
+  }
+}));
 
 // ── Middleware ──
 const allowedOrigins = [
@@ -59,28 +101,30 @@ app.use(cors({
   origin: function (origin, callback) {
     if (!origin) return callback(null, true);
 
-    // Normalize by stripping protocol and trailing slash
-    const normalizedOrigin = origin.replace(/^https?:\/\//, '').replace(/\/$/, '');
+    const normalizedOrigin = origin.replace(/\/$/, '').toLowerCase();
+    const normalizedAllowed = allowedOrigins.map(url => url.replace(/\/$/, '').toLowerCase());
 
-    // Also normalize allowedOrigins list for comparison
-    const normalizedAllowed = allowedOrigins.map(url => url.replace(/^https?:\/\//, '').replace(/\/$/, ''));
+    const isExplicitAllowed = normalizedAllowed.includes(normalizedOrigin);
+    const isIonodeDomain = /^https?:\/\/([a-z0-9-]+\.)?ionode\.cloud$/.test(normalizedOrigin);
 
-    if (
-      normalizedAllowed.includes(normalizedOrigin) ||
-      normalizedOrigin.endsWith('.ionode.cloud') ||
-      normalizedOrigin === 'ionode.cloud'
-    ) {
+    if (isExplicitAllowed || isIonodeDomain) {
       callback(null, true);
     } else {
       console.warn(`CORS blocked request from origin: ${origin}`);
-      callback(new Error('Not allowed by CORS'));
+      callback(null, false);
     }
   },
   credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'HEAD']
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'HEAD'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With']
 }));
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+
+app.use(express.json({ limit: '5mb' }));
+app.use(express.urlencoded({ extended: true, limit: '5mb' }));
+
+// Input sanitization against NoSQL injection
+const { sanitizeInput } = require('./middleware/sanitizeMiddleware');
+app.use(sanitizeInput);
 
 // Set COOP header to allow popup window communication without console warnings
 app.use((req, res, next) => {
@@ -108,20 +152,13 @@ app.use('/api/delivery-settings', require('./routes/deliverySettingsRoutes'));
 app.use('/api/couriers', require('./routes/courierRoutes'));
 app.use('/api/payment', require('./routes/paymentRoutes'));
 
-const cluster = require('cluster');
-
-// ── Health Check ──
+// ── Health Check (Sanitized) ──
 app.get('/api/health', (req, res) => {
   res.json({
     success: true,
     message: '🤖 Robo-Shop API is running',
-    env: process.env.NODE_ENV,
-    loadBalancing: {
-      isClusterWorker: cluster.isWorker,
-      workerPid: process.pid,
-      masterPid: cluster.isWorker ? process.ppid : process.pid,
-      mode: cluster.isWorker ? 'Multi-Core Cluster Load Balanced' : 'Single Instance'
-    }
+    status: 'healthy',
+    timestamp: new Date().toISOString()
   });
 });
 
@@ -130,12 +167,22 @@ app.use((req, res) => {
   res.status(404).json({ success: false, message: `Route ${req.originalUrl} not found` });
 });
 
-// ── Global Error Handler ──
-app.use((err, req, res, next) => {
-  console.error('🔥 Error:', err.stack);
-  res.status(err.statusCode || 500).json({
+// ── Global Error Handler (Production Safe) ──
+app.use((err, req, res, _next) => {
+  if (process.env.NODE_ENV !== 'production') {
+    console.error('🔥 Error:', err.stack);
+  } else {
+    console.error('🔥 Error:', err.message);
+  }
+
+  const statusCode = err.statusCode || (err.name === 'ValidationError' ? 400 : 500);
+  const message = (process.env.NODE_ENV === 'production' && statusCode >= 500)
+    ? 'An internal server error occurred. Please try again later.'
+    : (err.message || 'Internal Server Error');
+
+  res.status(statusCode).json({
     success: false,
-    message: err.message || 'Internal Server Error',
+    message,
   });
 });
 

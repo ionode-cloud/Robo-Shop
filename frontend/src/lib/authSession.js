@@ -36,12 +36,16 @@ export function handleUserLoginSession(userData) {
   try {
     const rawC = localStorage.getItem(userCartKey);
     if (rawC) savedUserCart = JSON.parse(rawC);
-  } catch (err) {}
+  } catch (error) {
+    console.warn('Failed to parse user cart from localStorage:', error);
+  }
 
   try {
     const rawW = localStorage.getItem(userWishlistKey);
     if (rawW) savedUserWishlist = JSON.parse(rawW);
-  } catch (err) {}
+  } catch (error) {
+    console.warn('Failed to parse user wishlist from localStorage:', error);
+  }
 
   // 1. Merge Guest Cart into User Cart
   const cartMap = new Map();
@@ -77,7 +81,9 @@ export function handleUserLoginSession(userData) {
   try {
     localStorage.setItem(userCartKey, JSON.stringify(finalCart));
     localStorage.setItem(userWishlistKey, JSON.stringify(finalWishlist));
-  } catch (err) {}
+  } catch (error) {
+    console.warn('Failed to save merged cart/wishlist to localStorage:', error);
+  }
 
   // Dispatch to Redux store
   store.dispatch(setCart(finalCart));
@@ -103,7 +109,9 @@ export function handleUserLogoutSession() {
         localStorage.setItem(`robo_user_wishlist_${userId}`, JSON.stringify(activeWishlist));
       }
     }
-  } catch (err) {}
+  } catch (error) {
+    console.warn('Failed to persist cart on logout:', error);
+  }
 
   // Clear session keys
   localStorage.removeItem('user_token');
@@ -140,5 +148,7 @@ export function loadUserSessionOnAppInit() {
         }
       }
     }
-  } catch (err) {}
+  } catch (error) {
+    console.warn('Failed to load user session on app init:', error);
+  }
 }

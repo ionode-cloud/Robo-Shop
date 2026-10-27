@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import { FiSearch, FiEye, FiAlertTriangle, FiX, FiShoppingBag, FiBox, FiClock, FiCheckCircle } from 'react-icons/fi';
 import { useNavigate } from 'react-router-dom';
@@ -34,7 +34,7 @@ export default function AdminOrders({ status }) {
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 25;
 
-  const fetchOrders = async () => {
+  const fetchOrders = useCallback(async () => {
     setLoading(true);
     try {
       const token = localStorage.getItem('admin_token');
@@ -49,7 +49,7 @@ export default function AdminOrders({ status }) {
     } finally {
       setLoading(false);
     }
-  };
+  }, [status]);
 
   useEffect(() => {
     fetchOrders();
@@ -64,7 +64,7 @@ export default function AdminOrders({ status }) {
     return () => {
       socket.off('orders_update', handleUpdate);
     };
-  }, [status]);
+  }, [fetchOrders]);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -85,7 +85,7 @@ export default function AdminOrders({ status }) {
 
   const filtered = orders.filter(o => {
     const term = search.toLowerCase();
-    const orderId = (o.orderNumber || `robo-ind-${o._id.slice(-6)}`).toLowerCase();
+    const orderId = (o.orderNumber || `robo-ind-${String(o._id || '').slice(-6)}`).toLowerCase();
     const customer = (o.user?.fullName || o.shippingAddress?.fullName || '').toLowerCase();
     const mobile = (o.user?.mobile || o.shippingAddress?.mobile || '').toLowerCase();
     const city = (o.shippingAddress?.city || '').toLowerCase();

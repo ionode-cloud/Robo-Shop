@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FiBell, FiExternalLink, FiLogOut, FiAlertTriangle, FiAlertCircle, FiCheck, FiX } from 'react-icons/fi';
+import { FiBell, FiExternalLink, FiLogOut, FiAlertTriangle, FiAlertCircle, FiCheck } from 'react-icons/fi';
 import api from '../../lib/api';
 import { getSocket } from '../../lib/socket';
 

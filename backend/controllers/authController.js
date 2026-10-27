@@ -186,7 +186,10 @@ const updateProfile = async (req, res) => {
 const getMyOrders = async (req, res) => {
   try {
     const Order = require('../models/Order');
-    const orders = await Order.find({ user: req.user._id }).sort({ createdAt: -1 });
+    const orders = await Order.find({ user: req.user._id })
+      .populate('items.product', 'name image')
+      .populate('courierId')
+      .sort({ createdAt: -1 });
     res.status(200).json({ success: true, orders });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });

@@ -1,15 +1,14 @@
 import { useState, useEffect } from 'react';
-import { NavLink, useNavigate, useLocation } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import {
   FiGrid, FiBox, FiShoppingBag, FiUsers,
   FiChevronRight, FiKey, FiLayers,
-  FiZap, FiClock, FiStar, FiTruck, FiChevronDown, FiTag, FiMail, FiEye,
-  FiMapPin, FiCheckCircle, FiXCircle, FiCornerUpLeft, FiDollarSign, FiSettings, FiMap, FiSliders, FiAlertTriangle, FiRefreshCw,
-  FiMenu, FiX
+  FiZap, FiClock, FiStar, FiTruck, FiChevronDown, FiTag, FiEye,
+  FiMapPin, FiCheckCircle, FiXCircle, FiCornerUpLeft, FiDollarSign, FiAlertTriangle, FiRefreshCw,
+  FiMenu, FiX, FiMail
 } from 'react-icons/fi';
 
-export default function AdminSidebar({ user, onLogout }) {
-  const navigate = useNavigate();
+export default function AdminSidebar() {
   const location = useLocation();
 
   // Mobile sidebar open state
@@ -53,16 +52,9 @@ export default function AdminSidebar({ user, onLogout }) {
     location.pathname === '/admin/courier-partners'
   );
 
-  const [userViewOpen, setUserViewOpen] = useState(
-    location.pathname === '/admin/edit-home' ||
-    location.pathname === '/admin/edit-about' ||
-    location.pathname === '/admin/edit-contact' ||
-    location.pathname === '/admin/edit-header-footer'
-  );
-
   const activeGrad = { background: 'linear-gradient(135deg, #2563EB, #06B6D4)' };
 
-  const SidebarContent = () => (
+  const sidebarContent = (
     <aside className="w-64 h-screen flex flex-col bg-white border-r border-gray-200/80 shadow-sm">
       {/* Brand & Corporate Header */}
       <div className="flex items-center gap-3.5 px-6 py-5 border-b border-gray-100 bg-gray-50/50 shrink-0">
@@ -297,7 +289,7 @@ export default function AdminSidebar({ user, onLogout }) {
 
           <NavLink
             to="/admin/edit-home"
-            className={({ isActive }) =>
+            className={() =>
               `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 group ${
                 location.pathname === '/admin/edit-home' ||
                 location.pathname === '/admin/edit-about' ||
@@ -307,7 +299,7 @@ export default function AdminSidebar({ user, onLogout }) {
                   : 'text-gray-600 hover:text-primary-600 hover:bg-blue-50/60'
               }`
             }
-            style={({ isActive }) =>
+            style={() =>
               location.pathname === '/admin/edit-home' ||
               location.pathname === '/admin/edit-about' ||
               location.pathname === '/admin/edit-contact' ||
@@ -366,7 +358,7 @@ export default function AdminSidebar({ user, onLogout }) {
 
       {/* ── Desktop Sidebar (always visible on lg+) ── */}
       <div className="hidden lg:flex lg:flex-col lg:fixed lg:inset-y-0 lg:left-0 lg:z-40 lg:w-64">
-        <SidebarContent />
+        {sidebarContent}
       </div>
 
       {/* ── Mobile Sidebar Overlay ── */}
@@ -387,7 +379,7 @@ export default function AdminSidebar({ user, onLogout }) {
             className="relative flex flex-col w-64 max-w-[85vw] h-full shadow-2xl"
             style={{ animation: 'sidebarSlideIn 0.25s ease-out' }}
           >
-            <SidebarContent />
+            {sidebarContent}
           </div>
         </div>
       )}

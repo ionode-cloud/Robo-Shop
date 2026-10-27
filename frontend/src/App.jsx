@@ -114,7 +114,7 @@ function LoadingFallback() {
    Auto-open login modal for /admin/login
 ════════════════════════════════════ */
 function AdminLoginRedirect({ onAuthOpen, children }) {
-  useEffect(() => { onAuthOpen('login'); }, []);
+  useEffect(() => { onAuthOpen('login'); }, [onAuthOpen]);
   return children;
 }
 
@@ -175,7 +175,6 @@ function App() {
     } catch { return null; }
   });
 
-  const handleAdminLogin  = (user, token) => setAdminAuth({ user, token });
   const handleAdminLogout = () => { setAdminAuth(null); };
 
   /* Sync adminAuth when AuthModal writes to localStorage (same or cross tab) */
@@ -186,7 +185,9 @@ function App() {
         const user  = localStorage.getItem('admin_user');
         if (token && user) setAdminAuth({ token, user: JSON.parse(user) });
         else setAdminAuth(null);
-      } catch {}
+      } catch (error) {
+        console.warn('Failed to parse admin user during sync:', error);
+      }
     };
     window.addEventListener('storage', sync);
     window.addEventListener('adminLogin', sync);

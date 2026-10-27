@@ -1,8 +1,7 @@
 import { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
-import { FiDollarSign, FiTrendingUp, FiCornerUpLeft, FiClock, FiSearch, FiEye, FiDownload, FiFileText, FiX, FiCheckCircle, FiAlertCircle } from 'react-icons/fi';
+import { FiDollarSign, FiTrendingUp, FiCornerUpLeft, FiClock, FiSearch, FiEye, FiDownload, FiFileText, FiX } from 'react-icons/fi';
 import { useNavigate } from 'react-router-dom';
-import api, { getMediaUrl } from '../../lib/api';
+import api from '../../lib/api';
 import { getSocket } from '../../lib/socket';
 import AdminHeader from '../../components/admin/AdminHeader';
 

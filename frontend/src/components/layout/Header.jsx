@@ -30,6 +30,7 @@ export default function Header({ onAuthOpen }) {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const location = useLocation();
+  const isProductDetail = location.pathname.startsWith('/products/') && location.pathname !== '/products';
 
   const cartCount = useSelector(selectCartCount);
   const wishlistCount = useSelector(selectWishlistCount);
@@ -38,6 +39,7 @@ export default function Header({ onAuthOpen }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [mobileSearchQuery, setMobileSearchQuery] = useState('');
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [user, setUser] = useState(null);
   const [dropdownOpen, setDropdownOpen] = useState(false);
 
@@ -113,7 +115,9 @@ export default function Header({ onAuthOpen }) {
       const updated = [trimmed, ...recentSearches.filter(q => q !== trimmed)].slice(0, 5);
       setRecentSearches(updated);
       localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(updated));
-    } catch {}
+    } catch (err) {
+      console.debug('Failed to save recent search to localStorage', err);
+    }
   };
 
   const fetchHeaderData = async () => {
@@ -238,6 +242,7 @@ export default function Header({ onAuthOpen }) {
 
   useEffect(() => {
     setMobileOpen(false);
+    setMobileSearchOpen(false);
   }, [location.pathname]);
 
   // Lock body scroll when mobile menu open
@@ -265,6 +270,7 @@ export default function Header({ onAuthOpen }) {
       saveRecentSearch(mobileSearchQuery);
       navigate(`/products?q=${encodeURIComponent(mobileSearchQuery.trim())}`);
       setMobileOpen(false);
+      setMobileSearchOpen(false);
       setMobileSearchQuery('');
     }
   };
@@ -289,8 +295,8 @@ export default function Header({ onAuthOpen }) {
     <>
       <header className="sticky top-0 z-50 bg-white transition-all duration-300 shadow-sm">
 
-        {/* ── TOP BAR ── */}
-        <div className="bg-[#0a5875] text-white py-1.5 px-3 sm:px-4 text-[11px] flex items-center justify-between border-b border-white/5 w-full">
+        {/* ── TOP BAR (Hidden on mobile responsive) ── */}
+        <div className="bg-[#0a5875] text-white py-1.5 px-3 sm:px-4 text-[11px] hidden md:flex items-center justify-between border-b border-white/5 w-full">
           {/* Marquee */}
           {(() => {
             const displayAnnouncement = (announcement || '').replace(/[\r\n]+/g, ' • ').trim();
@@ -331,12 +337,80 @@ export default function Header({ onAuthOpen }) {
         <div className="blueprint-grid border-b border-gray-100 py-2 sm:py-2.5">
           <div className="px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-2 sm:gap-4">
 
-            {/* ── Brand Logo ── */}
-            <Link to="/" className="flex items-center gap-1 shrink-0 select-none">
+            {/* ── Brand Logo (Hidden on mobile if inside product detail) ── */}
+            <Link to="/" className={`items-center gap-1 shrink-0 select-none ${isProductDetail ? 'hidden md:flex' : 'flex'}`}>
               <span className="font-sans font-black text-base sm:text-lg tracking-wider text-gray-900 leading-none">
                 ROBO-SHOP
               </span>
             </Link>
+
+            {/* ── Product Detail Mobile Search Bar (Only shown on mobile inside a product) ── */}
+            {isProductDetail && (
+              <div className="md:hidden flex-1 relative min-w-0 mr-2" id="header-mobile-product-search">
+                <form
+                  onSubmit={handleMobileSearchSubmit}
+                  className="flex items-center w-full bg-gray-50 border border-gray-200 rounded-xl px-2.5 py-1.5 focus-within:border-[#005274] focus-within:ring-2 focus-within:ring-[#005274]/20 transition-all shadow-xs"
+                >
+                  <FiSearch className="text-gray-400 text-sm shrink-0 mr-1.5" />
+                  <input
+                    type="text"
+                    value={mobileSearchQuery}
+                    onChange={e => setMobileSearchQuery(e.target.value)}
+                    placeholder="Search Arduino, ESP32, sensors..."
+                    className="flex-1 bg-transparent text-xs text-gray-800 placeholder-gray-400 focus:outline-none min-w-0"
+                  />
+                  {mobileSearchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setMobileSearchQuery('')}
+                      className="text-gray-400 hover:text-gray-600 p-0.5 shrink-0"
+                    >
+                      <FiX size={12} />
+                    </button>
+                  )}
+                </form>
+
+                {/* Mobile live auto-complete suggestions dropdown */}
+                {mobileSearchQuery.trim() && (
+                  <div className="absolute left-0 right-0 top-full mt-1.5 bg-white border border-gray-200 rounded-xl shadow-xl max-h-[260px] overflow-y-auto divide-y divide-gray-50 z-50">
+                    {mobileSuggestionsLoading && mobileSuggestions.length === 0 ? (
+                      <div className="p-3 text-center text-xs text-gray-400">Searching components...</div>
+                    ) : mobileSuggestions.length === 0 ? (
+                      <p className="p-3 text-xs text-gray-400 italic text-center">No products found for "{mobileSearchQuery}"</p>
+                    ) : (
+                      <>
+                        {mobileSuggestions.map(p => (
+                          <Link
+                            key={p._id || p.id}
+                            to={`/products/${p._id || p.id}`}
+                            onClick={() => { setMobileSearchQuery(''); saveRecentSearch(mobileSearchQuery); }}
+                            className="flex items-center gap-2.5 px-3 py-2 hover:bg-gray-50 transition text-left"
+                          >
+                            <div className="w-8 h-8 rounded-lg border border-gray-100 bg-gray-50 flex items-center justify-center shrink-0 overflow-hidden">
+                              <img src={getMediaUrl(p.image)} alt={p.name} className="w-7 h-7 object-contain" onError={e => { e.target.src = '/favicon.svg'; }} />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <p className="text-xs font-semibold text-gray-800 truncate leading-tight">{p.name}</p>
+                              <p className="text-[10px] text-gray-400 uppercase tracking-wider">{p.category}</p>
+                            </div>
+                            <span className="text-xs font-black text-[#005274] shrink-0">
+                              ₹{p.price?.toLocaleString('en-IN')}
+                            </span>
+                          </Link>
+                        ))}
+                        <Link
+                          to={`/products?q=${encodeURIComponent(mobileSearchQuery.trim())}`}
+                          onClick={() => { setMobileSearchQuery(''); saveRecentSearch(mobileSearchQuery); }}
+                          className="block px-3 py-2 text-center text-xs font-bold text-[#005274] bg-[#005274]/5 hover:bg-[#005274]/10 transition"
+                        >
+                          View all results →
+                        </Link>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* ── Desktop Search Bar ── */}
             <div className="hidden md:flex flex-1 max-w-xl relative" id="header-search-form">
@@ -578,8 +652,23 @@ export default function Header({ onAuthOpen }) {
             </div>
 
             {/* ── Action Icons ── */}
-            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <div className="flex items-center gap-1 sm:gap-2 shrink-0">
 
+              {/* Mobile Search Button (only when not in product detail) */}
+              {!isProductDetail && (
+                <button
+                  onClick={() => setMobileSearchOpen(prev => !prev)}
+                  className="md:hidden p-2 text-gray-700 hover:text-[#005274] hover:bg-gray-100 rounded-xl transition flex items-center justify-center shrink-0 active:scale-95"
+                  aria-label="Search Products"
+                  title="Search"
+                >
+                  {mobileSearchOpen ? (
+                    <FiX className="text-xl text-[#005274]" />
+                  ) : (
+                    <FiSearch className="text-lg text-gray-700" />
+                  )}
+                </button>
+              )}
 
               {/* Profile */}
               {user ? (
@@ -638,10 +727,10 @@ export default function Header({ onAuthOpen }) {
                 </button>
               )}
 
-              {/* Wishlist — visible on all sizes */}
+              {/* Wishlist — visible on desktop only (hidden on mobile responsive) */}
               <Link
                 to="/wishlist"
-                className="relative p-1.5 text-gray-700 hover:text-[#005274] transition flex items-center shrink-0"
+                className="relative p-1.5 text-gray-700 hover:text-[#005274] transition hidden md:flex items-center shrink-0"
                 title="Wishlist"
               >
                 <span className="text-lg">🖤</span>
@@ -665,18 +754,123 @@ export default function Header({ onAuthOpen }) {
                 </span>
               </button>
 
-              {/* Hamburger */}
-              <button
-                onClick={() => setMobileOpen(true)}
-                className="lg:hidden p-2 text-gray-700 hover:bg-gray-100 rounded-xl transition"
-                aria-label="Open Menu"
-              >
-                <FiMenu className="text-lg" />
-              </button>
+              {/* Hamburger (hidden on mobile when inside product detail) */}
+              {!isProductDetail && (
+                <button
+                  onClick={() => setMobileOpen(true)}
+                  className="lg:hidden p-2 text-gray-700 hover:bg-gray-100 rounded-xl transition"
+                  aria-label="Open Menu"
+                >
+                  <FiMenu className="text-lg" />
+                </button>
+              )}
             </div>
 
           </div>
         </div>
+
+        {/* ── Expandable Mobile Search Bar (Only when not in product detail) ── */}
+        <AnimatePresence>
+          {!isProductDetail && mobileSearchOpen && (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: 'auto', opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              className="md:hidden px-3.5 py-2.5 bg-white border-t border-gray-100 shadow-md overflow-hidden"
+            >
+              <form onSubmit={handleMobileSearchSubmit} className="flex items-center gap-2 bg-gray-50 border border-gray-200 rounded-xl px-3 py-1 focus-within:border-[#005274] focus-within:ring-2 focus-within:ring-[#005274]/20 transition">
+                <FiSearch className="text-gray-400 text-base shrink-0" />
+                <input
+                  type="text"
+                  value={mobileSearchQuery}
+                  onChange={e => setMobileSearchQuery(e.target.value)}
+                  placeholder="Search Arduino, Raspberry Pi, ESP32, sensors..."
+                  className="flex-1 bg-transparent text-xs sm:text-sm text-gray-800 placeholder-gray-400 focus:outline-none py-1.5 min-w-0"
+                  autoFocus
+                />
+                {mobileSearchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setMobileSearchQuery('')}
+                    className="text-gray-400 hover:text-gray-600 p-1 shrink-0"
+                  >
+                    <FiX size={14} />
+                  </button>
+                )}
+                <button
+                  type="submit"
+                  className="bg-[#005274] hover:bg-[#00415c] text-white text-xs font-bold px-3 py-1.5 rounded-lg transition shrink-0 active:scale-95"
+                >
+                  Search
+                </button>
+              </form>
+
+              {/* Live Search Suggestions on Mobile */}
+              {mobileSearchQuery.trim() && (
+                <div className="mt-2 bg-white border border-gray-100 rounded-xl shadow-xl max-h-[260px] overflow-y-auto divide-y divide-gray-50">
+                  {mobileSuggestionsLoading && mobileSuggestions.length === 0 ? (
+                    <div className="p-3.5 flex items-center justify-center gap-2 text-xs text-gray-400">
+                      <div className="w-3.5 h-3.5 border-2 border-[#005274]/30 border-t-[#005274] rounded-full animate-spin" />
+                      Searching components...
+                    </div>
+                  ) : mobileSuggestions.length === 0 ? (
+                    <p className="p-3 text-xs text-gray-400 italic text-center">No products found for "{mobileSearchQuery}"</p>
+                  ) : (
+                    <>
+                      {mobileSuggestions.map(p => (
+                        <Link
+                          key={p._id || p.id}
+                          to={`/products/${p._id || p.id}`}
+                          onClick={() => { setMobileSearchOpen(false); setMobileSearchQuery(''); saveRecentSearch(mobileSearchQuery); }}
+                          className="flex items-center gap-2.5 px-3 py-2.5 hover:bg-gray-50 transition"
+                        >
+                          <div className="w-9 h-9 rounded-lg border border-gray-100 bg-gray-50 flex items-center justify-center shrink-0 overflow-hidden">
+                            <img src={getMediaUrl(p.image)} alt={p.name} className="w-8 h-8 object-contain" onError={e => { e.target.src = '/favicon.svg'; }} />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-xs font-semibold text-gray-800 truncate">{p.name}</p>
+                            <p className="text-[10px] text-gray-400 uppercase">{p.category}</p>
+                          </div>
+                          <span className="text-xs font-black text-[#005274] shrink-0">
+                            ₹{p.price?.toLocaleString('en-IN')}
+                          </span>
+                        </Link>
+                      ))}
+                      <Link
+                        to={`/products?q=${encodeURIComponent(mobileSearchQuery.trim())}`}
+                        onClick={() => { setMobileSearchOpen(false); setMobileSearchQuery(''); saveRecentSearch(mobileSearchQuery); }}
+                        className="block px-3 py-2 text-center text-xs font-bold text-[#005274] bg-[#005274]/5 hover:bg-[#005274]/10 transition"
+                      >
+                        View all results for "{mobileSearchQuery}" →
+                      </Link>
+                    </>
+                  )}
+                </div>
+              )}
+
+              {/* Popular quick tags when input is empty */}
+              {!mobileSearchQuery.trim() && (
+                <div className="pt-2">
+                  <p className="text-[10px] font-extrabold text-gray-400 uppercase tracking-wider mb-1.5 flex items-center gap-1">
+                    <FiTrendingUp className="text-[#005274]" /> Popular Searches
+                  </p>
+                  <div className="flex flex-wrap gap-1">
+                    {POPULAR_SEARCHES.slice(0, 5).map(term => (
+                      <button
+                        key={term}
+                        onClick={() => { setMobileSearchQuery(term); }}
+                        className="text-[11px] font-semibold bg-sky-50 text-[#0a5875] px-2.5 py-1 rounded-full border border-sky-100"
+                      >
+                        {term}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
       </header>
 
       {/* ════ Mobile Nav Drawer ════ */}

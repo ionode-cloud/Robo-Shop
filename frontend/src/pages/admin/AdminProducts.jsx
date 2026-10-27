@@ -4,7 +4,7 @@ import {
   FiSearch, FiPlus, FiEdit2, FiTrash2, FiCheck, FiX,
   FiImage, FiVideo, FiTrash, FiLink, FiUploadCloud, FiAlertTriangle, FiSliders, FiList
 } from 'react-icons/fi';
-import api from '../../lib/api';
+import api, { getMediaUrl } from '../../lib/api';
 import { getSocket } from '../../lib/socket';
 import AdminHeader from '../../components/admin/AdminHeader';
 
@@ -167,7 +167,7 @@ function ProductModal({ product, onClose, onSave, defaultFilter }) {
       // Filter and format key features from textarea lines
       const validFeatures = featuresText
         .split('\n')
-        .map(f => f.trim().replace(/^[•\-\*\s]+/, ''))
+        .map(f => f.trim().replace(/^[•\-*\s]+/, ''))
         .filter(Boolean);
 
       // Reassemble main image, gallery, videos, sides, features, and specs before submit
@@ -784,7 +784,7 @@ function ProductModal({ product, onClose, onSave, defaultFilter }) {
                       className="relative aspect-square bg-white rounded-lg border border-gray-200 overflow-hidden group cursor-move hover:scale-[1.02] active:scale-[0.98] transition-all"
                       title="Drag to rearrange"
                     >
-                      <img src={img} alt={`Product ${idx}`} className="w-full h-full object-contain p-1 pointer-events-none" />
+                      <img src={getMediaUrl(img)} alt={`Product ${idx}`} className="w-full h-full object-contain p-1 pointer-events-none" />
                       {idx === 0 ? (
                         <span className="absolute bottom-1 left-1 bg-primary-600 text-white text-[9px] font-bold px-1.5 py-0.5 rounded shadow">Primary</span>
                       ) : (
@@ -1030,7 +1030,7 @@ export default function AdminProducts({ filter }) {
                       <td className="px-4 py-3 align-top">
                         <div className="flex items-start gap-3">
                           <div className="w-12 h-12 rounded-lg border border-gray-100 overflow-hidden shrink-0 flex items-center justify-center bg-gray-50">
-                            {p.image && <img src={p.image} alt={p.name} className="w-full h-full object-contain p-1" />}
+                            {p.image && <img src={getMediaUrl(p.image)} alt={p.name} className="w-full h-full object-contain p-1" />}
                           </div>
                           <div>
                             <span className="font-semibold text-gray-800 line-clamp-2 max-w-[180px] leading-snug">{p.name}</span>

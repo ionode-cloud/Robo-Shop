@@ -59,7 +59,9 @@ store.subscribe(() => {
         saveState(`robo_user_wishlist_${userId}`, state.wishlist.items || []);
       }
     }
-  } catch (e) {}
+  } catch (error) {
+    console.warn('Failed to sync user state:', error);
+  }
 });
 
 export default store;

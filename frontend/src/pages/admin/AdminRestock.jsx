@@ -1,11 +1,11 @@
-import { useState, useEffect, useMemo, Fragment } from 'react';
+import { useState, useEffect, useMemo, useCallback, Fragment } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   FiSearch, FiBox, FiAlertTriangle, FiCheck, FiRefreshCw,
   FiSliders, FiPlus, FiDollarSign, FiTag, FiLayers,
-  FiSave, FiCheckCircle, FiArrowUpRight, FiEdit2, FiInfo, FiTrendingUp
+  FiSave, FiCheckCircle, FiArrowUpRight, FiEdit2
 } from 'react-icons/fi';
-import api from '../../lib/api';
+import api, { getMediaUrl } from '../../lib/api';
 import { getSocket } from '../../lib/socket';
 import AdminHeader from '../../components/admin/AdminHeader';
 
@@ -25,20 +25,19 @@ export default function AdminRestock() {
 
   // Selection for bulk actions
   const [selectedIds, setSelectedIds] = useState([]);
-  const [bulkQtyAdd, setBulkQtyAdd] = useState(10);
   const [bulkSaving, setBulkSaving] = useState(false);
 
   // Toast alert state
   const [toast, setToast] = useState({ show: false, message: '', type: 'success' });
 
-  const showToast = (message, type = 'success') => {
+  const showToast = useCallback((message, type = 'success') => {
     setToast({ show: true, message, type });
     setTimeout(() => {
       setToast(prev => ({ ...prev, show: false }));
     }, 3500);
-  };
+  }, []);
 
-  const fetchInitialData = async () => {
+  const fetchInitialData = useCallback(async () => {
     try {
       setLoading(true);
       const [prodRes, catRes] = await Promise.all([
@@ -76,7 +75,7 @@ export default function AdminRestock() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [showToast]);
 
   useEffect(() => {
     fetchInitialData();
@@ -90,7 +89,7 @@ export default function AdminRestock() {
     return () => {
       socket.off('products_update', handleUpdate);
     };
-  }, []);
+  }, [fetchInitialData]);
 
   // Handlers for individual draft editing
   const handleEditChange = (id, field, value) => {
@@ -619,7 +618,6 @@ export default function AdminRestock() {
                     <button
                       key={amt}
                       onClick={() => {
-                        setBulkQtyAdd(amt);
                         selectedIds.forEach(id => handleAddStockQuick(id, amt));
                         showToast(`Added +${amt} stock to ${selectedIds.length} items`);
                       }}
@@ -723,7 +721,7 @@ export default function AdminRestock() {
                           <div className="flex items-center gap-3.5">
                             <div className="w-12 h-12 rounded-xl bg-gray-100 border border-gray-200 overflow-hidden shrink-0 flex items-center justify-center">
                               {product.image ? (
-                                <img src={product.image} alt={product.name} className="w-full h-full object-cover" />
+                                <img src={getMediaUrl(product.image)} alt={product.name} className="w-full h-full object-cover" />
                               ) : (
                                 <FiBox className="text-gray-400 text-base" />
                               )}

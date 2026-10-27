@@ -21,6 +21,19 @@ const api = axios.create({
   baseURL,
 });
 
+// Auto-attach user or admin bearer token to all outgoing requests
+api.interceptors.request.use((config) => {
+  try {
+    const token = localStorage.getItem('user_token') || localStorage.getItem('admin_token');
+    if (token && !config.headers.Authorization) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+  } catch {
+    // Ignore localStorage access errors (e.g. private browsing restrictions)
+  }
+  return config;
+});
+
 export const getMediaUrl = (url) => {
   if (!url) return '';
 

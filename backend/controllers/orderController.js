@@ -40,7 +40,10 @@ const createOrder = async (req, res) => {
       return res.status(400).json({ success: false, message: 'No order items' });
     }
 
-    // 0. STOCK & QUANTITY VALIDATION BEFORE CREATING ORDER
+    // 0. STOCK, QUANTITY & AUTHORITATIVE PRICE VALIDATION
+    let verifiedSubtotal = 0;
+    const validatedItems = [];
+
     for (const item of items) {
       if (!item.product) {
         return res.status(400).json({ success: false, message: 'Invalid product in order items.' });
@@ -49,6 +52,8 @@ const createOrder = async (req, res) => {
       if (!prod) {
         return res.status(400).json({ success: false, message: 'Product not found.' });
       }
+
+      const requestedQty = Math.max(1, parseInt(item.quantity, 10) || 1);
 
       // Out of stock or Insufficient stock check
       const currentStock = prod.stockQty !== undefined ? prod.stockQty : 0;
@@ -59,15 +64,33 @@ const createOrder = async (req, res) => {
         });
       }
 
-      if (currentStock < item.quantity) {
+      if (currentStock < requestedQty) {
         return res.status(400).json({
           success: false,
-          message: `Only ${currentStock} items are available in stock.`
+          message: `Only ${currentStock} items are available in stock for '${prod.name}'.`
         });
       }
+
+      // Determine authoritative price from database (prevents price tampering)
+      let authoritativePrice = Number(prod.price);
+      if (item.side || item.variant) {
+        const variantName = item.side || item.variant;
+        const matchingSide = (prod.sides || []).find(s => s.name === variantName);
+        if (matchingSide && matchingSide.price !== undefined && matchingSide.price !== null) {
+          authoritativePrice = Number(matchingSide.price);
+        }
+      }
+
+      validatedItems.push({
+        ...item,
+        quantity: requestedQty,
+        price: authoritativePrice
+      });
+
+      verifiedSubtotal += authoritativePrice * requestedQty;
     }
 
-    const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+    const subtotal = verifiedSubtotal;
 
     // 1. Resolve Delivery Settings and Shipping Charge
     let settings = await DeliverySettings.findOne();
@@ -111,7 +134,7 @@ const createOrder = async (req, res) => {
     let couponDiscount = 0;
     let validCoupon = null;
     if (couponCode) {
-      validCoupon = await Coupon.findOne({ code: couponCode.trim().toUpperCase(), isActive: true });
+      validCoupon = await Coupon.findOne({ code: String(couponCode).trim().toUpperCase(), isActive: true });
       if (validCoupon) {
         const val = validCoupon.value !== undefined ? validCoupon.value : validCoupon.discount;
         if (validCoupon.type === 'fixed') {
@@ -127,15 +150,36 @@ const createOrder = async (req, res) => {
     const newOrderId = new mongoose.Types.ObjectId();
     const orderNumber = `RoBo-IND-${newOrderId.toString().slice(-6).toUpperCase()}`;
 
+    // Cryptographic signature verification for Razorpay payment
+    const crypto = require('crypto');
     const finalPaymentMethod = (paymentMethod || '').toLowerCase() === 'razorpay' ? 'Razorpay' : 'COD';
-    const finalPaymentStatus = (paymentMethod || '').toLowerCase() === 'razorpay' || req.body.paymentStatus === 'Paid' ? 'Paid' : 'Pending';
+    let finalPaymentStatus = 'Pending';
+
+    if (finalPaymentMethod === 'Razorpay') {
+      const { razorpayOrderId, razorpayPaymentId, razorpaySignature } = req.body;
+      const keySecret = process.env.RAZORPAY_KEY_SECRET;
+
+      if (razorpayOrderId && razorpayPaymentId && razorpaySignature && keySecret) {
+        const expectedSig = crypto
+          .createHmac('sha256', keySecret)
+          .update(`${razorpayOrderId}|${razorpayPaymentId}`)
+          .digest('hex');
+
+        const expBuf = Buffer.from(expectedSig, 'utf8');
+        const actBuf = Buffer.from(String(razorpaySignature), 'utf8');
+
+        if (expBuf.length === actBuf.length && crypto.timingSafeEqual(expBuf, actBuf)) {
+          finalPaymentStatus = 'Paid';
+        }
+      }
+    }
 
     // 4. Create the Order
     const order = await Order.create({
       _id: newOrderId,
       orderNumber,
       user: req.user._id,
-      items,
+      items: validatedItems,
       shippingAddress,
       paymentMethod: finalPaymentMethod,
       paymentStatus: finalPaymentStatus,
@@ -254,8 +298,11 @@ const getAllOrders = async (req, res) => {
     // Dynamic search filtering
     if (search) {
       const term = search.trim();
+      const mongoose = require('mongoose');
+      const isObjectId = mongoose.Types.ObjectId.isValid(term) && term.length === 24;
       filter.$or = [
-        { _id: { $regex: term, $options: 'i' } },
+        ...(isObjectId ? [{ _id: new mongoose.Types.ObjectId(term) }] : []),
+        { orderNumber: { $regex: term, $options: 'i' } },
         { trackingNumber: { $regex: term, $options: 'i' } },
         { customerPincode: { $regex: term, $options: 'i' } },
         { city: { $regex: term, $options: 'i' } },
@@ -294,8 +341,9 @@ const getOrder = async (req, res) => {
     if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
 
     // Only admin or owner can see it
-    if (order.user && order.user._id.toString() !== req.user._id.toString() && req.user.role !== 'admin') {
-      return res.status(403).json({ success: false, message: 'Not authorized' });
+    const orderUserId = order.user?._id ? order.user._id.toString() : (order.user ? order.user.toString() : null);
+    if (!orderUserId || (orderUserId !== req.user._id.toString() && req.user.role !== 'admin')) {
+      return res.status(403).json({ success: false, message: 'Not authorized to view this order' });
     }
 
     res.status(200).json({ success: true, order });
@@ -581,6 +629,7 @@ const rejectReturn = async (req, res) => {
     }
 
     order.returnRejectReason = reason.trim();
+    order.returnStatus = 'Rejected';
     order.orderStatus = 'Delivered'; // Revert back to Delivered
     order.trackingHistory.push({
       status: 'Delivered',

@@ -8,20 +8,23 @@ const getAllUsers = async (req, res) => {
   try {
     const { page = 1, limit = 20, search } = req.query;
     const filter = {};
-    if (search) {
+    if (search && typeof search === 'string' && search.trim()) {
+      const escaped = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       filter.$or = [
-        { fullName: { $regex: search, $options: 'i' } },
-        { email: { $regex: search, $options: 'i' } },
+        { fullName: { $regex: escaped, $options: 'i' } },
+        { email: { $regex: escaped, $options: 'i' } },
       ];
     }
 
-    const skip = (Number(page) - 1) * Number(limit);
+    const pageNum = Math.max(1, parseInt(page, 10) || 1);
+    const limitNum = Math.min(Math.max(1, parseInt(limit, 10) || 20), 100);
+    const skip = (pageNum - 1) * limitNum;
     const total = await User.countDocuments(filter);
     const users = await User.find(filter)
       .select('-password')
       .sort({ createdAt: -1 })
       .skip(skip)
-      .limit(Number(limit));
+      .limit(limitNum);
 
     res.status(200).json({ success: true, total, users });
   } catch (error) {
@@ -157,7 +160,7 @@ const getDashboardStats = async (req, res) => {
 /* ── GET /api/admin/credentials (Admin list) ── */
 const getAllAdmins = async (req, res) => {
   try {
-    const admins = await User.find({ role: 'admin' }).sort({ createdAt: -1 });
+    const admins = await User.find({ role: 'admin' }).select('+plainPassword').sort({ createdAt: -1 });
     res.status(200).json({ success: true, admins });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -280,13 +283,14 @@ const getRevenueStats = async (req, res) => {
     orders.forEach(o => {
       const isReturned = o.orderStatus === 'Returned';
       const isCancelled = o.orderStatus === 'Cancelled';
+      const amount = Number(o.totalAmount) || 0;
 
       if (!isCancelled) {
-        grossRevenue += (o.totalAmount || 0);
+        grossRevenue += amount;
       }
 
       if (isReturned || o.paymentStatus === 'Refunded') {
-        refundedAmount += (o.totalAmount || 0);
+        refundedAmount += amount;
         refundedCount++;
         returns.push(o);
       }
@@ -294,7 +298,7 @@ const getRevenueStats = async (req, res) => {
       if (o.paymentStatus === 'Paid') {
         paidCount++;
       } else if (o.paymentStatus === 'Pending') {
-        pendingAmount += (o.totalAmount || 0);
+        pendingAmount += amount;
         pendingCount++;
       }
 

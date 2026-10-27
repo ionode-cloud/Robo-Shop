@@ -57,6 +57,7 @@ const userSchema = new mongoose.Schema(
     plainPassword: {
       type: String,
       default: '',
+      select: false,
     },
     wishlist: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Product' }],
   },

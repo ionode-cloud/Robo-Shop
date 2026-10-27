@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -99,25 +99,30 @@ export default function Profile() {
     window.dispatchEvent(new Event('storage'));
   };
 
-  const syncProfileState = () => {
+  const syncProfileState = useCallback(() => {
     const profile = localStorage.getItem('user_profile');
     if (!profile) {
       navigate('/');
       return;
     }
-    const u = JSON.parse(profile);
-    setUser(u);
-    setFullName(u.fullName || '');
-    setEmail(u.email || '');
-    setMobile(u.mobile || '');
-    setAddress(u.address || '');
-    setAvatar(u.avatar || '');
-    setLoadingProfile(false);
-  };
+    try {
+      const u = JSON.parse(profile);
+      setUser(u);
+      setFullName(u.fullName || '');
+      setEmail(u.email || '');
+      setMobile(u.mobile || '');
+      setAddress(u.address || '');
+      setAvatar(u.avatar || '');
+    } catch (e) {
+      console.error('Invalid profile JSON', e);
+    } finally {
+      setLoadingProfile(false);
+    }
+  }, [navigate]);
 
   useEffect(() => {
     syncProfileState();
-  }, [navigate]);
+  }, [syncProfileState]);
 
   const loadUserOrders = async () => {
     setLoadingOrders(true);

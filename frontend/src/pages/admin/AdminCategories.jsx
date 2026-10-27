@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   FiSearch, FiPlus, FiEdit2, FiTrash2, FiCheck,
@@ -586,27 +586,27 @@ export default function AdminCategories() {
     setTimeout(() => setToast(null), 3500);
   };
 
-  const fetchCategories = async () => {
+  const fetchCategories = useCallback(async () => {
     try {
       const { data } = await api.get('/categories');
       setCategories(data.categories || []);
     } catch { setCategories([]); }
-  };
+  }, []);
 
-  const fetchBadges = async () => {
+  const fetchBadges = useCallback(async () => {
     try {
       const { data } = await api.get('/badges');
       setBadges(data.badges || []);
     } catch { setBadges([]); }
-  };
+  }, []);
 
-  const loadAll = async () => {
+  const loadAll = useCallback(async () => {
     setLoading(true);
     await Promise.all([fetchCategories(), fetchBadges()]);
     setLoading(false);
-  };
+  }, [fetchCategories, fetchBadges]);
 
-  useEffect(() => { loadAll(); }, []);
+  useEffect(() => { loadAll(); }, [loadAll]);
 
   const [draggedCategoryId, setDraggedCategoryId] = useState(null);
 

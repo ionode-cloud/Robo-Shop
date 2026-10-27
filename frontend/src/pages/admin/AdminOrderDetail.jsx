@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -14,6 +14,7 @@ export default function AdminOrderDetail() {
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
   const [couriers, setCouriers] = useState([]);
+  const [daysLeft, setDaysLeft] = useState(0);
   
   // Modals / Actions state
   const [showInvoiceModal, setShowInvoiceModal] = useState(false);
@@ -34,7 +35,7 @@ export default function AdminOrderDetail() {
 
   const invoiceRef = useRef(null);
 
-  const fetchOrderDetails = async () => {
+  const fetchOrderDetails = useCallback(async () => {
     setLoading(true);
     try {
       const token = localStorage.getItem('admin_token');
@@ -43,6 +44,12 @@ export default function AdminOrderDetail() {
       });
       if (data.success && data.order) {
         setOrder(data.order);
+        if (data.order.estimatedDeliveryDate && data.order.orderStatus !== 'Delivered') {
+          const estDate = new Date(data.order.estimatedDeliveryDate).getTime();
+          setDaysLeft(Math.ceil((estDate - Date.now()) / (1000 * 60 * 60 * 24)));
+        } else {
+          setDaysLeft(0);
+        }
         setStatusForm({
           orderStatus: data.order.orderStatus,
           paymentStatus: data.order.paymentStatus,
@@ -62,21 +69,21 @@ export default function AdminOrderDetail() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [id]);
 
-  const fetchCouriers = async () => {
+  const fetchCouriers = useCallback(async () => {
     try {
       const { data } = await api.get('/couriers?activeOnly=true');
       setCouriers(data.couriers || []);
     } catch (err) {
       console.error('Error fetching couriers:', err);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchOrderDetails();
     fetchCouriers();
-  }, [id]);
+  }, [fetchOrderDetails, fetchCouriers]);
 
   const handleUpdateStatus = async (e) => {
     e.preventDefault();
@@ -160,12 +167,53 @@ export default function AdminOrderDetail() {
   };
 
   const printInvoice = () => {
+    if (!invoiceRef.current) return;
     const printContent = invoiceRef.current.innerHTML;
-    const originalContent = document.body.innerHTML;
-    document.body.innerHTML = printContent;
-    window.print();
-    document.body.innerHTML = originalContent;
-    window.location.reload();
+    const printWindow = window.open('', '_blank', 'width=850,height=900');
+    if (printWindow) {
+      printWindow.document.write(`
+        <!DOCTYPE html>
+        <html>
+          <head>
+            <title>Invoice - ${order?.orderNumber || 'Robo-Shop'}</title>
+            <style>
+              body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 24px; color: #111; }
+              table { width: 100%; border-collapse: collapse; margin-top: 16px; margin-bottom: 16px; }
+              th, td { padding: 8px 10px; border-bottom: 1px solid #e5e7eb; }
+              th { background-color: #f9fafb; font-size: 11px; text-transform: uppercase; }
+              .text-right { text-align: right; }
+              .text-center { text-align: center; }
+              .font-bold { font-weight: bold; }
+              .flex { display: flex; }
+              .justify-between { justify-content: space-between; }
+              .items-start { align-items: flex-start; }
+              .grid { display: grid; }
+              .grid-cols-2 { grid-template-columns: 1fr 1fr; gap: 32px; }
+              .border-t { border-top: 1px solid #e5e7eb; }
+              .border-b { border-bottom: 1px solid #e5e7eb; }
+              .pb-4 { padding-bottom: 16px; }
+              .pt-4 { padding-top: 16px; }
+              .text-xs { font-size: 12px; }
+              .text-sm { font-size: 14px; }
+              .text-lg { font-size: 18px; }
+              .text-2xl { font-size: 24px; }
+              .text-gray-500 { color: #6b7280; }
+              .text-gray-700 { color: #374151; }
+              .w-64 { width: 256px; }
+              .space-y-2 > * + * { margin-top: 8px; }
+              .space-y-8 > * + * { margin-top: 32px; }
+            </style>
+          </head>
+          <body>${printContent}</body>
+        </html>
+      `);
+      printWindow.document.close();
+      printWindow.focus();
+      setTimeout(() => {
+        printWindow.print();
+        printWindow.close();
+      }, 250);
+    }
   };
 
   if (loading) {
@@ -184,23 +232,13 @@ export default function AdminOrderDetail() {
     );
   }
 
-  // Calculate remaining days
-  const remainingDays = () => {
-    if (!order.estimatedDeliveryDate || order.orderStatus === 'Delivered') return 0;
-    const est = new Date(order.estimatedDeliveryDate);
-    const diff = est.getTime() - Date.now();
-    return Math.ceil(diff / (1000 * 60 * 60 * 24));
-  };
-
-  const daysLeft = remainingDays();
-
   // Status mapping
   const statuses = ['Placed', 'Confirmed', 'Processing', 'Packed', 'Shipped', 'Out for Delivery', 'Delivered'];
   const activeIndex = statuses.indexOf(order.orderStatus);
 
   return (
     <div className="min-h-screen bg-gray-50/50">
-      <AdminHeader title={`Order ${order.orderNumber || `RoBo-IND-${order._id.slice(-6).toUpperCase()}`}`} />
+      <AdminHeader title={`Order ${order.orderNumber || `RoBo-IND-${String(order._id || '').slice(-6).toUpperCase()}`}`} />
       
       <div className="p-6 max-w-5xl space-y-6">
         
@@ -499,7 +537,7 @@ export default function AdminOrderDetail() {
                 <tr key={item._id} className="hover:bg-gray-50/50">
                   <td className="px-5 py-3.5 flex items-center gap-3">
                     <div className="w-10 h-10 border border-gray-100 bg-gray-50 rounded-lg overflow-hidden flex items-center justify-center p-1 shrink-0">
-                      {item.image && <img src={item.image} alt={item.name} className="w-full h-full object-contain" />}
+                      {item.image && <img src={getMediaUrl(item.image)} alt={item.name} className="w-full h-full object-contain" />}
                     </div>
                     <span className="font-bold text-gray-800 leading-snug line-clamp-2 max-w-sm">{item.name}</span>
                   </td>
@@ -567,7 +605,7 @@ export default function AdminOrderDetail() {
             </div>
             <div className="text-right">
               <h2 className="text-lg font-bold">INVOICE</h2>
-              <p className="text-xs text-gray-500 mt-0.5">Order ID: {order.orderNumber || `RoBo-IND-${order._id.slice(-6).toUpperCase()}`}</p>
+              <p className="text-xs text-gray-500 mt-0.5">Order ID: {order.orderNumber || `RoBo-IND-${String(order._id || '').slice(-6).toUpperCase()}`}</p>
               <p className="text-xs text-gray-500">Date: {new Date(order.createdAt).toLocaleDateString('en-IN')}</p>
             </div>
           </div>

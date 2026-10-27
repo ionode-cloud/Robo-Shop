@@ -60,6 +60,8 @@ export default function ProductDetail() {
   const [helpfulCounts, setHelpfulCounts] = useState({ 0: 14, 1: 8, 2: 21 });
   const [votedReviews, setVotedReviews] = useState({});
 
+
+
   useEffect(() => {
     window.scrollTo(0, 0);
     const loadProductDetails = async () => {
@@ -81,7 +83,9 @@ export default function ProductDetail() {
             const filtered = (relRes.data.products || []).filter(p => String(p._id || p.id) !== String(prod._id || prod.id));
             setRelatedProducts(filtered);
             setFrequentlyBought(filtered.slice(0, 4));
-          } catch (err) {}
+          } catch (error) {
+            console.warn('Failed to fetch related products:', error);
+          }
         }
       } catch (err) {
         console.error('Failed to fetch product details:', err);
@@ -223,6 +227,8 @@ export default function ProductDetail() {
   return (
     <div className="min-h-screen bg-gray-50 py-4 sm:py-6 pb-24 lg:pb-12 w-full">
       <div className="w-full px-4 sm:px-6 lg:px-8 xl:px-10">
+
+
 
         {/* ── Breadcrumb Navigation ── */}
         <nav className="flex items-center gap-1.5 text-xs text-gray-400 mb-4 flex-wrap font-medium">
@@ -633,26 +639,22 @@ export default function ProductDetail() {
       </div>
 
       {/* ════ STICKY MOBILE BOTTOM BAR ════ */}
-      <div className="sm:hidden fixed bottom-0 inset-x-0 bg-white border-t border-gray-200 p-3 z-40 flex items-center gap-3 shadow-lg">
-        <div>
-          <span className="text-[10px] text-gray-400 font-bold block uppercase">Price</span>
-          <span className="font-black text-gray-900 text-lg">₹{product.price}</span>
-        </div>
-
+      <div className="sm:hidden fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur-md border-t border-gray-200 px-3 py-2.5 z-40 flex items-center gap-2.5 shadow-lg">
         <button
           onClick={handleAddToCart}
           disabled={isOutOfStock}
-          className="flex-1 py-3 bg-primary-600 hover:bg-primary-700 text-white font-bold text-xs rounded-xl shadow-md disabled:opacity-50"
+          className="flex-1 py-3 bg-primary-600 hover:bg-primary-700 active:scale-98 text-white font-bold text-xs sm:text-sm rounded-xl shadow-md disabled:opacity-50 transition-all flex items-center justify-center gap-1.5"
         >
-          Add to Cart
+          <FiShoppingCart className="text-sm shrink-0" />
+          <span>{addedToCart ? 'Added ✓' : 'Add to Cart'}</span>
         </button>
 
         <button
           onClick={handleBuyNow}
           disabled={isOutOfStock}
-          className="flex-1 py-3 bg-secondary hover:bg-slate-900 text-white font-bold text-xs rounded-xl shadow-md disabled:opacity-50"
+          className="flex-1 py-3 bg-secondary hover:bg-slate-900 active:scale-98 text-white font-bold text-xs sm:text-sm rounded-xl shadow-md disabled:opacity-50 transition-all flex items-center justify-center gap-1"
         >
-          Buy Now
+          <span>{isOutOfStock ? 'Out of Stock' : `Buy at ₹${displayPrice ? displayPrice.toLocaleString('en-IN') : product.price}`}</span>
         </button>
       </div>
 

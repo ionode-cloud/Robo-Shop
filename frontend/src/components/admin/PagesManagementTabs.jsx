@@ -1,5 +1,5 @@
 import { NavLink } from 'react-router-dom';
-import { FiHome, FiInfo, FiMail, FiSliders } from 'react-icons/fi';
+import { FiHome, FiMail, FiSliders } from 'react-icons/fi';
 
 export default function PagesManagementTabs() {
   const tabs = [

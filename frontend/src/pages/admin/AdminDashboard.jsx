@@ -41,7 +41,7 @@ function RevenueChart({ data, monthsRange, onRangeChange, onDownload, loading })
   if (!data) return null;
   const hasData = data && data.length > 0;
 
-  const maxVal = hasData ? Math.max(...data.map(d => d.revenue), 1000) : 1000;
+  const maxVal = hasData ? Math.max(...data.map(d => Number(d.revenue) || 0), 1000) : 1000;
   const height = 180;
   const width = 450;
   const paddingLeft = 55;
@@ -173,7 +173,7 @@ function ProductsSoldChart({ data, monthsRange, onRangeChange, onDownload, loadi
   if (!data) return null;
   const hasData = data && data.length > 0;
 
-  const maxVal = hasData ? Math.max(...data.map(d => d.sold), 10) : 10;
+  const maxVal = hasData ? Math.max(...data.map(d => Number(d.sold) || 0), 10) : 10;
   const height = 180;
   const width = 450;
   const paddingLeft = 45;

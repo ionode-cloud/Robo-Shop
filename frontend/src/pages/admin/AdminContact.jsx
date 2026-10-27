@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FiSearch, FiTrash2, FiMail, FiCalendar, FiUser, FiPhone, FiEye, FiX } from 'react-icons/fi';
 import AdminHeader from '../../components/admin/AdminHeader';
@@ -28,7 +28,7 @@ export default function AdminContact() {
     return '';
   };
 
-  const fetchContacts = async () => {
+  const fetchContacts = useCallback(async () => {
     setLoading(true);
     try {
       const { data } = await api.get('/contact', { headers: AUTH() });
@@ -38,7 +38,7 @@ export default function AdminContact() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchContacts();
@@ -49,7 +49,7 @@ export default function AdminContact() {
     return () => {
       socket.off('contacts_update', fetchContacts);
     };
-  }, []);
+  }, [fetchContacts]);
 
   const handleDelete = async (id) => {
     if (!window.confirm('Are you sure you want to delete this submission?')) return;

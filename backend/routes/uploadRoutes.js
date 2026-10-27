@@ -12,37 +12,62 @@ if (!fs.existsSync(uploadDir)) {
   fs.mkdirSync(uploadDir, { recursive: true });
 }
 
-// Storage configuration
+// Allowed mime types & extensions
+const ALLOWED_IMAGE_MIMES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+const ALLOWED_IMAGE_EXTS = ['.jpg', '.jpeg', '.png', '.webp', '.gif'];
+const ALLOWED_VIDEO_MIMES = ['video/mp4', 'video/webm'];
+const ALLOWED_VIDEO_EXTS = ['.mp4', '.webm'];
+
+// Storage configuration with sanitized names and lowercase extensions
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
     cb(null, uploadDir);
   },
   filename: (req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    const cleanField = file.fieldname.replace(/[^a-zA-Z0-9_-]/g, '');
     const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
-    cb(null, file.fieldname + '-' + uniqueSuffix + path.extname(file.originalname));
+    cb(null, `${cleanField}-${uniqueSuffix}${ext}`);
   },
 });
 
-// File filter based on type and size limits
+// File filter based on type and role permissions
 const upload = multer({
   storage: storage,
   limits: {
-    fileSize: 20 * 1024 * 1024, // Max size limit (checked dynamic limit inside route instead)
+    fileSize: 20 * 1024 * 1024, // 20MB upper boundary
   },
   fileFilter: (req, file, cb) => {
-    const filetypes = /jpeg|jpg|png|webp|gif|mp4|mov|avi|mkv/i;
-    const extname = filetypes.test(path.extname(file.originalname).toLowerCase());
-    const mimetype = filetypes.test(file.mimetype);
+    const ext = path.extname(file.originalname).toLowerCase();
+    const isImage = ALLOWED_IMAGE_EXTS.includes(ext) && ALLOWED_IMAGE_MIMES.includes(file.mimetype);
+    const isVideo = ALLOWED_VIDEO_EXTS.includes(ext) && ALLOWED_VIDEO_MIMES.includes(file.mimetype);
 
-    if (extname && mimetype) {
+    // Only admins can upload videos; regular users can only upload profile avatar images
+    const isAdmin = req.user && req.user.role === 'admin';
+
+    if (isImage) {
       return cb(null, true);
-    } else {
-      cb(new Error('Invalid file type! Only images and videos are allowed.'));
     }
+
+    if (isVideo) {
+      if (!isAdmin) {
+        return cb(new Error('Only administrators can upload product demo videos.'));
+      }
+      return cb(null, true);
+    }
+
+    return cb(new Error('Invalid file type! Only JPG, PNG, WEBP images and MP4/WEBM videos are allowed.'));
   },
 });
 
-router.post('/', protect, upload.single('file'), (req, res) => {
+router.post('/', protect, (req, res, next) => {
+  upload.single('file')(req, res, (err) => {
+    if (err) {
+      return res.status(400).json({ success: false, message: err.message || 'File upload error' });
+    }
+    next();
+  });
+}, (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({ success: false, message: 'No file uploaded' });
@@ -53,7 +78,9 @@ router.post('/', protect, upload.single('file'), (req, res) => {
 
     if (req.file.size > sizeLimit) {
       // Delete the file if it exceeds size limit
-      fs.unlinkSync(req.file.path);
+      if (fs.existsSync(req.file.path)) {
+        try { fs.unlinkSync(req.file.path); } catch { /* ignore */ }
+      }
       return res.status(400).json({
         success: false,
         message: `File too large! Max limit is ${isVideo ? '20MB' : '2MB'}.`,
@@ -70,7 +97,10 @@ router.post('/', protect, upload.single('file'), (req, res) => {
       mimetype: req.file.mimetype
     });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    if (req.file && fs.existsSync(req.file.path)) {
+      try { fs.unlinkSync(req.file.path); } catch { /* ignore */ }
+    }
+    res.status(500).json({ success: false, message: 'Upload processing failed' });
   }
 });
 

@@ -1,42 +1,41 @@
 import { useState, useEffect } from 'react';
 
-export default function CountdownTimer({ startDate, endDate }) {
-  const calculateTimeLeft = () => {
-    const now = new Date();
-    const start = startDate ? new Date(startDate) : new Date(Date.now() - 24 * 60 * 60 * 1000); // default to yesterday
-    const end = endDate ? new Date(endDate) : new Date(Date.now() + 3 * 24 * 60 * 60 * 1000); // default to 3 days from now
-    
-    let target = end;
-    let statusText = 'Ends In';
-    
-    if (now < start) {
-      // Sale has not started yet, count down to start
-      target = start;
-      statusText = 'Starts In';
-    } else if (now > end) {
-      // Sale has ended
-      return { days: 0, hours: 0, minutes: 0, seconds: 0, statusText: 'Ended' };
-    }
-    
-    const difference = target - now;
-    if (difference <= 0) return { days: 0, hours: 0, minutes: 0, seconds: 0, statusText: 'Ended' };
-    
-    return {
-      days: Math.floor(difference / (1000 * 60 * 60 * 24)),
-      hours: Math.floor((difference / (1000 * 60 * 60)) % 24),
-      minutes: Math.floor((difference / 1000 / 60) % 60),
-      seconds: Math.floor((difference / 1000) % 60),
-      statusText
-    };
+function calculateTimeLeft(startDate, endDate) {
+  const now = new Date();
+  const start = startDate ? new Date(startDate) : new Date(Date.now() - 24 * 60 * 60 * 1000); // default to yesterday
+  const end = endDate ? new Date(endDate) : new Date(Date.now() + 3 * 24 * 60 * 60 * 1000); // default to 3 days from now
+  
+  let target = end;
+  let statusText = 'Ends In';
+  
+  if (now < start) {
+    // Sale has not started yet, count down to start
+    target = start;
+    statusText = 'Starts In';
+  } else if (now > end) {
+    // Sale has ended
+    return { days: 0, hours: 0, minutes: 0, seconds: 0, statusText: 'Ended' };
+  }
+  
+  const difference = target - now;
+  if (difference <= 0) return { days: 0, hours: 0, minutes: 0, seconds: 0, statusText: 'Ended' };
+  
+  return {
+    days: Math.floor(difference / (1000 * 60 * 60 * 24)),
+    hours: Math.floor((difference / (1000 * 60 * 60)) % 24),
+    minutes: Math.floor((difference / 1000 / 60) % 60),
+    seconds: Math.floor((difference / 1000) % 60),
+    statusText
   };
+}
 
-  const [timeLeft, setTimeLeft] = useState(calculateTimeLeft());
+export default function CountdownTimer({ startDate, endDate }) {
+  const [timeLeft, setTimeLeft] = useState(() => calculateTimeLeft(startDate, endDate));
 
   useEffect(() => {
-    // Initial run
-    setTimeLeft(calculateTimeLeft());
-    
-    const timer = setInterval(() => setTimeLeft(calculateTimeLeft()), 1000);
+    const timer = setInterval(() => {
+      setTimeLeft(calculateTimeLeft(startDate, endDate));
+    }, 1000);
     return () => clearInterval(timer);
   }, [startDate, endDate]);
 
