@@ -29,8 +29,21 @@ export const initiateSocketConnection = () => {
     timeout: 20000,
   });
 
+  let failedAttempts = 0;
+
+  socket.on('connect', () => {
+    failedAttempts = 0;
+  });
+
   socket.on('connect_error', (error) => {
+    failedAttempts += 1;
     console.warn('Socket connection warning:', error.message);
+    // Stop retrying if the server rejects the session (e.g. 400 Session ID unknown across workers)
+    // because socket.io resets reconnectionAttempts whenever the initial GET handshake opens.
+    if (failedAttempts >= 3) {
+      socket.io.opts.reconnection = false;
+      socket.disconnect();
+    }
   });
 
   return socket;

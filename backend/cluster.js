@@ -3,9 +3,13 @@ const os = require('os');
 const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
 
+// Multi-worker cluster mode without sticky sessions & a Redis adapter causes Socket.IO
+// polling/websocket handshakes to fail with HTTP 400 ("Session ID unknown").
+// Only fork multiple workers when ENABLE_CLUSTER=true is explicitly configured with sticky sessions.
+const enableCluster = process.env.ENABLE_CLUSTER === 'true';
 const numCPUs = os.cpus().length;
 
-if (cluster.isMaster || cluster.isPrimary) {
+if (enableCluster && (cluster.isMaster || cluster.isPrimary)) {
   console.log(`\n==================================================`);
   console.log(`⚡ ROBO-SHOP CLUSTER LOAD BALANCER MASTER ACTIVE`);
   console.log(`==================================================`);
@@ -13,20 +17,18 @@ if (cluster.isMaster || cluster.isPrimary) {
   console.log(`💻 Total CPU Cores    : ${numCPUs}`);
   console.log(`🚀 Spawning ${numCPUs} load-balanced worker processes...\n`);
 
-  // Fork worker process per CPU core
   for (let i = 0; i < numCPUs; i++) {
     const worker = cluster.fork();
     console.log(`   ├─ Spawned Worker #${i + 1} (PID: ${worker.process.pid})`);
   }
   console.log(`==================================================\n`);
 
-  // Auto-healing: If a worker process dies, spawn a new replacement worker instantly
   cluster.on('exit', (worker, code, signal) => {
     console.warn(`⚠️ [Load Balancer] Worker ${worker.process.pid} exited (Code: ${code}, Signal: ${signal}). Auto-healing: Spawning replacement worker...`);
     const newWorker = cluster.fork();
     console.log(`   └─ Replacement Worker spawned (PID: ${newWorker.process.pid})`);
   });
 } else {
-  // Worker process runs server.js logic
+  // Single-process server mode keeps Socket.IO sessions and broadcasts consistent
   require('./server.js');
 }

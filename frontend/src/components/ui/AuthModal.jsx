@@ -81,8 +81,8 @@ function GoogleButton({ onCredential, onError, disabled }) {
         googleId.initialize({
           client_id: clientId,
           callback: (response) => onCredentialRef.current?.(response),
-          use_fedcm_for_prompt: true,
-          use_fedcm_for_button: true,
+          use_fedcm_for_prompt: false,
+          use_fedcm_for_button: false,
         });
 
         const target = containerRef.current;
