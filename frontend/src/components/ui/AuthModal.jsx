@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useDispatch } from 'react-redux';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   FiX, FiMail, FiLock, FiEye, FiEyeOff, FiArrowRight,
@@ -8,6 +9,7 @@ import {
 import { MdElectricBolt } from 'react-icons/md';
 import api from '../../lib/api';
 import { handleUserLoginSession } from '../../lib/authSession';
+import { closeDrawer } from '../../store/cartSlice';
 
 /* ── Google SVG Icon ── */
 const GoogleIcon = () => (
@@ -51,21 +53,107 @@ function InputField({ id, label, icon: Icon, type = 'text', placeholder, value, 
   );
 }
 
-/* ── Google Button ── */
-function GoogleButton({ label, onClick, disabled }) {
+/* ── Google Button (uses Google Identity Services ID/FedCM button to avoid COOP window.closed polling) ── */
+function GoogleButton({ onCredential, onError, disabled }) {
+  const containerRef = useRef(null);
+  const onCredentialRef = useRef(onCredential);
+  const onErrorRef = useRef(onError);
+  const [gsiReady, setGsiReady] = useState(false);
+
+  useEffect(() => {
+    onCredentialRef.current = onCredential;
+    onErrorRef.current = onError;
+  }, [onCredential, onError]);
+
+  useEffect(() => {
+    const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+    if (!clientId || clientId === 'YOUR_GOOGLE_CLIENT_ID') return undefined;
+
+    let cancelled = false;
+    let attempts = 0;
+
+    const initGsiButton = () => {
+      if (cancelled || !containerRef.current) return false;
+      const googleId = window.google?.accounts?.id;
+      if (!googleId) return false;
+
+      try {
+        googleId.initialize({
+          client_id: clientId,
+          callback: (response) => onCredentialRef.current?.(response),
+          use_fedcm_for_prompt: true,
+          use_fedcm_for_button: true,
+        });
+
+        const target = containerRef.current;
+        target.innerHTML = '';
+        const btnWidth = Math.min(400, Math.max(240, target.offsetWidth || 320));
+        googleId.renderButton(target, {
+          type: 'standard',
+          theme: 'outline',
+          size: 'large',
+          text: 'continue_with',
+          shape: 'rectangular',
+          logo_alignment: 'left',
+          width: btnWidth,
+        });
+        setGsiReady(true);
+        return true;
+      } catch (err) {
+        console.error('Failed to render Google Sign-In button:', err);
+        onErrorRef.current?.('Failed to initialize Google Sign-In.');
+        return true;
+      }
+    };
+
+    if (!initGsiButton()) {
+      const interval = setInterval(() => {
+        attempts += 1;
+        if (initGsiButton() || attempts >= 40) {
+          clearInterval(interval);
+        }
+      }, 150);
+      return () => {
+        cancelled = true;
+        clearInterval(interval);
+      };
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleFallbackClick = () => {
+    const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+    if (!clientId || clientId === 'YOUR_GOOGLE_CLIENT_ID') {
+      onErrorRef.current?.('Google Client ID is not configured.');
+      return;
+    }
+    if (!window.google?.accounts?.id) {
+      onErrorRef.current?.('Google Sign-In is still loading, please try again.');
+    }
+  };
+
   return (
-    <motion.button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      whileHover={disabled ? {} : { scale: 1.02, y: -1 }}
-      whileTap={disabled ? {} : { scale: 0.98 }}
-      className={`w-full flex items-center justify-center gap-3 py-2.5 border-2 border-gray-200 rounded-xl text-sm font-semibold text-gray-700 bg-white hover:border-[#4285F4]/40 hover:bg-blue-50/50 transition-all duration-200 ${disabled ? 'opacity-60 cursor-not-allowed' : ''}`}
-      style={{ boxShadow: '0 2px 8px rgba(0,0,0,0.06)' }}
-    >
-      <GoogleIcon />
-      {label}
-    </motion.button>
+    <div className="relative w-full">
+      <div
+        ref={containerRef}
+        className={`w-full flex justify-center min-h-[42px] ${disabled ? 'opacity-60 pointer-events-none' : ''}`}
+      />
+      {!gsiReady && (
+        <button
+          type="button"
+          onClick={handleFallbackClick}
+          disabled={disabled}
+          className={`w-full flex items-center justify-center gap-3 py-2.5 border-2 border-gray-200 rounded-xl text-sm font-semibold text-gray-700 bg-white hover:border-[#4285F4]/40 hover:bg-blue-50/50 transition-all duration-200 ${disabled ? 'opacity-60 cursor-not-allowed' : ''}`}
+          style={{ boxShadow: '0 2px 8px rgba(0,0,0,0.06)' }}
+        >
+          <GoogleIcon />
+          Continue with Google
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -74,7 +162,7 @@ function GoogleButton({ label, onClick, disabled }) {
    LOGIN FORM
    Base: authController.js login logic
 ══════════════════════════════════ */
-function LoginForm({ onSwitch, onClose, onGoogleLogin, googleLoading, googleError }) {
+function LoginForm({ onSwitch, onClose, onUserAuthenticated, onGoogleCredential, onGoogleError, googleLoading, googleError }) {
   const [form, setForm] = useState({ email: '', password: '' });
   const [showPass, setShowPass] = useState(false);
   const [remember, setRemember] = useState(false);
@@ -107,7 +195,7 @@ function LoginForm({ onSwitch, onClose, onGoogleLogin, googleLoading, googleErro
         handleUserLoginSession(data.user);
         window.dispatchEvent(new Event('userLogin'));
         window.dispatchEvent(new CustomEvent('showToast', { detail: { type: 'success', message: 'Logged in successfully!' } }));
-        onClose();
+        onUserAuthenticated();
       }
     } catch (err) {
       setError(err.response?.data?.message || 'Invalid email or password');
@@ -218,7 +306,7 @@ function LoginForm({ onSwitch, onClose, onGoogleLogin, googleLoading, googleErro
       </div>
 
       {/* Google Sign In */}
-      <GoogleButton label="Continue with Google" onClick={onGoogleLogin} disabled={googleLoading} />
+      <GoogleButton onCredential={onGoogleCredential} onError={onGoogleError} disabled={googleLoading} />
       {googleError && (
         <p className="text-red-500 text-xs font-semibold text-center mt-2 bg-red-50 py-1.5 px-3 rounded-lg border border-red-100">
           ⚠️ {googleError}
@@ -238,7 +326,7 @@ function LoginForm({ onSwitch, onClose, onGoogleLogin, googleLoading, googleErro
 /* ══════════════════════════════════
    REGISTER FORM
 ══════════════════════════════════ */
-function RegisterForm({ onSwitch, onClose, onGoogleLogin, googleLoading, googleError }) {
+function RegisterForm({ onSwitch, onUserAuthenticated, redirectTo, onGoogleCredential, onGoogleError, googleLoading, googleError }) {
   const [form, setForm] = useState({ fullName: '', email: '', mobile: '', password: '', confirmPassword: '' });
   const [showPass, setShowPass] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
@@ -269,7 +357,12 @@ function RegisterForm({ onSwitch, onClose, onGoogleLogin, googleLoading, googleE
         localStorage.setItem('user_profile', JSON.stringify(data.user));
         handleUserLoginSession(data.user);
         window.dispatchEvent(new Event('userLogin'));
-        setSuccess(true);
+        if (redirectTo) {
+          window.dispatchEvent(new CustomEvent('showToast', { detail: { type: 'success', message: 'Account created! Redirecting to checkout...' } }));
+          onUserAuthenticated();
+        } else {
+          setSuccess(true);
+        }
       }
     } catch (err) {
       setError(err.response?.data?.message || 'Registration failed');
@@ -303,11 +396,11 @@ function RegisterForm({ onSwitch, onClose, onGoogleLogin, googleLoading, googleE
           Start exploring IoT components.
         </p>
         <button
-          onClick={onClose}
+          onClick={onUserAuthenticated}
           className="flex items-center gap-2 text-white font-bold px-6 py-2.5 rounded-xl text-sm"
           style={{ background: 'linear-gradient(135deg, #2563EB 0%, #06B6D4 100%)', boxShadow: '0 4px 14px rgba(37,99,235,0.3)' }}
         >
-          Start Shopping <FiArrowRight />
+          {redirectTo === '/checkout' ? 'Proceed to Checkout' : 'Start Shopping'} <FiArrowRight />
         </button>
       </motion.div>
     );
@@ -458,7 +551,7 @@ function RegisterForm({ onSwitch, onClose, onGoogleLogin, googleLoading, googleE
       </div>
 
       {/* Google Sign Up */}
-      <GoogleButton label="Continue with Google" onClick={onGoogleLogin} disabled={googleLoading} />
+      <GoogleButton onCredential={onGoogleCredential} onError={onGoogleError} disabled={googleLoading} />
       {googleError && (
         <p className="text-red-500 text-xs font-semibold text-center mt-2 bg-red-50 py-1.5 px-3 rounded-lg border border-red-100">
           ⚠️ {googleError}
@@ -478,74 +571,53 @@ function RegisterForm({ onSwitch, onClose, onGoogleLogin, googleLoading, googleE
 /* ══════════════════════════════════
    MAIN AUTH MODAL
 ══════════════════════════════════ */
-export default function AuthModal({ isOpen, onClose, defaultTab = 'login' }) {
+export default function AuthModal({ isOpen, onClose, defaultTab = 'login', redirectTo = null }) {
   const [tab, setTab] = useState(defaultTab);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [googleError, setGoogleError] = useState('');
   const navigate = useNavigate();
+  const dispatch = useDispatch();
 
-  const handleGoogleLogin = () => {
-    setGoogleError('');
-    if (!window.google) {
-      setGoogleError('Google Sign-In is loading, please try again.');
-      return;
+  const completeUserAuth = () => {
+    const target = redirectTo;
+    dispatch(closeDrawer());
+    onClose();
+    if (target) {
+      navigate(target);
     }
+  };
 
-    const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
-    if (!clientId || clientId === 'YOUR_GOOGLE_CLIENT_ID') {
-      setGoogleError('Google Client ID is not configured.');
+  const handleGoogleCredential = async (credentialResponse) => {
+    setGoogleError('');
+    const credential = credentialResponse?.credential;
+    if (!credential) {
+      setGoogleError('Failed to get Google credentials.');
       return;
     }
 
     setGoogleLoading(true);
-
     try {
-      const client = window.google.accounts.oauth2.initTokenClient({
-        client_id: clientId,
-        scope: 'openid email profile',
-        callback: async (tokenResponse) => {
-          if (tokenResponse && tokenResponse.access_token) {
-            try {
-              const { data } = await api.post('/auth/google-login', {
-                accessToken: tokenResponse.access_token,
-              });
+      const { data } = await api.post('/auth/google-login', { credential });
 
-              if (data.user?.role === 'admin') {
-                localStorage.setItem('admin_token', data.token);
-                localStorage.setItem('admin_user', JSON.stringify(data.user));
-                window.dispatchEvent(new Event('adminLogin'));
-                window.dispatchEvent(new CustomEvent('showToast', { detail: { type: 'success', message: 'Welcome back Admin! Logged in successfully.' } }));
-                onClose();
-                navigate('/admin/dashboard');
-              } else {
-                localStorage.setItem('user_token', data.token);
-                localStorage.setItem('user_profile', JSON.stringify(data.user));
-                handleUserLoginSession(data.user);
-                window.dispatchEvent(new Event('userLogin'));
-                window.dispatchEvent(new CustomEvent('showToast', { detail: { type: 'success', message: 'Logged in successfully!' } }));
-                onClose();
-              }
-            } catch (err) {
-              setGoogleError(err.response?.data?.message || 'Google authentication failed.');
-            } finally {
-              setGoogleLoading(false);
-            }
-          } else {
-            setGoogleLoading(false);
-            setGoogleError('Failed to get Google credentials.');
-          }
-        },
-        error_callback: (err) => {
-          setGoogleLoading(false);
-          setGoogleError(err?.message || 'Google login cancelled or failed.');
-        }
-      });
-
-      client.requestAccessToken();
+      if (data.user?.role === 'admin') {
+        localStorage.setItem('admin_token', data.token);
+        localStorage.setItem('admin_user', JSON.stringify(data.user));
+        window.dispatchEvent(new Event('adminLogin'));
+        window.dispatchEvent(new CustomEvent('showToast', { detail: { type: 'success', message: 'Welcome back Admin! Logged in successfully.' } }));
+        onClose();
+        navigate('/admin/dashboard');
+      } else {
+        localStorage.setItem('user_token', data.token);
+        localStorage.setItem('user_profile', JSON.stringify(data.user));
+        handleUserLoginSession(data.user);
+        window.dispatchEvent(new Event('userLogin'));
+        window.dispatchEvent(new CustomEvent('showToast', { detail: { type: 'success', message: 'Logged in successfully!' } }));
+        completeUserAuth();
+      }
     } catch (err) {
+      setGoogleError(err.response?.data?.message || 'Google authentication failed.');
+    } finally {
       setGoogleLoading(false);
-      setGoogleError('Failed to initialize Google login.');
-      console.error(err);
     }
   };
 
@@ -570,7 +642,7 @@ export default function AuthModal({ isOpen, onClose, defaultTab = 'login' }) {
         <>
           {/* Backdrop */}
           <motion.div
-            className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100]"
+            className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[1050]"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -578,7 +650,7 @@ export default function AuthModal({ isOpen, onClose, defaultTab = 'login' }) {
           />
 
           {/* Modal wrapper — centres the card */}
-          <div className="fixed inset-0 z-[101] flex items-center justify-center p-4">
+          <div className="fixed inset-0 z-[1051] flex items-center justify-center p-4">
             <motion.div
               className="relative w-full bg-white rounded-2xl flex flex-col sm:flex-row"
               style={{
@@ -721,8 +793,10 @@ export default function AuthModal({ isOpen, onClose, defaultTab = 'login' }) {
                       <LoginForm 
                         key="login" 
                         onSwitch={() => setTab('register')} 
-                        onClose={onClose} 
-                        onGoogleLogin={handleGoogleLogin}
+                        onClose={onClose}
+                        onUserAuthenticated={completeUserAuth}
+                        onGoogleCredential={handleGoogleCredential}
+                        onGoogleError={setGoogleError}
                         googleLoading={googleLoading}
                         googleError={googleError}
                       />
@@ -730,8 +804,10 @@ export default function AuthModal({ isOpen, onClose, defaultTab = 'login' }) {
                       <RegisterForm 
                         key="register" 
                         onSwitch={() => setTab('login')} 
-                        onClose={onClose} 
-                        onGoogleLogin={handleGoogleLogin}
+                        onUserAuthenticated={completeUserAuth}
+                        redirectTo={redirectTo}
+                        onGoogleCredential={handleGoogleCredential}
+                        onGoogleError={setGoogleError}
                         googleLoading={googleLoading}
                         googleError={googleError}
                       />

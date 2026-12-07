@@ -19,6 +19,7 @@ connectDB().then(() => {
 
 const app = express();
 app.disable('x-powered-by');
+app.set('trust proxy', 1);
 
 // ── Security Headers & Middleware ──
 app.use(helmet({
@@ -82,32 +83,12 @@ app.use('/uploads', express.static(path.join(__dirname, 'uploads'), {
 }));
 
 // ── Middleware ──
-const allowedOrigins = [
-  'http://localhost:5173',
-  'http://localhost:5174',
-  'http://localhost:3000',
-  'https://robo-shop.ionode.cloud',
-  'https://robo-shop-admin.ionode.cloud'
-];
-
-if (process.env.FRONTEND_URL) {
-  allowedOrigins.push(process.env.FRONTEND_URL.replace(/\/$/, ''));
-}
-if (process.env.ADMIN_URL) {
-  allowedOrigins.push(process.env.ADMIN_URL.replace(/\/$/, ''));
-}
+const { buildAllowedOrigins, isOriginAllowed } = require('./config/cors');
+const allowedOrigins = buildAllowedOrigins();
 
 app.use(cors({
   origin: function (origin, callback) {
-    if (!origin) return callback(null, true);
-
-    const normalizedOrigin = origin.replace(/\/$/, '').toLowerCase();
-    const normalizedAllowed = allowedOrigins.map(url => url.replace(/\/$/, '').toLowerCase());
-
-    const isExplicitAllowed = normalizedAllowed.includes(normalizedOrigin);
-    const isIonodeDomain = /^https?:\/\/([a-z0-9-]+\.)?ionode\.cloud$/.test(normalizedOrigin);
-
-    if (isExplicitAllowed || isIonodeDomain) {
+    if (isOriginAllowed(origin, allowedOrigins)) {
       callback(null, true);
     } else {
       console.warn(`CORS blocked request from origin: ${origin}`);

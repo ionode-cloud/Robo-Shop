@@ -175,15 +175,15 @@ export default function ProductDetail() {
   const displayOldPrice = activeSide ? (activeSide.oldPrice ? Number(activeSide.oldPrice) : null) : (product.oldPrice ? Number(product.oldPrice) : null);
 
 
-  const handleAddToCart = () => {
+  const addProductToCart = (shouldOpenDrawer = true) => {
     const finalQty = Math.max(1, Number(quantity) || 1);
     if (isOutOfStock) {
       setQtyError(`Out of Stock: '${product.name}' is out of stock.`);
-      return;
+      return false;
     }
     if (finalQty > maxStock) {
       setQtyError(`Only ${maxStock} items available in stock.`);
-      return;
+      return false;
     }
     setQtyError('');
     setQuantity(finalQty);
@@ -194,19 +194,32 @@ export default function ProductDetail() {
       quantity: finalQty
     };
     dispatch(addToCart(itemToAdd));
-    dispatch(openDrawer());
+    if (shouldOpenDrawer) {
+      dispatch(openDrawer());
+    }
     setAddedToCart(true);
     window.dispatchEvent(new CustomEvent('showToast', {
       detail: { type: 'success', message: 'Product added to cart successfully.' }
     }));
     setTimeout(() => setAddedToCart(false), 2000);
+    return true;
+  };
+
+  const handleAddToCart = () => {
+    addProductToCart(true);
   };
 
   const handleBuyNow = () => {
-    handleAddToCart();
+    const added = addProductToCart(false);
+    if (!added) return;
     const token = localStorage.getItem('user_token');
     if (!token) {
-      window.dispatchEvent(new CustomEvent('openAuthModal', { detail: { tab: 'login' } }));
+      window.dispatchEvent(new CustomEvent('showToast', {
+        detail: { type: 'info', message: 'Please sign in to proceed to checkout.' }
+      }));
+      window.dispatchEvent(new CustomEvent('openAuthModal', {
+        detail: { tab: 'login', redirectTo: '/checkout' }
+      }));
     } else {
       navigate('/checkout');
     }

@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FiArrowUp } from 'react-icons/fi';
 import './BackToTop.css';
 
 export default function BackToTop() {
+  const { pathname } = useLocation();
   const [isVisible, setIsVisible] = useState(false);
 
   useEffect(() => {
@@ -36,7 +38,7 @@ export default function BackToTop() {
           whileHover={{ scale: 1.1 }}
           whileTap={{ scale: 0.9 }}
           onClick={scrollToTop}
-          className="back-to-top-btn"
+          className={`back-to-top-btn ${pathname === '/checkout' || pathname === '/cart' ? '!bottom-[84px] lg:!bottom-6' : ''}`}
           aria-label="Back to top"
         >
           <FiArrowUp className="back-to-top-icon" />

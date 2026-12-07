@@ -3,10 +3,12 @@ const crypto = require('crypto');
 
 // Initialize Razorpay instance safely
 const getRazorpayInstance = () => {
-  const key_id = process.env.RAZORPAY_KEY_ID;
-  const key_secret = process.env.RAZORPAY_KEY_SECRET;
-  if (!key_id || !key_secret) {
-    throw new Error('Razorpay payment gateway keys are not configured');
+  const key_id = (process.env.RAZORPAY_KEY_ID || '').trim();
+  const key_secret = (process.env.RAZORPAY_KEY_SECRET || '').trim();
+  if (!key_id || !key_secret || key_id === 'rzp_test_robo_shop_2026' || key_secret === 'robo_shop_razorpay_secret_2026') {
+    const err = new Error('Razorpay API keys are not configured. Set valid RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in backend/.env or use Cash on Delivery (COD).');
+    err.statusCode = 503;
+    throw err;
   }
   return new Razorpay({ key_id, key_secret });
 };
@@ -19,7 +21,7 @@ exports.createRazorpayOrder = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Invalid order amount' });
     }
 
-    const key_id = process.env.RAZORPAY_KEY_ID;
+    const key_id = (process.env.RAZORPAY_KEY_ID || '').trim();
     const instance = getRazorpayInstance();
 
     // Razorpay amount in paise (1 INR = 100 Paise)
@@ -39,8 +41,10 @@ exports.createRazorpayOrder = async (req, res) => {
       currency: order.currency
     });
   } catch (err) {
-    console.error('Razorpay Order Creation Error:', err.message);
-    res.status(500).json({ success: false, message: err.message || 'Failed to initialize Razorpay payment' });
+    const errorMessage = err?.error?.description || err?.message || 'Failed to initialize Razorpay payment';
+    const statusCode = err?.statusCode && err.statusCode >= 400 && err.statusCode < 600 ? err.statusCode : 500;
+    console.error('Razorpay Order Creation Error:', errorMessage);
+    res.status(statusCode).json({ success: false, message: errorMessage });
   }
 };
 

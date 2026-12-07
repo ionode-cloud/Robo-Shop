@@ -1,4 +1,5 @@
 const { Server } = require('socket.io');
+const { isOriginAllowed } = require('./cors');
 
 let io;
 
@@ -6,26 +7,23 @@ const initSocket = (server, allowedOrigins) => {
   io = new Server(server, {
     cors: {
       origin: (origin, callback) => {
-        if (!origin) return callback(null, true);
-        
-        // Normalize origin
-        const normalizedOrigin = origin.replace(/^https?:\/\//, '').replace(/\/$/, '');
-        
-        // Normalize allowed list
-        const normalizedAllowed = allowedOrigins.map(url => url.replace(/^https?:\/\//, '').replace(/\/$/, ''));
-        
-        if (
-          normalizedAllowed.includes(normalizedOrigin) ||
-          normalizedOrigin.endsWith('.ionode.cloud') ||
-          normalizedOrigin === 'ionode.cloud'
-        ) {
+        if (isOriginAllowed(origin, allowedOrigins)) {
           callback(null, true);
         } else {
+          console.warn(`Socket.IO CORS blocked origin: ${origin}`);
           callback(new Error('Not allowed by CORS for Socket.io'));
         }
       },
-      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
-    }
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+      credentials: true,
+    },
+    transports: ['polling', 'websocket'],
+    pingTimeout: 60000,
+    pingInterval: 25000,
+  });
+
+  io.engine.on('connection_error', (err) => {
+    console.warn(`🔌 Socket.IO engine connection error [${err.code}]: ${err.message}`);
   });
 
   io.on('connection', (socket) => {

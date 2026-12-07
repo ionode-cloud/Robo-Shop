@@ -2,9 +2,8 @@ const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const https = require('https');
 
-const getGoogleUserInfo = (accessToken) => {
+const fetchGoogleJson = (url, fallbackMsg) => {
   return new Promise((resolve, reject) => {
-    const url = `https://www.googleapis.com/oauth2/v3/userinfo?access_token=${accessToken}`;
     https.get(url, (res) => {
       let data = '';
       res.on('data', (chunk) => {
@@ -14,7 +13,7 @@ const getGoogleUserInfo = (accessToken) => {
         try {
           const payload = JSON.parse(data);
           if (payload.error || payload.error_description) {
-            reject(new Error(payload.error_description || 'Invalid Google access token'));
+            reject(new Error(payload.error_description || fallbackMsg));
           } else {
             resolve(payload);
           }
@@ -26,6 +25,29 @@ const getGoogleUserInfo = (accessToken) => {
       reject(err);
     });
   });
+};
+
+const getGoogleUserInfo = (accessToken) =>
+  fetchGoogleJson(
+    `https://www.googleapis.com/oauth2/v3/userinfo?access_token=${encodeURIComponent(accessToken)}`,
+    'Invalid Google access token'
+  );
+
+const verifyGoogleIdToken = async (idToken) => {
+  const payload = await fetchGoogleJson(
+    `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`,
+    'Invalid Google credential'
+  );
+  if (!payload.email) {
+    throw new Error('Google account email is missing');
+  }
+  if (payload.email_verified !== true && payload.email_verified !== 'true') {
+    throw new Error('Google email is not verified');
+  }
+  if (process.env.GOOGLE_CLIENT_ID && payload.aud !== process.env.GOOGLE_CLIENT_ID) {
+    throw new Error('Google token audience mismatch');
+  }
+  return payload;
 };
 
 
@@ -199,16 +221,19 @@ const getMyOrders = async (req, res) => {
 /* ── POST /api/auth/google-login ── */
 const googleLogin = async (req, res) => {
   try {
-    const { accessToken } = req.body;
+    const { accessToken, credential } = req.body;
 
-    if (!accessToken) {
-      return res.status(400).json({ success: false, message: 'Please provide Google access token' });
+    if (!accessToken && !credential) {
+      return res.status(400).json({ success: false, message: 'Please provide Google credentials' });
     }
 
-    const decoded = await getGoogleUserInfo(accessToken);
+    const decoded = credential
+      ? await verifyGoogleIdToken(credential)
+      : await getGoogleUserInfo(accessToken);
     const { sub: googleId, email, name: fullName, picture: avatar } = decoded;
 
     const cleanEmail = String(email).trim().toLowerCase();
+    const resolvedName = fullName || cleanEmail.split('@')[0];
 
     let user = await User.findOne({ email: cleanEmail });
 
@@ -233,7 +258,7 @@ const googleLogin = async (req, res) => {
     } else {
       // Create user
       user = await User.create({
-        fullName,
+        fullName: resolvedName,
         email: cleanEmail,
         googleId,
         avatar,

@@ -3,8 +3,10 @@ module.exports = {
     {
       name: 'robo-shop-api',
       script: './server.js',
-      instances: 'max', // Spawns 1 load-balanced instance per CPU core automatically
-      exec_mode: 'cluster', // Enables PM2 Built-In Cluster Load Balancer
+      // Single-instance fork mode keeps Socket.IO polling/websocket sessions and emitUpdate() in sync
+      // without requiring sticky sessions or a Redis adapter.
+      instances: 1,
+      exec_mode: 'fork',
       watch: false,
       max_memory_restart: '500M',
       env: {

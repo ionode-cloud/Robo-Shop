@@ -71,13 +71,13 @@ import AdminSidebar     from './components/admin/AdminSidebar';
 /* ════════════════════════════════════
    Store Layout (with header/footer)
 ════════════════════════════════════ */
-function StoreLayout({ children, onAuthOpen }) {
+function StoreLayout({ children, onAuthOpen, hideFooter = false }) {
   return (
     <div className="flex flex-col min-h-screen">
       <Header onAuthOpen={onAuthOpen} />
       <main className="flex-1">{children}</main>
       <CartDrawer onAuthOpen={onAuthOpen} />
-      <Footer />
+      {!hideFooter && <Footer />}
     </div>
   );
 }
@@ -128,9 +128,9 @@ function App() {
   }, []);
 
   /* — Store auth modal — */
-  const [authModal, setAuthModal] = useState({ open: false, tab: 'login' });
-  const openAuth  = (tab = 'login') => setAuthModal({ open: true, tab });
-  const closeAuth = () => setAuthModal(prev => ({ ...prev, open: false }));
+  const [authModal, setAuthModal] = useState({ open: false, tab: 'login', redirectTo: null });
+  const openAuth  = (tab = 'login', redirectTo = null) => setAuthModal({ open: true, tab, redirectTo });
+  const closeAuth = () => setAuthModal(prev => ({ ...prev, open: false, redirectTo: null }));
 
   const [globalAlert, setGlobalAlert] = useState({ open: false, type: 'success', message: '' });
 
@@ -158,7 +158,8 @@ function App() {
   useEffect(() => {
     const handleTriggerAuth = (e) => {
       const tab = e.detail?.tab || 'login';
-      openAuth(tab);
+      const redirectTo = e.detail?.redirectTo || null;
+      openAuth(tab, redirectTo);
     };
     window.addEventListener('openAuthModal', handleTriggerAuth);
     return () => {
@@ -239,7 +240,12 @@ function App() {
           </AnimatePresence>
 
           {/* ── Global Store Auth Modal ── */}
-          <AuthModal isOpen={authModal.open} onClose={closeAuth} defaultTab={authModal.tab} />
+          <AuthModal
+            isOpen={authModal.open}
+            onClose={closeAuth}
+            defaultTab={authModal.tab}
+            redirectTo={authModal.redirectTo}
+          />
 
           {/* ── Back to Top Button ── */}
           <BackToTop />
@@ -252,8 +258,8 @@ function App() {
             <Route path="/products"     element={<StoreLayout onAuthOpen={openAuth}><Products /></StoreLayout>} />
             <Route path="/products/:id" element={<StoreLayout onAuthOpen={openAuth}><ProductDetail /></StoreLayout>} />
             <Route path="/wishlist"     element={<StoreLayout onAuthOpen={openAuth}><Wishlist /></StoreLayout>} />
-            <Route path="/cart"         element={<StoreLayout onAuthOpen={openAuth}><Cart /></StoreLayout>} />
-            <Route path="/checkout"     element={<StoreLayout onAuthOpen={openAuth}><Checkout /></StoreLayout>} />
+            <Route path="/cart"         element={<StoreLayout onAuthOpen={openAuth} hideFooter><Cart /></StoreLayout>} />
+            <Route path="/checkout"     element={<StoreLayout onAuthOpen={openAuth} hideFooter><Checkout /></StoreLayout>} />
             <Route path="/contact"      element={<StoreLayout onAuthOpen={openAuth}><Contact /></StoreLayout>} />
             <Route path="/profile"      element={<StoreLayout onAuthOpen={openAuth}><Profile /></StoreLayout>} />
             <Route path="/track"        element={<Navigate to="/profile?tab=orders" replace />} />

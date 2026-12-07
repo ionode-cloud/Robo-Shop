@@ -7,7 +7,7 @@ const getSocketUrl = () => {
     api.defaults.baseURL ||
     'https://robo-shop.api.ionode.cloud/api';
 
-  return apiBase.replace(/\/api\/?$/, '');
+  return apiBase.replace(/\/api\/?$/, '').replace(/\/+$/, '');
 };
 
 let socket = null;
@@ -18,12 +18,19 @@ export const initiateSocketConnection = () => {
   const url = getSocketUrl();
 
   socket = io(url, {
-    transports: ['websocket', 'polling'],
-    withCredentials: true,
+    // Start with HTTP long-polling so connections succeed even behind proxies that block
+    // direct WebSocket upgrades, then upgrade to WebSocket automatically when supported.
+    transports: ['polling', 'websocket'],
+    tryAllTransports: true,
+    withCredentials: false,
+    reconnectionAttempts: 5,
+    reconnectionDelay: 2000,
+    reconnectionDelayMax: 10000,
+    timeout: 20000,
   });
 
   socket.on('connect_error', (error) => {
-    console.error('Socket connection error:', error.message);
+    console.warn('Socket connection warning:', error.message);
   });
 
   return socket;

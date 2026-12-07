@@ -46,8 +46,8 @@ export default function CartDrawer({ onAuthOpen }) {
     dispatch(closeDrawer());
     const token = localStorage.getItem('user_token');
     if (!token) {
-      if (onAuthOpen) onAuthOpen('login');
-      else window.dispatchEvent(new CustomEvent('openAuthModal', { detail: { tab: 'login' } }));
+      if (onAuthOpen) onAuthOpen('login', '/checkout');
+      else window.dispatchEvent(new CustomEvent('openAuthModal', { detail: { tab: 'login', redirectTo: '/checkout' } }));
     } else {
       navigate('/checkout');
     }
@@ -78,7 +78,7 @@ export default function CartDrawer({ onAuthOpen }) {
             {/* ── Header ── */}
             <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between bg-white shrink-0">
               <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-primary-50 text-primary-600 flex items-center justify-center font-bold">
+                <div className="w-8 h-8 rounded-xl bg-sky-50 text-[#005274] flex items-center justify-center font-bold">
                   <FiShoppingBag className="text-base" />
                 </div>
                 <div>
@@ -102,9 +102,9 @@ export default function CartDrawer({ onAuthOpen }) {
 
             {/* ── Free Shipping Progress Bar ── */}
             {amountNeeded > 0 && (
-              <div className="px-5 py-2.5 bg-blue-50/60 border-b border-blue-100 shrink-0">
+              <div className="px-5 py-2.5 bg-sky-50/70 border-b border-sky-100 shrink-0">
                 <div className="flex items-center justify-between text-xs font-semibold text-gray-700 mb-1.5">
-                  <span className="flex items-center gap-1 text-[#2563eb]">
+                  <span className="flex items-center gap-1 text-[#005274]">
                     <FiTruck className="text-sm" />
                     Add <strong className="text-gray-900">₹{amountNeeded.toLocaleString('en-IN')}</strong> for FREE Delivery
                   </span>
@@ -112,7 +112,7 @@ export default function CartDrawer({ onAuthOpen }) {
                 </div>
                 <div className="w-full bg-gray-200 h-1.5 rounded-full overflow-hidden">
                   <div
-                    className="bg-primary-600 h-full transition-all duration-300 rounded-full"
+                    className="bg-[#005274] h-full transition-all duration-300 rounded-full"
                     style={{ width: `${progressPercent}%` }}
                   />
                 </div>
@@ -123,7 +123,7 @@ export default function CartDrawer({ onAuthOpen }) {
             <div className="flex-1 overflow-y-auto p-5 divide-y divide-gray-100">
               {items.length === 0 ? (
                 <div className="h-full flex flex-col items-center justify-center py-12 text-center">
-                  <div className="w-20 h-20 rounded-full bg-blue-50 flex items-center justify-center mb-4 text-primary-500">
+                  <div className="w-20 h-20 rounded-full bg-sky-50 flex items-center justify-center mb-4 text-[#005274]">
                     <FiShoppingBag className="text-4xl" />
                   </div>
                   <h3 className="font-display font-bold text-gray-800 text-base mb-1">Your cart is empty</h3>
@@ -132,7 +132,7 @@ export default function CartDrawer({ onAuthOpen }) {
                   </p>
                   <button
                     onClick={() => dispatch(closeDrawer())}
-                    className="btn-primary text-xs px-6 py-2.5 rounded-xl font-bold"
+                    className="bg-[#005274] hover:bg-[#00415c] text-white text-xs px-6 py-2.5 rounded-xl font-bold transition"
                   >
                     Start Shopping
                   </button>
@@ -152,6 +152,7 @@ export default function CartDrawer({ onAuthOpen }) {
                         <img
                           src={getMediaUrl(item.image)}
                           alt={item.name}
+                          onError={(e) => { e.target.src = '/favicon.svg'; }}
                           className="w-full h-full object-contain group-hover:scale-105 transition-transform"
                         />
                       </Link>
@@ -163,7 +164,7 @@ export default function CartDrawer({ onAuthOpen }) {
                             <Link
                               to={`/products/${itemId}`}
                               onClick={() => dispatch(closeDrawer())}
-                              className="font-semibold text-gray-800 text-xs line-clamp-2 hover:text-primary-600 transition-colors leading-snug"
+                              className="font-semibold text-gray-800 text-xs line-clamp-2 hover:text-[#005274] transition-colors leading-snug"
                             >
                               {item.name}
                             </Link>
@@ -227,7 +228,7 @@ export default function CartDrawer({ onAuthOpen }) {
               <div className="p-5 border-t border-gray-100 bg-gray-50/50 space-y-3 shrink-0">
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-gray-600 font-semibold">Subtotal</span>
-                  <span className="font-display font-black text-lg text-primary-600">
+                  <span className="font-display font-black text-lg text-[#005274]">
                     ₹{subtotal.toLocaleString('en-IN')}
                   </span>
                 </div>
@@ -241,14 +242,14 @@ export default function CartDrawer({ onAuthOpen }) {
                       dispatch(closeDrawer());
                       navigate('/cart');
                     }}
-                    className="w-full py-3 px-4 border-2 border-primary-600 text-primary-600 hover:bg-primary-50 rounded-xl text-xs font-bold transition-all text-center"
+                    className="w-full py-3 px-4 border-2 border-[#005274] text-[#005274] hover:bg-sky-50 rounded-xl text-xs font-bold transition-all text-center"
                   >
                     View Cart
                   </button>
 
                   <button
                     onClick={handleCheckoutClick}
-                    className="w-full py-3 px-4 bg-primary-600 hover:bg-primary-700 text-white rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-md"
+                    className="w-full py-3 px-4 bg-[#005274] hover:bg-[#00415c] text-white rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-md"
                   >
                     Checkout <FiArrowRight />
                   </button>
