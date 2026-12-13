@@ -60,13 +60,10 @@ export default function AdminDeliveryFees() {
     if (feeInput === '' || Number(feeInput) < 0) return alert('Enter a valid delivery fee');
 
     try {
-      const token = localStorage.getItem('admin_token');
       await api.post('/delivery-fees', {
         city: cityInput.trim(),
         fee: Number(feeInput),
         isActive: isActiveInput
-      }, {
-        headers: { Authorization: `Bearer ${token}` }
       });
       setShowModal(false);
       fetchFees();
@@ -78,10 +75,7 @@ export default function AdminDeliveryFees() {
   const handleDelete = async (id) => {
     if (!window.confirm('Are you sure you want to delete this configuration?')) return;
     try {
-      const token = localStorage.getItem('admin_token');
-      await api.delete(`/delivery-fees/${id}`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      await api.delete(`/delivery-fees/${id}`);
       fetchFees();
     } catch (err) {
       alert('Failed to delete config');

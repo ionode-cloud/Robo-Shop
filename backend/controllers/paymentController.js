@@ -6,7 +6,8 @@ const getRazorpayInstance = () => {
   const key_id = (process.env.RAZORPAY_KEY_ID || '').trim();
   const key_secret = (process.env.RAZORPAY_KEY_SECRET || '').trim();
   if (!key_id || !key_secret || key_id === 'rzp_test_robo_shop_2026' || key_secret === 'robo_shop_razorpay_secret_2026') {
-    const err = new Error('Razorpay API keys are not configured. Set valid RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in backend/.env or use Cash on Delivery (COD).');
+    console.error('Razorpay Order Creation Error: RAZORPAY_KEY_ID or RAZORPAY_KEY_SECRET is missing or still set to placeholder.');
+    const err = new Error('Online payment is currently unavailable because payment gateway keys are not configured on the server. Please use Cash on Delivery (COD).');
     err.statusCode = 503;
     throw err;
   }
@@ -14,11 +15,13 @@ const getRazorpayInstance = () => {
 };
 
 // ── Create Razorpay Order ──
+exports.getRazorpayInstance = getRazorpayInstance;
+
 exports.createRazorpayOrder = async (req, res) => {
   try {
     const amount = Number(req.body.amount);
-    if (!amount || isNaN(amount) || amount <= 0) {
-      return res.status(400).json({ success: false, message: 'Invalid order amount' });
+    if (!Number.isFinite(amount) || amount < 1) {
+      return res.status(400).json({ success: false, message: 'Order amount must be at least ₹1 for online payment.' });
     }
 
     const key_id = (process.env.RAZORPAY_KEY_ID || '').trim();
@@ -57,7 +60,7 @@ exports.verifyRazorpayPayment = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Missing Razorpay signature details' });
     }
 
-    const key_secret = process.env.RAZORPAY_KEY_SECRET;
+    const key_secret = (process.env.RAZORPAY_KEY_SECRET || '').trim();
     if (!key_secret) {
       return res.status(500).json({ success: false, message: 'Razorpay secret key not configured' });
     }

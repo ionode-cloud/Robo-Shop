@@ -7,7 +7,7 @@ import {
   FiUser, FiPhone, FiCheck, FiAlertCircle,
 } from 'react-icons/fi';
 import { MdElectricBolt } from 'react-icons/md';
-import api from '../../lib/api';
+import api, { setCsrfToken } from '../../lib/api';
 import { handleUserLoginSession } from '../../lib/authSession';
 import { closeDrawer } from '../../store/cartSlice';
 
@@ -53,7 +53,10 @@ function InputField({ id, label, icon: Icon, type = 'text', placeholder, value, 
   );
 }
 
-/* ── Google Button (uses Google Identity Services ID/FedCM button to avoid COOP window.closed polling) ── */
+let gsiInitializedClientId = null;
+let latestGsiCredentialHandler = null;
+
+/* ── Google Button (uses Google Identity Services button with single-init guard) ── */
 function GoogleButton({ onCredential, onError, disabled }) {
   const containerRef = useRef(null);
   const onCredentialRef = useRef(onCredential);
@@ -63,6 +66,7 @@ function GoogleButton({ onCredential, onError, disabled }) {
   useEffect(() => {
     onCredentialRef.current = onCredential;
     onErrorRef.current = onError;
+    latestGsiCredentialHandler = (response) => onCredentialRef.current?.(response);
   }, [onCredential, onError]);
 
   useEffect(() => {
@@ -71,6 +75,7 @@ function GoogleButton({ onCredential, onError, disabled }) {
 
     let cancelled = false;
     let attempts = 0;
+    let intervalId = null;
 
     const initGsiButton = () => {
       if (cancelled || !containerRef.current) return false;
@@ -78,12 +83,17 @@ function GoogleButton({ onCredential, onError, disabled }) {
       if (!googleId) return false;
 
       try {
-        googleId.initialize({
-          client_id: clientId,
-          callback: (response) => onCredentialRef.current?.(response),
-          use_fedcm_for_prompt: false,
-          use_fedcm_for_button: false,
-        });
+        latestGsiCredentialHandler = (response) => onCredentialRef.current?.(response);
+
+        if (gsiInitializedClientId !== clientId) {
+          googleId.initialize({
+            client_id: clientId,
+            callback: (response) => latestGsiCredentialHandler?.(response),
+            use_fedcm_for_prompt: false,
+            use_fedcm_for_button: false,
+          });
+          gsiInitializedClientId = clientId;
+        }
 
         const target = containerRef.current;
         target.innerHTML = '';
@@ -106,21 +116,23 @@ function GoogleButton({ onCredential, onError, disabled }) {
       }
     };
 
-    if (!initGsiButton()) {
-      const interval = setInterval(() => {
-        attempts += 1;
-        if (initGsiButton() || attempts >= 40) {
-          clearInterval(interval);
-        }
-      }, 150);
-      return () => {
-        cancelled = true;
-        clearInterval(interval);
-      };
-    }
+    const rafId = window.requestAnimationFrame(() => {
+      if (cancelled) return;
+      if (!initGsiButton()) {
+        intervalId = setInterval(() => {
+          attempts += 1;
+          if (initGsiButton() || attempts >= 40) {
+            clearInterval(intervalId);
+            intervalId = null;
+          }
+        }, 150);
+      }
+    });
 
     return () => {
       cancelled = true;
+      window.cancelAnimationFrame(rafId);
+      if (intervalId) clearInterval(intervalId);
     };
   }, []);
 
@@ -168,35 +180,56 @@ function LoginForm({ onSwitch, onClose, onUserAuthenticated, onGoogleCredential,
   const [remember, setRemember] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [mfaChallenge, setMfaChallenge] = useState(null);
+  const [mfaCode, setMfaCode] = useState('');
   const navigate = useNavigate();
+
+  const finalizeAuthSuccess = (data) => {
+    if (data.csrfToken) setCsrfToken(data.csrfToken);
+    localStorage.removeItem('admin_token');
+    localStorage.removeItem('user_token');
+
+    if (data.user?.role === 'admin') {
+      localStorage.setItem('admin_user', JSON.stringify(data.user));
+      window.dispatchEvent(new Event('adminLogin'));
+      window.dispatchEvent(new CustomEvent('showToast', { detail: { type: 'success', message: 'Welcome back Admin! Logged in successfully.' } }));
+      onClose();
+      navigate('/admin/dashboard');
+    } else {
+      localStorage.setItem('user_profile', JSON.stringify(data.user));
+      handleUserLoginSession(data.user);
+      window.dispatchEvent(new Event('userLogin'));
+      window.dispatchEvent(new CustomEvent('showToast', { detail: { type: 'success', message: 'Logged in successfully!' } }));
+      onUserAuthenticated();
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
     setLoading(true);
     try {
+      if (mfaChallenge) {
+        const { data } = await api.post('/auth/mfa/verify-login', {
+          mfaToken: mfaChallenge,
+          code: mfaCode.trim(),
+        });
+        finalizeAuthSuccess(data);
+        return;
+      }
+
       const { data } = await api.post('/auth/login', {
         email: form.email,
         password: form.password,
       });
-      // If admin role → set admin session and go to dashboard
-      if (data.user?.role === 'admin') {
-        localStorage.setItem('admin_token', data.token);
-        localStorage.setItem('admin_user', JSON.stringify(data.user));
-        // Notify App.jsx to update admin state in same tab
-        window.dispatchEvent(new Event('adminLogin'));
-        window.dispatchEvent(new CustomEvent('showToast', { detail: { type: 'success', message: 'Welcome back Admin! Logged in successfully.' } }));
-        onClose();
-        navigate('/admin/dashboard');
-      } else {
-        // Regular user — save user session and merge guest cart/wishlist
-        localStorage.setItem('user_token', data.token);
-        localStorage.setItem('user_profile', JSON.stringify(data.user));
-        handleUserLoginSession(data.user);
-        window.dispatchEvent(new Event('userLogin'));
-        window.dispatchEvent(new CustomEvent('showToast', { detail: { type: 'success', message: 'Logged in successfully!' } }));
-        onUserAuthenticated();
+
+      if (data.mfaRequired && data.mfaToken) {
+        setMfaChallenge(data.mfaToken);
+        setMfaCode('');
+        return;
       }
+
+      finalizeAuthSuccess(data);
     } catch (err) {
       setError(err.response?.data?.message || 'Invalid email or password');
     } finally {
@@ -214,7 +247,7 @@ function LoginForm({ onSwitch, onClose, onUserAuthenticated, onGoogleCredential,
     >
       <div className="mb-5">
         <h2 className="font-display font-black text-2xl text-[#0F172A] mb-0.5">Welcome back!</h2>
-        <p className="text-gray-400 text-xs">Sign in to your Robo-Shop account</p>
+        <p className="text-gray-400 text-xs">Sign in to your ComponentsDukan account</p>
       </div>
 
       {(error || googleError) && (
@@ -229,54 +262,78 @@ function LoginForm({ onSwitch, onClose, onUserAuthenticated, onGoogleCredential,
       )}
 
       <form onSubmit={handleSubmit} className="space-y-3.5">
-        <InputField
-          id="modal-login-email"
-          label="Email Address"
-          icon={FiMail}
-          type="email"
-          placeholder="you@example.com"
-          value={form.email}
-          onChange={(e) => setForm({ ...form, email: e.target.value })}
-          required
-        />
-
-        <InputField
-          id="modal-login-password"
-          label="Password"
-          icon={FiLock}
-          type={showPass ? 'text' : 'password'}
-          placeholder="Enter your password"
-          value={form.password}
-          onChange={(e) => setForm({ ...form, password: e.target.value })}
-          required
-          rightElement={
-            <button type="button" onClick={() => setShowPass(!showPass)}
-              className="text-gray-400 hover:text-[#2563eb] transition-colors" aria-label="Toggle password">
-              {showPass ? <FiEyeOff className="text-sm" /> : <FiEye className="text-sm" />}
-            </button>
-          }
-        />
-
-        {/* Remember & Forgot */}
-        <div className="flex items-center justify-between">
-          <label className="flex items-center gap-2 cursor-pointer">
-            <div
-              className="w-3.5 h-3.5 border-2 border-gray-200 rounded flex items-center justify-center cursor-pointer transition-all"
-              style={remember ? { background: '#2563eb', borderColor: '#2563eb' } : {}}
-              onClick={() => setRemember(!remember)}
+        {mfaChallenge ? (
+          <div className="space-y-3">
+            <InputField
+              id="modal-login-mfa"
+              label="Two-Factor Verification Code"
+              icon={FiLock}
+              type="text"
+              placeholder="Enter 6-digit code or backup code"
+              value={mfaCode}
+              onChange={(e) => setMfaCode(e.target.value)}
+              required
+            />
+            <button
+              type="button"
+              onClick={() => { setMfaChallenge(null); setMfaCode(''); setError(''); }}
+              className="text-xs text-[#2563eb] font-semibold hover:underline"
             >
-              {remember && (
-                <svg className="w-2 h-2 text-white" fill="none" viewBox="0 0 10 10">
-                  <path d="M1.5 5L4 7.5L8.5 2.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              )}
+              Back to password login
+            </button>
+          </div>
+        ) : (
+          <>
+            <InputField
+              id="modal-login-email"
+              label="Email Address"
+              icon={FiMail}
+              type="email"
+              placeholder="you@example.com"
+              value={form.email}
+              onChange={(e) => setForm({ ...form, email: e.target.value })}
+              required
+            />
+
+            <InputField
+              id="modal-login-password"
+              label="Password"
+              icon={FiLock}
+              type={showPass ? 'text' : 'password'}
+              placeholder="Enter your password"
+              value={form.password}
+              onChange={(e) => setForm({ ...form, password: e.target.value })}
+              required
+              rightElement={
+                <button type="button" onClick={() => setShowPass(!showPass)}
+                  className="text-gray-400 hover:text-[#2563eb] transition-colors" aria-label="Toggle password">
+                  {showPass ? <FiEyeOff className="text-sm" /> : <FiEye className="text-sm" />}
+                </button>
+              }
+            />
+
+            {/* Remember & Forgot */}
+            <div className="flex items-center justify-between">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <div
+                  className="w-3.5 h-3.5 border-2 border-gray-200 rounded flex items-center justify-center cursor-pointer transition-all"
+                  style={remember ? { background: '#2563eb', borderColor: '#2563eb' } : {}}
+                  onClick={() => setRemember(!remember)}
+                >
+                  {remember && (
+                    <svg className="w-2 h-2 text-white" fill="none" viewBox="0 0 10 10">
+                      <path d="M1.5 5L4 7.5L8.5 2.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  )}
+                </div>
+                <span className="text-xs text-gray-500 select-none">Remember Me</span>
+              </label>
+              <button type="button" className="text-xs text-[#2563eb] font-semibold hover:underline">
+                Forgot Password?
+              </button>
             </div>
-            <span className="text-xs text-gray-500 select-none">Remember Me</span>
-          </label>
-          <button type="button" className="text-xs text-[#2563eb] font-semibold hover:underline">
-            Forgot Password?
-          </button>
-        </div>
+          </>
+        )}
 
         {/* Submit */}
         <motion.button
@@ -293,7 +350,7 @@ function LoginForm({ onSwitch, onClose, onUserAuthenticated, onGoogleCredential,
           {loading ? (
             <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
           ) : (
-            <>Log In <FiArrowRight className="text-sm" /></>
+            <>{mfaChallenge ? 'Verify & Log In' : 'Log In'} <FiArrowRight className="text-sm" /></>
           )}
         </motion.button>
       </form>
@@ -353,7 +410,8 @@ function RegisterForm({ onSwitch, onUserAuthenticated, redirectTo, onGoogleCrede
         password: form.password,
       });
       if (data.success) {
-        localStorage.setItem('user_token', data.token);
+        if (data.csrfToken) setCsrfToken(data.csrfToken);
+        localStorage.removeItem('user_token');
         localStorage.setItem('user_profile', JSON.stringify(data.user));
         handleUserLoginSession(data.user);
         window.dispatchEvent(new Event('userLogin'));
@@ -416,7 +474,7 @@ function RegisterForm({ onSwitch, onUserAuthenticated, redirectTo, onGoogleCrede
     >
       <div className="mb-3">
         <h2 className="font-display font-black text-2xl text-[#0F172A] mb-0.5">Create Account</h2>
-        <p className="text-gray-400 text-xs">Join the Robo-Shop maker community</p>
+        <p className="text-gray-400 text-xs">Join the ComponentsDukan maker community</p>
       </div>
 
       {/* Error */}
@@ -599,15 +657,22 @@ export default function AuthModal({ isOpen, onClose, defaultTab = 'login', redir
     try {
       const { data } = await api.post('/auth/google-login', { credential });
 
+      if (data.mfaRequired) {
+        setGoogleError('This account has two-factor authentication enabled. Please sign in with email/password to enter your 2FA code.');
+        return;
+      }
+
+      if (data.csrfToken) setCsrfToken(data.csrfToken);
+      localStorage.removeItem('admin_token');
+      localStorage.removeItem('user_token');
+
       if (data.user?.role === 'admin') {
-        localStorage.setItem('admin_token', data.token);
         localStorage.setItem('admin_user', JSON.stringify(data.user));
         window.dispatchEvent(new Event('adminLogin'));
         window.dispatchEvent(new CustomEvent('showToast', { detail: { type: 'success', message: 'Welcome back Admin! Logged in successfully.' } }));
         onClose();
         navigate('/admin/dashboard');
       } else {
-        localStorage.setItem('user_token', data.token);
         localStorage.setItem('user_profile', JSON.stringify(data.user));
         handleUserLoginSession(data.user);
         window.dispatchEvent(new Event('userLogin'));
@@ -693,7 +758,7 @@ export default function AuthModal({ isOpen, onClose, defaultTab = 'login', redir
                     <MdElectricBolt className="text-white text-base" />
                   </div>
                   <span className="font-display font-black text-lg text-white">
-                    Robo<span className="text-[#06B6D4]">-Shop</span>
+                    Components<span className="text-[#06B6D4]">Dukan</span>
                   </span>
                 </div>
 
@@ -726,7 +791,7 @@ export default function AuthModal({ isOpen, onClose, defaultTab = 'login', redir
                         </span>
                         <h2 className="font-display font-black text-2xl text-white leading-tight mb-2">
                           Create Your<br />
-                          <span className="text-[#06B6D4]">Robo-Shop</span><br />
+                          <span className="text-[#06B6D4]">ComponentsDukan</span><br />
                           Account
                         </h2>
                         <p className="text-white/50 text-xs leading-relaxed">
@@ -763,7 +828,7 @@ export default function AuthModal({ isOpen, onClose, defaultTab = 'login', redir
                     <MdElectricBolt className="text-white text-xs" />
                   </div>
                   <span className="font-display font-black text-base text-[#0F172A]">
-                    Robo<span className="text-[#2563eb]">-Shop</span>
+                    Components<span className="text-[#2563eb]">Dukan</span>
                   </span>
                 </div>
 

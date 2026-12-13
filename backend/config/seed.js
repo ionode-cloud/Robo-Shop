@@ -1,6 +1,9 @@
+const mongoose = require('mongoose');
 const DeliverySettings = require('../models/DeliverySettings');
 const DeliveryZone = require('../models/DeliveryZone');
 const CourierPartner = require('../models/CourierPartner');
+const Product = require('../models/Product');
+const { generateProductSlug } = require('../utils/productSlug');
 
 const seedData = async () => {
   try {
@@ -11,8 +14,9 @@ const seedData = async () => {
         standardDeliveryDays: 5,
         expressDeliveryDays: 2,
         sameDayDelivery: true,
-        freeDeliveryMinOrder: 500,
-        shippingCharge: 40,
+        freeDeliveryMinOrder: 0,
+        shippingCharge: 0,
+        isCustomShippingConfigured: false,
         codAvailable: true
       });
       console.log('🌱 Seeded default delivery settings');
@@ -42,6 +46,24 @@ const seedData = async () => {
       ];
       await CourierPartner.insertMany(defaultCouriers);
       console.log('🌱 Seeded default courier partners');
+    }
+
+    // 4. Non-destructively assign SEO slug + random code to existing products missing one
+    const missingSlugProducts = await Product.find({
+      $or: [{ slug: mongoose.trusted({ $exists: false }) }, { slug: '' }, { slug: null }],
+    })
+      .select('_id name')
+      .lean();
+
+    if (missingSlugProducts.length > 0) {
+      const bulkOps = missingSlugProducts.map((prod) => ({
+        updateOne: {
+          filter: { _id: prod._id },
+          update: { $set: { slug: generateProductSlug(prod.name) } },
+        },
+      }));
+      await Product.bulkWrite(bulkOps);
+      console.log(`🔗 Assigned public SEO slugs for ${missingSlugProducts.length} existing products`);
     }
   } catch (err) {
     console.error('⚠️ Seeding error:', err.message);

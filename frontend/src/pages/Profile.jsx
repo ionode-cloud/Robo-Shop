@@ -127,10 +127,7 @@ export default function Profile() {
   const loadUserOrders = async () => {
     setLoadingOrders(true);
     try {
-      const token = localStorage.getItem('user_token');
-      const { data } = await api.get('/auth/orders', {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      const { data } = await api.get('/auth/orders');
       setOrders(data.orders || []);
     } catch (err) {
       console.error('Failed to load orders:', err);
@@ -162,10 +159,7 @@ export default function Profile() {
   const handleCancelOrder = async (orderId) => {
     if (!window.confirm('Are you sure you want to cancel this order?')) return;
     try {
-      const token = localStorage.getItem('user_token');
-      const { data } = await api.put(`/orders/${orderId}/user-status`, { status: 'Cancelled' }, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      const { data } = await api.put(`/orders/${orderId}/user-status`, { status: 'Cancelled' });
       if (data.success) {
         alert('Order has been cancelled successfully.');
         loadUserOrders();
@@ -199,7 +193,6 @@ export default function Profile() {
     }
 
     setUploadingReturnImg(true);
-    const token = localStorage.getItem('user_token');
     const formData = new FormData();
     formData.append('file', file);
 
@@ -207,7 +200,6 @@ export default function Profile() {
       const { data } = await api.post('/upload', formData, {
         headers: {
           'Content-Type': 'multipart/form-data',
-          Authorization: `Bearer ${token}`
         }
       });
       if (data.success) {
@@ -243,7 +235,6 @@ export default function Profile() {
 
     setSubmittingReturn(true);
     try {
-      const token = localStorage.getItem('user_token');
       const payload = {
         status: 'Returned',
         returnReason,
@@ -252,9 +243,7 @@ export default function Profile() {
         bankDetails: refundMethod === 'Bank' ? bankDetails : undefined
       };
 
-      const { data } = await api.put(`/orders/${returningOrderId}/user-status`, payload, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      const { data } = await api.put(`/orders/${returningOrderId}/user-status`, payload);
 
       if (data.success) {
         alert('Your return request has been submitted successfully.');
@@ -269,25 +258,49 @@ export default function Profile() {
   };
 
   const downloadInvoice = (order) => {
-    const printWindow = window.open('', '_blank');
+    if (!order) return;
+    const escapeHtml = (val) =>
+      String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+
     const itemsHtml = order.items?.map(item => `
       <tr>
-        <td style="padding: 10px; border-bottom: 1px solid #eee;">${item.name}</td>
-        <td style="padding: 10px; border-bottom: 1px solid #eee; text-align: center;">₹${item.price.toLocaleString('en-IN')}</td>
-        <td style="padding: 10px; border-bottom: 1px solid #eee; text-align: center;">${item.quantity}</td>
-        <td style="padding: 10px; border-bottom: 1px solid #eee; text-align: right;">₹${(item.price * item.quantity).toLocaleString('en-IN')}</td>
+        <td style="padding: 10px; border-bottom: 1px solid #eee;">${escapeHtml(item.name)}</td>
+        <td style="padding: 10px; border-bottom: 1px solid #eee; text-align: center;">₹${escapeHtml(Number(item.price || 0).toLocaleString('en-IN'))}</td>
+        <td style="padding: 10px; border-bottom: 1px solid #eee; text-align: center;">${escapeHtml(item.quantity)}</td>
+        <td style="padding: 10px; border-bottom: 1px solid #eee; text-align: right;">₹${escapeHtml((Number(item.price || 0) * Number(item.quantity || 0)).toLocaleString('en-IN'))}</td>
       </tr>
-    `).join('');
+    `).join('') || '';
 
     const addressObj = order.shippingAddress;
     const addressStr = typeof addressObj === 'object' && addressObj
-      ? `${addressObj.fullName}<br>Phone: ${addressObj.mobile}<br>${addressObj.addressLine}, ${addressObj.city}, ${addressObj.state} - ${addressObj.pincode}`
-      : addressObj || 'No address provided';
+      ? `${escapeHtml(addressObj.fullName)}<br>Phone: ${escapeHtml(addressObj.mobile)}<br>${escapeHtml(addressObj.addressLine)}, ${escapeHtml(addressObj.city)}, ${escapeHtml(addressObj.state)} - ${escapeHtml(addressObj.pincode)}`
+      : escapeHtml(addressObj || 'No address provided');
+
+    const orderRef = escapeHtml(order.orderNumber || `RoBo-IND-${String(order._id || '').slice(-6).toUpperCase()}`);
+    const orderDate = escapeHtml(new Date(order.createdAt).toLocaleDateString('en-IN'));
+    const subtotalText = escapeHtml(Number(order.subtotal || 0).toLocaleString('en-IN'));
+    const couponHtml = Number(order.couponDiscount || 0) > 0
+      ? `<div style="color: #16a34a;">Coupon Discount: <strong>-₹${escapeHtml(Number(order.couponDiscount || 0).toLocaleString('en-IN'))}.00</strong></div>`
+      : '';
+    const extraFeesHtml = Array.isArray(order.extraFees) && order.extraFees.length > 0
+      ? order.extraFees
+          .map((fee) => `<div>${escapeHtml(fee.name)}: <strong>₹${escapeHtml(Number(fee.amount || 0).toLocaleString('en-IN'))}.00</strong></div>`)
+          .join('')
+      : '';
+    const shippingHtml = Number(order.shippingCharge || 0) > 0
+      ? `<div>Delivery Charges: <strong>₹${escapeHtml(Number(order.shippingCharge || 0).toLocaleString('en-IN'))}.00</strong></div>`
+      : '';
+    const totalText = escapeHtml(Number(order.totalAmount || 0).toLocaleString('en-IN'));
 
     const htmlContent = `
       <html>
         <head>
-          <title>Invoice - #${order._id.slice(-8).toUpperCase()}</title>
+          <title>Invoice - #${orderRef}</title>
           <style>
             body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; color: #333; margin: 40px; }
             .header { display: flex; justify-content: space-between; border-bottom: 2px solid #2563eb; padding-bottom: 20px; }
@@ -302,13 +315,13 @@ export default function Profile() {
         <body>
           <div class="header">
             <div>
-              <div class="logo">Robo-Shop</div>
+              <div class="logo">ComponentsDukan</div>
               <div style="font-size: 12px; color: #64748b;">India's trusted IoT component store</div>
             </div>
             <div style="text-align: right; font-size: 13px;">
               <h2 style="margin: 0; color: #1e293b; font-size: 20px;">INVOICE</h2>
-              <div style="margin-top: 5px;">Order Ref: <strong>#${order._id.slice(-8).toUpperCase()}</strong></div>
-              <div>Date: ${new Date(order.createdAt).toLocaleDateString('en-IN')}</div>
+              <div style="margin-top: 5px;">Order Ref: <strong>#${orderRef}</strong></div>
+              <div>Date: ${orderDate}</div>
             </div>
           </div>
           <div class="details">
@@ -318,9 +331,9 @@ export default function Profile() {
             </div>
             <div style="text-align: right; color: #475569;">
               <strong style="font-size: 14px; color: #1e293b;">Order Information:</strong><br>
-              <div style="margin-top: 5px;">Payment Status: <strong>${order.paymentStatus}</strong></div>
-              <div>Payment Method: <strong>${order.paymentMethod}</strong></div>
-              <div>Order Status: <strong>${order.orderStatus}</strong></div>
+              <div style="margin-top: 5px;">Payment Status: <strong>${escapeHtml(order.paymentStatus)}</strong></div>
+              <div>Payment Method: <strong>${escapeHtml(order.paymentMethod)}</strong></div>
+              <div>Order Status: <strong>${escapeHtml(order.orderStatus)}</strong></div>
             </div>
           </div>
           <table>
@@ -337,26 +350,64 @@ export default function Profile() {
             </tbody>
           </table>
           <div class="totals">
-            <div>Subtotal: <strong>₹${order.subtotal?.toLocaleString('en-IN')}.00</strong></div>
-            <div>Delivery Charges: <strong>${order.shippingCharge === 0 ? 'FREE' : `₹${order.shippingCharge}.00`}</strong></div>
+            <div>Subtotal: <strong>₹${subtotalText}.00</strong></div>
+            ${couponHtml}
+            ${shippingHtml}
+            ${extraFeesHtml}
             <div style="font-size: 16px; margin-top: 10px; color: #2563eb; border-top: 1px solid #e2e8f0; padding-top: 10px;">
-              Grand Total: <strong>₹${order.totalAmount?.toLocaleString('en-IN')}.00</strong>
+              Grand Total: <strong>₹${totalText}.00</strong>
             </div>
           </div>
           <div class="footer">
-            Thank you for choosing Robo-Shop for your maker & robotics projects!<br>
+            Thank you for choosing ComponentsDukan for your maker & robotics projects!<br>
             If you have any questions about this invoice, please reach out to support@robo-shop.in
           </div>
-          <script>
-            window.onload = function() {
-              window.print();
-            }
-          </script>
         </body>
       </html>
     `;
-    printWindow.document.write(htmlContent);
-    printWindow.document.close();
+
+    const printWindow = window.open('', '_blank', 'width=850,height=900');
+    if (printWindow) {
+      printWindow.opener = null;
+      printWindow.document.open();
+      printWindow.document.write(htmlContent);
+      printWindow.document.close();
+      printWindow.focus();
+      setTimeout(() => {
+        try {
+          printWindow.print();
+        } catch {
+          // Ignore print dialog cancellation
+        }
+      }, 250);
+      return;
+    }
+
+    // Fallback when browser popup blocker blocks window.open
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    document.body.appendChild(iframe);
+    const doc = iframe.contentWindow?.document;
+    if (doc) {
+      doc.open();
+      doc.write(htmlContent);
+      doc.close();
+      setTimeout(() => {
+        try {
+          iframe.contentWindow.focus();
+          iframe.contentWindow.print();
+        } finally {
+          setTimeout(() => iframe.remove(), 1000);
+        }
+      }, 250);
+    } else {
+      iframe.remove();
+    }
   };
 
   const handleProfileUpdate = async (e) => {
@@ -370,13 +421,10 @@ export default function Profile() {
 
     setSaving(true);
     try {
-      const token = localStorage.getItem('user_token');
       const payload = { fullName, email, mobile, address, avatar };
       if (password) payload.password = password;
 
-      const { data } = await api.put('/auth/profile', payload, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      const { data } = await api.put('/auth/profile', payload);
 
       if (data.success) {
         localStorage.setItem('user_profile', JSON.stringify(data.user));
@@ -405,7 +453,6 @@ export default function Profile() {
     }
 
     setUploading(true);
-    const token = localStorage.getItem('user_token');
     const formData = new FormData();
     formData.append('file', file);
 
@@ -413,15 +460,12 @@ export default function Profile() {
       const { data } = await api.post('/upload', formData, {
         headers: {
           'Content-Type': 'multipart/form-data',
-          Authorization: `Bearer ${token}`
         }
       });
       if (data.success) {
         setAvatar(data.url);
         // Automatically save avatar update to database
-        const updateRes = await api.put('/auth/profile', { avatar: data.url }, {
-          headers: { Authorization: `Bearer ${token}` }
-        });
+        const updateRes = await api.put('/auth/profile', { avatar: data.url });
         if (updateRes.data.success) {
           localStorage.setItem('user_profile', JSON.stringify(updateRes.data.user));
           setUser(updateRes.data.user);
@@ -455,7 +499,7 @@ export default function Profile() {
         <div className="flex flex-col md:flex-row gap-0 md:gap-8 items-stretch md:items-start w-full">
           
           {/* ── RESPONSIVE SIDEBAR / NAVIGATION ── */}
-          <aside className="w-full md:w-64 shrink-0 bg-white rounded-none sm:rounded-2xl border-x-0 border-t-0 sm:border border-gray-100 shadow-sm overflow-hidden p-4 sm:p-5">
+          <aside className="w-full md:w-64 shrink-0 md:sticky md:top-28 md:max-h-[calc(100vh-8rem)] bg-white rounded-none sm:rounded-2xl border-x-0 border-t-0 sm:border border-gray-100 shadow-sm overflow-hidden md:overflow-y-auto p-4 sm:p-5">
             {/* User overview block */}
             <div className="flex md:flex-col items-center justify-between md:justify-center text-left md:text-center pb-3.5 md:pb-5 mb-3.5 md:mb-5 border-b border-gray-100 gap-3">
               <div className="flex items-center md:flex-col gap-3 md:gap-0">
@@ -936,12 +980,24 @@ export default function Profile() {
                                               <span>Items Subtotal</span>
                                               <span className="text-gray-800">₹{order.subtotal?.toLocaleString('en-IN')}.00</span>
                                             </div>
-                                            <div className="flex justify-between">
-                                              <span>Delivery Charges</span>
-                                              <span className="text-gray-800">
-                                                {order.shippingCharge === 0 ? 'FREE' : `₹${order.shippingCharge}.00`}
-                                              </span>
-                                            </div>
+                                            {order.couponDiscount > 0 && (
+                                              <div className="flex justify-between text-emerald-600">
+                                                <span>Coupon Discount</span>
+                                                <span>−₹{order.couponDiscount?.toLocaleString('en-IN')}.00</span>
+                                              </div>
+                                            )}
+                                            {Number(order.shippingCharge || 0) > 0 && (
+                                              <div className="flex justify-between">
+                                                <span>Delivery Charges</span>
+                                                <span className="text-gray-800">₹{Number(order.shippingCharge).toLocaleString('en-IN')}.00</span>
+                                              </div>
+                                            )}
+                                            {Array.isArray(order.extraFees) && order.extraFees.map((fee, idx) => (
+                                              <div key={fee._id || `${fee.name}-${idx}`} className="flex justify-between">
+                                                <span>{fee.name}</span>
+                                                <span className="text-gray-800">₹{Number(fee.amount || 0).toLocaleString('en-IN')}.00</span>
+                                              </div>
+                                            ))}
                                             <div className="border-t border-dashed border-gray-200 pt-2 flex justify-between font-extrabold text-sm text-[#2563eb] mt-1.5">
                                               <span>Grand Total</span>
                                               <span>₹{order.totalAmount?.toLocaleString('en-IN')}.00</span>
@@ -1463,7 +1519,7 @@ export default function Profile() {
                         <span className="text-white font-black text-xs">⚡</span>
                       </div>
                       <span className="font-display font-black text-xl text-[#0F172A]">
-                        Robo<span className="text-[#2563eb]">-Shop</span>
+                        Components<span className="text-[#2563eb]">Dukan</span>
                       </span>
                     </div>
                     <p className="text-xs text-gray-500 mt-1 font-medium">India's Trusted IoT & Robotics Component Store</p>
@@ -1543,12 +1599,26 @@ export default function Profile() {
                       <span>Subtotal</span>
                       <span className="font-semibold text-gray-800">₹{viewingInvoiceOrder.subtotal?.toLocaleString('en-IN')}.00</span>
                     </div>
-                    <div className="flex justify-between text-gray-600">
-                      <span>Delivery Charge</span>
-                      <span className="font-semibold text-gray-800">
-                        {viewingInvoiceOrder.shippingCharge === 0 ? 'FREE' : `₹${viewingInvoiceOrder.shippingCharge}.00`}
-                      </span>
-                    </div>
+                    {viewingInvoiceOrder.couponDiscount > 0 && (
+                      <div className="flex justify-between text-emerald-600 font-semibold">
+                        <span>Coupon Discount</span>
+                        <span>−₹{viewingInvoiceOrder.couponDiscount?.toLocaleString('en-IN')}.00</span>
+                      </div>
+                    )}
+                    {Number(viewingInvoiceOrder.shippingCharge || 0) > 0 && (
+                      <div className="flex justify-between text-gray-600">
+                        <span>Delivery Charge</span>
+                        <span className="font-semibold text-gray-800">
+                          ₹{Number(viewingInvoiceOrder.shippingCharge).toLocaleString('en-IN')}.00
+                        </span>
+                      </div>
+                    )}
+                    {Array.isArray(viewingInvoiceOrder.extraFees) && viewingInvoiceOrder.extraFees.map((fee, idx) => (
+                      <div key={fee._id || `${fee.name}-${idx}`} className="flex justify-between text-gray-600">
+                        <span>{fee.name}</span>
+                        <span className="font-semibold text-gray-800">₹{Number(fee.amount || 0).toLocaleString('en-IN')}.00</span>
+                      </div>
+                    ))}
                     <div className="border-t border-gray-200 pt-2 flex justify-between text-sm font-black text-[#2563eb]">
                       <span>Grand Total</span>
                       <span>₹{viewingInvoiceOrder.totalAmount?.toLocaleString('en-IN')}.00</span>

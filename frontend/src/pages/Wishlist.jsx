@@ -5,6 +5,7 @@ import { FiHeart, FiTrash2, FiShoppingCart, FiShoppingBag, FiArrowRight } from '
 import { selectWishlistItems, removeFromWishlist, clearWishlist } from '../store/wishlistSlice';
 import { addToCart } from '../store/cartSlice';
 import { getMediaUrl } from '../lib/api';
+import { getProductPath } from '../utils/productUrl';
 
 export default function Wishlist() {
   const dispatch = useDispatch();
@@ -74,7 +75,7 @@ export default function Wishlist() {
                   className="p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 hover:bg-gray-50/50 transition"
                 >
                   <div className="flex items-center gap-4 flex-1 min-w-0">
-                    <Link to={`/products/${productId}`} className="w-20 h-20 bg-gray-50 rounded-2xl border border-gray-100 p-1 shrink-0 flex items-center justify-center">
+                    <Link to={getProductPath(product)} className="w-20 h-20 bg-gray-50 rounded-2xl border border-gray-100 p-1 shrink-0 flex items-center justify-center">
                       <img src={getMediaUrl(product.image)} alt={product.name} className="w-full h-full object-contain" />
                     </Link>
 
@@ -84,7 +85,7 @@ export default function Wishlist() {
                           {product.category}
                         </span>
                       )}
-                      <Link to={`/products/${productId}`}>
+                      <Link to={getProductPath(product)}>
                         <h3 className="font-semibold text-gray-900 text-sm hover:text-primary-600 transition truncate">
                           {product.name}
                         </h3>

@@ -13,15 +13,15 @@ import ProductCard from '../components/ui/ProductCard';
 import ProductSlider from '../components/ui/ProductSlider';
 import api, { getMediaUrl } from '../lib/api';
 import { addRecentlyViewed, getRecentlyViewed } from '../lib/recentlyViewed';
+import { getProductPath } from '../utils/productUrl';
 
 export default function ProductDetail() {
   const { id } = useParams();
   const dispatch = useDispatch();
   const navigate = useNavigate();
 
-  const isWishlisted = useSelector(selectIsWishlisted(id));
-
   const [product, setProduct] = useState(null);
+  const isWishlisted = useSelector(selectIsWishlisted(String(product?._id || product?.id || id)));
   const [relatedProducts, setRelatedProducts] = useState([]);
   const [frequentlyBought, setFrequentlyBought] = useState([]);
   const [recentlyViewed, setRecentlyViewed] = useState([]);
@@ -67,11 +67,15 @@ export default function ProductDetail() {
     const loadProductDetails = async () => {
       setLoading(true);
       try {
-        const { data } = await api.get(`/products/${id}`);
+        const { data } = await api.get(`/products/${encodeURIComponent(id)}`);
         if (data.success && data.product) {
           const prod = data.product;
           setProduct(prod);
           setActiveMediaIndex(0);
+
+          if (prod.slug && id !== prod.slug) {
+            navigate(getProductPath(prod), { replace: true });
+          }
 
           // Track in recently viewed
           addRecentlyViewed(prod);
@@ -94,7 +98,7 @@ export default function ProductDetail() {
       }
     };
     loadProductDetails();
-  }, [id]);
+  }, [id, navigate]);
 
   const handleCheckDelivery = async () => {
     if (!pincode || pincode.length !== 6) {
@@ -114,7 +118,7 @@ export default function ProductDetail() {
         setDeliveryInfo({
           city: data.zone.city || data.zone.district || data.zone.state,
           dateStr: `Delivery by ${estDate.toLocaleDateString('en-IN', options)}`,
-          shippingFee: product?.price >= 500 ? 0 : (data.zone.deliveryFee || 40),
+          shippingFee: Number(data.zone.deliveryFee) || 0,
           codAvailable: true,
         });
       }
@@ -212,8 +216,8 @@ export default function ProductDetail() {
   const handleBuyNow = () => {
     const added = addProductToCart(false);
     if (!added) return;
-    const token = localStorage.getItem('user_token');
-    if (!token) {
+    const profile = localStorage.getItem('user_profile');
+    if (!profile) {
       window.dispatchEvent(new CustomEvent('showToast', {
         detail: { type: 'info', message: 'Please sign in to proceed to checkout.' }
       }));
@@ -407,7 +411,7 @@ export default function ProductDetail() {
                     <div className="grid grid-cols-12 gap-2">
                       <span className="col-span-4 sm:col-span-3 text-gray-800 font-bold">Brand</span>
                       <span className="col-span-1">:</span>
-                      <span className="col-span-7 sm:col-span-8 text-[#005274] font-bold">Robo-Shop Pro</span>
+                      <span className="col-span-7 sm:col-span-8 text-[#005274] font-bold">ComponentsDukan Pro</span>
                     </div>
                     <div className="grid grid-cols-12 gap-2">
                       <span className="col-span-4 sm:col-span-3 text-gray-800 font-bold">Category</span>
@@ -574,7 +578,7 @@ export default function ProductDetail() {
             {activeTab === 'description' && (
               <div className="max-w-3xl space-y-4 text-sm text-gray-700 leading-relaxed">
                 <p>{product.description || 'No description available.'}</p>
-                <p>All items sold on Robo-Shop are tested for quality before dispatch. Includes standard pins and manufacturer headers.</p>
+                <p>All items sold on ComponentsDukan are tested for quality before dispatch. Includes standard pins and manufacturer headers.</p>
               </div>
             )}
 

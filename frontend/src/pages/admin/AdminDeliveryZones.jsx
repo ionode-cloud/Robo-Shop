@@ -5,7 +5,7 @@ import api from '../../lib/api';
 import { getSocket } from '../../lib/socket';
 import AdminHeader from '../../components/admin/AdminHeader';
 
-export default function AdminDeliveryZones() {
+export default function AdminDeliveryZones({ embedded = false }) {
   const [zones, setZones] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -19,7 +19,7 @@ export default function AdminDeliveryZones() {
     district: '',
     city: '',
     pincode: '',
-    deliveryFee: 40,
+    deliveryFee: 0,
     deliveryDays: 3,
     isActive: true
   });
@@ -32,10 +32,7 @@ export default function AdminDeliveryZones() {
   const fetchZones = async () => {
     setLoading(true);
     try {
-      const token = localStorage.getItem('admin_token');
-      const { data } = await api.get('/delivery-zones', {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      const { data } = await api.get('/delivery-zones');
       setZones(data.zones || []);
     } catch (err) {
       console.error('Error fetching delivery zones:', err);
@@ -63,7 +60,7 @@ export default function AdminDeliveryZones() {
       district: '',
       city: '',
       pincode: '',
-      deliveryFee: 40,
+      deliveryFee: 0,
       deliveryDays: 3,
       isActive: true
     });
@@ -79,7 +76,7 @@ export default function AdminDeliveryZones() {
       district: zone.district || '',
       city: zone.city || '',
       pincode: zone.pincode || '',
-      deliveryFee: zone.deliveryFee !== undefined ? zone.deliveryFee : 40,
+      deliveryFee: zone.deliveryFee !== undefined ? zone.deliveryFee : 0,
       deliveryDays: zone.deliveryDays || 3,
       isActive: zone.isActive !== undefined ? zone.isActive : true
     });
@@ -91,12 +88,10 @@ export default function AdminDeliveryZones() {
     e.preventDefault();
     setError('');
     try {
-      const token = localStorage.getItem('admin_token');
-      const h = { Authorization: `Bearer ${token}` };
       if (editingId) {
-        await api.put(`/delivery-zones/${editingId}`, form, { headers: h });
+        await api.put(`/delivery-zones/${editingId}`, form);
       } else {
-        await api.post('/delivery-zones', form, { headers: h });
+        await api.post('/delivery-zones', form);
       }
       setShowModal(false);
       fetchZones();
@@ -108,10 +103,7 @@ export default function AdminDeliveryZones() {
   const handleDelete = async (id) => {
     if (!window.confirm('Are you sure you want to delete this district delivery configuration?')) return;
     try {
-      const token = localStorage.getItem('admin_token');
-      await api.delete(`/delivery-zones/${id}`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      await api.delete(`/delivery-zones/${id}`);
       fetchZones();
     } catch {
       alert('Failed to delete zone');
@@ -129,10 +121,10 @@ export default function AdminDeliveryZones() {
   const currentZones = filtered.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
 
   return (
-    <div className="min-h-screen bg-gray-50/50">
-      <AdminHeader title="District Delivery & Fees Management" />
+    <div className={embedded ? '' : 'min-h-screen bg-gray-50/50'}>
+      {!embedded && <AdminHeader title="District Delivery & Fees Management" />}
 
-      <div className="p-4 sm:p-6 max-w-[1600px] mx-auto space-y-5">
+      <div className={embedded ? 'space-y-5' : 'p-4 sm:p-6 max-w-[1600px] mx-auto space-y-5'}>
         
         {/* Top Control Bar */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-gray-200/80 shadow-xs">
@@ -230,7 +222,7 @@ export default function AdminDeliveryZones() {
                       {/* Delivery Fee */}
                       <td className="px-4 py-3.5 align-middle text-center whitespace-nowrap">
                         <span className="inline-flex items-center gap-1 font-extrabold text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full">
-                          ₹{zone.deliveryFee ?? 40} Rupees
+                          ₹{zone.deliveryFee ?? 0} Rupees
                         </span>
                       </td>
 

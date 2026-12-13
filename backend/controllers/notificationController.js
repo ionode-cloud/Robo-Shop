@@ -38,8 +38,10 @@ exports.createLowStockNotification = async (product, newStock) => {
 // GET all admin notifications
 exports.getNotifications = async (req, res) => {
   try {
-    const notifications = await Notification.find().sort({ createdAt: -1 }).limit(50);
-    const unreadCount = await Notification.countDocuments({ isRead: false });
+    const [notifications, unreadCount] = await Promise.all([
+      Notification.find().sort({ createdAt: -1 }).limit(50).lean(),
+      Notification.countDocuments({ isRead: false }),
+    ]);
     res.json({ success: true, notifications, unreadCount });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });

@@ -17,10 +17,7 @@ export default function AdminRevenue() {
   const fetchRevenueData = async () => {
     setLoading(true);
     try {
-      const token = localStorage.getItem('admin_token');
-      const res = await api.get('/admin/revenue', {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      const res = await api.get('/admin/revenue');
       setData(res.data);
     } catch (err) {
       console.error('Failed to fetch revenue data:', err);

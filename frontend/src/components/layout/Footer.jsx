@@ -44,7 +44,7 @@ export default function Footer() {
   const [address, setAddress] = useState("Plot 282/1998, 2nd Floor, Side of NH16, Near Aradhya Medicine Store, Patrapada, Bhubaneswar, Odisha 751019");
   const [phone, setPhone] = useState("+91 98765 43210");
   const [email, setEmail] = useState("support@robo-shop.in");
-  const [copyright, setCopyright] = useState("© 2026 Robo-Shop. All Rights Reserved.");
+  const [copyright, setCopyright] = useState("© 2026 ComponentsDukan. All Rights Reserved.");
   const [facebook, setFacebook] = useState('');
   const [twitter, setTwitter] = useState('');
   const [instagram, setInstagram] = useState('');
@@ -125,7 +125,7 @@ export default function Footer() {
                   <MdElectricBolt className="text-white text-xl" />
                 </div>
                 <span className="font-display font-black text-xl text-white">
-                  Robo<span className="text-accent">-Shop</span>
+                  Components<span className="text-accent">Dukan</span>
                 </span>
               </Link>
               <p className="text-gray-400 text-sm leading-relaxed mb-5">
@@ -263,7 +263,7 @@ export default function Footer() {
               <MdElectricBolt className="text-white text-xl" />
             </div>
             <span className="font-display font-black text-xl text-white">
-              Robo<span className="text-accent">-Shop</span>
+              Components<span className="text-accent">Dukan</span>
             </span>
           </Link>
         </div>

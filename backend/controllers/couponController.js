@@ -1,5 +1,6 @@
 const Coupon = require('../models/Coupon');
 const { emitUpdate } = require('../config/socket');
+const { isValidObjectId, asCleanString } = require('../utils/securityHelpers');
 
 // Fetch all coupons (Admin)
 exports.getCoupons = async (req, res) => {
@@ -14,7 +15,7 @@ exports.getCoupons = async (req, res) => {
 // Validate coupon (Cart / Checkout)
 exports.validateCoupon = async (req, res) => {
   try {
-    const targetCode = (req.query.code || '').trim().toUpperCase();
+    const targetCode = asCleanString(req.query.code, 40).toUpperCase();
     if (!targetCode) {
       return res.status(400).json({ success: false, message: 'Coupon code is required' });
     }
@@ -39,35 +40,37 @@ exports.validateCoupon = async (req, res) => {
 // Save coupon (Create or Update - Admin)
 exports.saveCoupon = async (req, res) => {
   try {
-    const { code, type, value, discount, isActive } = req.body;
-    if (!code) {
+    const targetCode = asCleanString(req.body.code, 40).toUpperCase();
+    if (!targetCode) {
       return res.status(400).json({ success: false, message: 'Coupon code is required' });
     }
 
-    const targetCode = code.trim().toUpperCase();
-    const finalType = type || 'percentage';
-    const finalValue = value !== undefined ? value : discount;
+    const finalType = req.body.type === 'fixed' ? 'fixed' : 'percentage';
+    const rawVal = req.body.value !== undefined ? req.body.value : req.body.discount;
+    const finalValue = Number(rawVal);
 
-    if (finalValue === undefined || finalValue < 1) {
+    if (!Number.isFinite(finalValue) || finalValue < 1) {
       return res.status(400).json({ success: false, message: 'Discount value is required and must be at least 1' });
     }
     if (finalType === 'percentage' && finalValue > 100) {
       return res.status(400).json({ success: false, message: 'Percentage discount cannot exceed 100%' });
     }
 
+    const isActiveFlag = req.body.isActive !== undefined ? Boolean(req.body.isActive) : undefined;
+
     // Check if exists
     let coupon = await Coupon.findOne({ code: targetCode });
     if (coupon) {
       coupon.type = finalType;
       coupon.value = finalValue;
-      coupon.isActive = isActive !== undefined ? isActive : coupon.isActive;
+      coupon.isActive = isActiveFlag !== undefined ? isActiveFlag : coupon.isActive;
       await coupon.save();
     } else {
       coupon = await Coupon.create({
         code: targetCode,
         type: finalType,
         value: finalValue,
-        isActive: isActive !== undefined ? isActive : true
+        isActive: isActiveFlag !== undefined ? isActiveFlag : true
       });
     }
 
@@ -82,7 +85,13 @@ exports.saveCoupon = async (req, res) => {
 exports.deleteCoupon = async (req, res) => {
   try {
     const { id } = req.params;
-    await Coupon.findByIdAndDelete(id);
+    if (!isValidObjectId(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid coupon ID' });
+    }
+    const deleted = await Coupon.findByIdAndDelete(id);
+    if (!deleted) {
+      return res.status(404).json({ success: false, message: 'Coupon not found' });
+    }
     emitUpdate('coupons_update', { action: 'delete', couponId: id });
     res.json({ success: true, message: 'Coupon deleted successfully' });
   } catch (err) {

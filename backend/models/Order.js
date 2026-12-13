@@ -53,6 +53,15 @@ const orderSchema = new mongoose.Schema(
     couponCode: { type: String, default: '' },
     couponDiscount: { type: Number, default: 0 },
     shippingCharge: { type: Number, default: 0 },
+    extraFees: [
+      {
+        name: { type: String, required: true },
+        type: { type: String, enum: ['fixed', 'percentage'], default: 'fixed' },
+        value: { type: Number, default: 0 },
+        amount: { type: Number, default: 0 },
+      },
+    ],
+    extraFeesTotal: { type: Number, default: 0 },
     totalAmount: { type: Number, required: true },
     notes: { type: String, default: '' },
     
@@ -119,9 +128,11 @@ const orderSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+orderSchema.index({ createdAt: -1 });
 orderSchema.index({ user: 1, createdAt: -1 });
-orderSchema.index({ orderStatus: 1 });
-orderSchema.index({ paymentStatus: 1 });
+orderSchema.index({ orderStatus: 1, createdAt: -1 });
+orderSchema.index({ paymentStatus: 1, createdAt: -1 });
+orderSchema.index({ razorpayPaymentId: 1 });
 
 orderSchema.pre('save', function (next) {
   if (!this.orderNumber && this._id) {

@@ -1,5 +1,15 @@
 const DeliverySettings = require('../models/DeliverySettings');
 const { emitUpdate } = require('../config/socket');
+const { pickFields } = require('../utils/securityHelpers');
+
+const ALLOWED_SETTINGS_FIELDS = [
+  'standardDeliveryDays',
+  'expressDeliveryDays',
+  'sameDayDelivery',
+  'freeDeliveryMinOrder',
+  'shippingCharge',
+  'codAvailable',
+];
 
 // Get current delivery settings
 exports.getSettings = async (req, res) => {
@@ -18,11 +28,24 @@ exports.getSettings = async (req, res) => {
 // Update delivery settings
 exports.updateSettings = async (req, res) => {
   try {
+    const payload = pickFields(req.body, ALLOWED_SETTINGS_FIELDS);
+    for (const numField of ['standardDeliveryDays', 'expressDeliveryDays', 'freeDeliveryMinOrder', 'shippingCharge']) {
+      if (payload[numField] !== undefined) {
+        const val = Number(payload[numField]);
+        if (!Number.isFinite(val) || val < 0) {
+          return res.status(400).json({ success: false, message: `Invalid value for ${numField}` });
+        }
+        payload[numField] = val;
+      }
+    }
+
+    payload.isCustomShippingConfigured = true;
+
     let settings = await DeliverySettings.findOne();
     if (!settings) {
-      settings = new DeliverySettings(req.body);
+      settings = new DeliverySettings(payload);
     } else {
-      Object.assign(settings, req.body);
+      Object.assign(settings, payload);
     }
     await settings.save();
     emitUpdate('delivery_settings_update', { action: 'update' });

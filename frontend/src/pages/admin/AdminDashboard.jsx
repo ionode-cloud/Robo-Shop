@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { FiUsers, FiBox, FiShoppingBag, FiDollarSign, FiClock, FiDownload, FiTrendingUp } from 'react-icons/fi';
 import api from '../../lib/api';
@@ -314,27 +314,33 @@ export default function AdminDashboard() {
   const [monthlyProductsSold, setMonthlyProductsSold] = useState([]);
   const [soldMonths, setSoldMonths] = useState(6);
   const [loadingSold, setLoadingSold] = useState(true);
+  const initialLoadedRef = useRef(false);
 
-  // Fetch basic overall card stats and recent orders + Socket.IO real-time refresh
+  // Single initial fetch for cards, recent orders, and both 6-month charts + Socket.IO real-time refresh
   useEffect(() => {
-    const loadMainStats = () => {
-      setLoadingOrders(true);
-      const token = localStorage.getItem('admin_token');
-      api.get(`/admin/stats`, { headers: { Authorization: `Bearer ${token}` } })
+    const loadAllDashboardStats = () => {
+      api.get(`/admin/stats?months=6`)
         .then(({ data }) => {
           setStats(data.stats);
           setRecentOrders(data.recentOrders || []);
+          setMonthlyRevenue(data.monthlyRevenue || []);
+          setMonthlyProductsSold(data.monthlyProductsSold || []);
         })
         .catch(() => {
           setStats({ totalUsers: 0, totalProducts: 0, totalOrders: 0, totalRevenue: 0 });
         })
-        .finally(() => setLoadingOrders(false));
+        .finally(() => {
+          initialLoadedRef.current = true;
+          setLoadingOrders(false);
+          setLoadingRevenue(false);
+          setLoadingSold(false);
+        });
     };
 
-    loadMainStats();
+    loadAllDashboardStats();
 
     const socket = getSocket();
-    const handleUpdate = () => loadMainStats();
+    const handleUpdate = () => loadAllDashboardStats();
     socket.on('orders_update', handleUpdate);
     socket.on('products_update', handleUpdate);
     socket.on('users_update', handleUpdate);
@@ -345,11 +351,11 @@ export default function AdminDashboard() {
     };
   }, []);
 
-  // Fetch Monthly Revenue (runs on range dropdown changes)
+  // Fetch Monthly Revenue only when user changes range after initial load
   useEffect(() => {
+    if (!initialLoadedRef.current) return;
     setLoadingRevenue(true);
-    const token = localStorage.getItem('admin_token');
-    api.get(`/admin/stats?months=${revenueMonths}`, { headers: { Authorization: `Bearer ${token}` } })
+    api.get(`/admin/stats?months=${revenueMonths}&section=revenue`)
       .then(({ data }) => {
         setMonthlyRevenue(data.monthlyRevenue || []);
       })
@@ -357,11 +363,11 @@ export default function AdminDashboard() {
       .finally(() => setLoadingRevenue(false));
   }, [revenueMonths]);
 
-  // Fetch Monthly Products Sold (runs on range dropdown changes)
+  // Fetch Monthly Products Sold only when user changes range after initial load
   useEffect(() => {
+    if (!initialLoadedRef.current) return;
     setLoadingSold(true);
-    const token = localStorage.getItem('admin_token');
-    api.get(`/admin/stats?months=${soldMonths}`, { headers: { Authorization: `Bearer ${token}` } })
+    api.get(`/admin/stats?months=${soldMonths}&section=sold`)
       .then(({ data }) => {
         setMonthlyProductsSold(data.monthlyProductsSold || []);
       })

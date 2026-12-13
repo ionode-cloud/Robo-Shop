@@ -40,10 +40,7 @@ export default function AdminDeliverySettings() {
     setSaving(true);
     setMessage(null);
     try {
-      const token = localStorage.getItem('admin_token');
-      const { data } = await api.put('/delivery-settings', settings, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      const { data } = await api.put('/delivery-settings', settings);
       if (data.success) {
         setMessage({ type: 'success', text: data.message });
         setTimeout(() => setMessage(null), 3000);

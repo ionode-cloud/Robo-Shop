@@ -10,6 +10,9 @@ import {
   removeFromCart, updateQuantity, applyCoupon, removeCoupon
 } from '../store/cartSlice';
 import api, { getMediaUrl } from '../lib/api';
+import { getSocket } from '../lib/socket';
+import { computeExtraFees } from '../utils/extraFees';
+import { getProductPath } from '../utils/productUrl';
 
 export default function Cart() {
   const dispatch = useDispatch();
@@ -22,15 +25,46 @@ export default function Cart() {
   const [couponInput, setCouponInput] = useState('');
   const [couponMsg, setCouponMsg] = useState({ text: '', type: '' });
   const [showCoupon, setShowCoupon] = useState(false);
-  const [shippingFee, setShippingFee] = useState(40);
+  const [shippingFee, setShippingFee] = useState(0);
+  const [extraFees, setExtraFees] = useState([]);
 
   useEffect(() => {
-    // Delivery fee check based on subtotal free shipping rule (₹500 min)
-    if (subtotal >= 500) {
-      setShippingFee(0);
-    } else {
-      setShippingFee(40);
-    }
+    const loadPriceData = async () => {
+      try {
+        const [feesRes, settingsRes] = await Promise.allSettled([
+          api.get('/price-details'),
+          api.get('/delivery-settings'),
+        ]);
+
+        if (feesRes.status === 'fulfilled') {
+          setExtraFees(feesRes.value.data?.fees || []);
+        }
+
+        if (settingsRes.status === 'fulfilled') {
+          const s = settingsRes.value.data?.settings;
+          if (s?.isCustomShippingConfigured && Number(s.shippingCharge) > 0) {
+            const minFree = Number(s.freeDeliveryMinOrder) || 0;
+            setShippingFee(minFree > 0 && subtotal >= minFree ? 0 : Math.max(0, Number(s.shippingCharge) || 0));
+          } else {
+            setShippingFee(0);
+          }
+        } else {
+          setShippingFee(0);
+        }
+      } catch (err) {
+        console.error('Failed to load cart fees:', err);
+        setShippingFee(0);
+      }
+    };
+    loadPriceData();
+    const socket = getSocket();
+    const onPriceUpdate = () => loadPriceData();
+    socket.on('price_details_update', onPriceUpdate);
+    socket.on('delivery_settings_update', onPriceUpdate);
+    return () => {
+      socket.off('price_details_update', onPriceUpdate);
+      socket.off('delivery_settings_update', onPriceUpdate);
+    };
   }, [subtotal]);
 
   const discount = couponDiscount;
@@ -39,7 +73,8 @@ export default function Cart() {
     return sum + d;
   }, 0);
 
-  const grandTotal = Math.max(0, subtotal - discount + shippingFee);
+  const { breakdown: extraFeesBreakdown, total: extraFeesTotal } = computeExtraFees(subtotal, extraFees, 'all');
+  const grandTotal = Math.max(0, subtotal - discount + shippingFee + extraFeesTotal);
 
   const handleApplyCoupon = async () => {
     if (!couponInput.trim()) return;
@@ -66,8 +101,8 @@ export default function Cart() {
   };
 
   const handleProceedToCheckout = () => {
-    const token = localStorage.getItem('user_token');
-    if (!token) {
+    const profile = localStorage.getItem('user_profile');
+    if (!profile) {
       window.dispatchEvent(new CustomEvent('showToast', {
         detail: { type: 'error', message: 'Please sign in to proceed with your checkout.' }
       }));
@@ -128,7 +163,7 @@ export default function Cart() {
                   <div key={itemId} className="p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
                     {/* Top / Left: Image + Details */}
                     <div className="flex items-start sm:items-center gap-3 flex-1 min-w-0">
-                      <Link to={`/products/${itemId}`} className="w-16 h-16 sm:w-20 sm:h-20 bg-gray-50 rounded-xl border border-gray-100 p-1 shrink-0 flex items-center justify-center">
+                      <Link to={getProductPath(item)} className="w-16 h-16 sm:w-20 sm:h-20 bg-gray-50 rounded-xl border border-gray-100 p-1 shrink-0 flex items-center justify-center">
                         <img
                           src={getMediaUrl(item.image)}
                           alt={item.name}
@@ -143,7 +178,7 @@ export default function Cart() {
                             {item.category}
                           </span>
                         )}
-                        <Link to={`/products/${itemId}`}>
+                        <Link to={getProductPath(item)}>
                           <h3 className="font-semibold text-gray-900 text-xs sm:text-sm hover:text-[#005274] transition line-clamp-2 leading-snug">
                             {item.name}
                           </h3>
@@ -295,16 +330,30 @@ export default function Cart() {
                     </div>
                   )}
 
-                  <div className="flex justify-between items-center text-gray-600">
-                    <span>Delivery Charges</span>
-                    {shippingFee === 0 ? (
-                      <span className="text-[11px] font-extrabold uppercase tracking-wide px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        FREE
-                      </span>
-                    ) : (
-                      <span className="font-semibold text-gray-900 tabular-nums">₹{shippingFee}</span>
-                    )}
-                  </div>
+                  {shippingFee > 0 && (
+                    <div className="flex justify-between items-center text-gray-600">
+                      <span>Delivery Charges</span>
+                      <span className="font-semibold text-gray-900 tabular-nums">₹{shippingFee.toLocaleString('en-IN')}</span>
+                    </div>
+                  )}
+
+                  {extraFeesBreakdown.map((fee) => (
+                    <div key={fee._id || fee.name} className="flex justify-between items-center text-gray-600">
+                      <div className="flex flex-col">
+                        <span>{fee.name}</span>
+                        {fee.type === 'percentage' && !fee.waived && (
+                          <span className="text-[10px] text-gray-400 font-medium">{fee.value}% of subtotal</span>
+                        )}
+                      </div>
+                      {fee.waived ? (
+                        <span className="text-[11px] font-extrabold uppercase tracking-wide px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          FREE
+                        </span>
+                      ) : (
+                        <span className="font-semibold text-gray-900 tabular-nums">₹{fee.amount.toLocaleString('en-IN')}</span>
+                      )}
+                    </div>
+                  ))}
 
                   <div className="pt-3 border-t border-dashed border-gray-200">
                     <div className="bg-slate-50 border border-slate-200/80 rounded-xl px-3.5 py-2.5 flex items-center justify-between">

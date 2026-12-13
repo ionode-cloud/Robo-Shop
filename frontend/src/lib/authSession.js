@@ -1,3 +1,4 @@
+import api from './api';
 import store from '../store';
 import { setCart, clearCart } from '../store/cartSlice';
 import { setWishlist, clearWishlist } from '../store/wishlistSlice';
@@ -113,7 +114,8 @@ export function handleUserLogoutSession() {
     console.warn('Failed to persist cart on logout:', error);
   }
 
-  // Clear session keys
+  // Clear session keys (remove any legacy tokens; backend revokes HttpOnly cookies & tokenVersion)
+  api.post('/auth/logout', { scope: 'user' }).catch(() => {});
   localStorage.removeItem('user_token');
   localStorage.removeItem('user_profile');
   localStorage.removeItem('robo_cart_state');
@@ -130,9 +132,11 @@ export function handleUserLogoutSession() {
  */
 export function loadUserSessionOnAppInit() {
   try {
+    // Clean up any legacy raw tokens from localStorage
+    localStorage.removeItem('user_token');
+    localStorage.removeItem('admin_token');
     const profileStr = localStorage.getItem('user_profile');
-    const token = localStorage.getItem('user_token');
-    if (token && profileStr) {
+    if (profileStr) {
       const user = JSON.parse(profileStr);
       const userId = String(user._id || user.id || '');
       if (userId) {

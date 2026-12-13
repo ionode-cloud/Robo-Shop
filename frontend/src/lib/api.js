@@ -19,20 +19,164 @@ if (
 
 const api = axios.create({
   baseURL,
+  withCredentials: true,
 });
 
-// Auto-attach user or admin bearer token to all outgoing requests
-api.interceptors.request.use((config) => {
-  try {
-    const token = localStorage.getItem('user_token') || localStorage.getItem('admin_token');
-    if (token && !config.headers.Authorization) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-  } catch {
-    // Ignore localStorage access errors (e.g. private browsing restrictions)
+const CSRF_MUTATING_METHODS = new Set(['post', 'put', 'patch', 'delete']);
+let cachedCsrfToken = null;
+let csrfFetchPromise = null;
+let refreshPromise = null;
+
+export const setCsrfToken = (token) => {
+  if (typeof token === 'string' && token.length >= 32) {
+    cachedCsrfToken = token;
   }
+};
+
+const readCsrfCookie = () => {
+  if (typeof document === 'undefined') return null;
+  const match = document.cookie.match(/(?:^|;\s*)cd_csrf=([^;]+)/);
+  return match ? decodeURIComponent(match[1]) : null;
+};
+
+export const ensureCsrfToken = async () => {
+  const fromCookie = readCsrfCookie();
+  if (fromCookie) {
+    cachedCsrfToken = fromCookie;
+    return fromCookie;
+  }
+  if (cachedCsrfToken) return cachedCsrfToken;
+
+  if (!csrfFetchPromise) {
+    csrfFetchPromise = axios
+      .get(`${baseURL}/auth/csrf-token`, { withCredentials: true })
+      .then((res) => {
+        const token = res?.data?.csrfToken || readCsrfCookie();
+        if (token) cachedCsrfToken = token;
+        return cachedCsrfToken;
+      })
+      .catch(() => null)
+      .finally(() => {
+        csrfFetchPromise = null;
+      });
+  }
+  return csrfFetchPromise;
+};
+
+const isAdminContext = () =>
+  typeof window !== 'undefined' && window.location.pathname.startsWith('/admin');
+
+// Attach auth scope & CSRF token (tokens are stored in HttpOnly cookies, never localStorage)
+api.interceptors.request.use(async (config) => {
+  if (!config.headers) config.headers = {};
+
+  // Remove any legacy null/undefined Authorization header passed by callers
+  const authVal = config.headers.Authorization || config.headers.authorization;
+  if (authVal === 'Bearer null' || authVal === 'Bearer undefined' || authVal === 'Bearer ') {
+    delete config.headers.Authorization;
+    delete config.headers.authorization;
+  }
+
+  if (!config.headers['X-Auth-Scope'] && isAdminContext()) {
+    config.headers['X-Auth-Scope'] = 'admin';
+  }
+
+  const method = String(config.method || 'get').toLowerCase();
+  if (CSRF_MUTATING_METHODS.has(method) && !config.headers['X-CSRF-Token']) {
+    const csrf = readCsrfCookie() || cachedCsrfToken || (await ensureCsrfToken());
+    if (csrf) {
+      config.headers['X-CSRF-Token'] = csrf;
+    }
+  }
+
   return config;
 });
+
+const AUTH_NO_REFRESH_PATHS = [
+  '/auth/login',
+  '/auth/register',
+  '/auth/admin/login',
+  '/auth/google-login',
+  '/auth/refresh',
+  '/auth/logout',
+  '/auth/mfa/verify-login',
+];
+
+api.interceptors.response.use(
+  (response) => {
+    if (response?.data?.csrfToken) {
+      setCsrfToken(response.data.csrfToken);
+    }
+    return response;
+  },
+  async (error) => {
+    const originalRequest = error?.config;
+    const status = error?.response?.status;
+    const reqUrl = String(originalRequest?.url || '');
+
+    if (
+      status === 401 &&
+      originalRequest &&
+      !originalRequest._retry &&
+      !AUTH_NO_REFRESH_PATHS.some((path) => reqUrl.includes(path))
+    ) {
+      originalRequest._retry = true;
+      const scope =
+        String(originalRequest.headers?.['X-Auth-Scope'] || '').toLowerCase() === 'admin' || isAdminContext()
+          ? 'admin'
+          : 'user';
+
+      try {
+        if (!refreshPromise) {
+          const csrf = readCsrfCookie() || cachedCsrfToken || (await ensureCsrfToken());
+          refreshPromise = axios
+            .post(
+              `${baseURL}/auth/refresh`,
+              { scope },
+              {
+                withCredentials: true,
+                headers: {
+                  'X-Auth-Scope': scope,
+                  ...(csrf ? { 'X-CSRF-Token': csrf } : {}),
+                },
+              }
+            )
+            .then((res) => {
+              if (res?.data?.csrfToken) setCsrfToken(res.data.csrfToken);
+              return true;
+            })
+            .finally(() => {
+              refreshPromise = null;
+            });
+        }
+
+        await refreshPromise;
+        const freshCsrf = readCsrfCookie() || cachedCsrfToken;
+        if (freshCsrf && originalRequest.headers) {
+          originalRequest.headers['X-CSRF-Token'] = freshCsrf;
+        }
+        return api(originalRequest);
+      } catch {
+        // Refresh failed — clear non-sensitive cached UI state for that scope
+        try {
+          if (scope === 'admin') {
+            localStorage.removeItem('admin_user');
+            localStorage.removeItem('admin_token');
+            window.dispatchEvent(new Event('adminLogin'));
+          } else {
+            localStorage.removeItem('user_profile');
+            localStorage.removeItem('user_token');
+            window.dispatchEvent(new Event('userLogin'));
+          }
+        } catch {
+          // Ignore storage errors
+        }
+      }
+    }
+
+    return Promise.reject(error);
+  }
+);
 
 export const getMediaUrl = (url) => {
   if (!url) return '';

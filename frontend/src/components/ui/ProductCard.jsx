@@ -6,10 +6,12 @@ import { FiHeart, FiMinus, FiPlus } from 'react-icons/fi';
 import { addToCart, updateQuantity, removeFromCart, openDrawer } from '../../store/cartSlice';
 import { toggleWishlist, selectIsWishlisted } from '../../store/wishlistSlice';
 import { getMediaUrl } from '../../lib/api';
+import { getProductPath } from '../../utils/productUrl';
 
 export default function ProductCard({ product }) {
   const dispatch = useDispatch();
   const prodId = String(product._id || product.id);
+  const productUrl = getProductPath(product);
   const isWishlisted = useSelector(selectIsWishlisted(prodId));
   const cartItems = useSelector(state => state.cart.items);
   const existingInCart = cartItems.find(i => i.id === prodId);
@@ -75,8 +77,8 @@ export default function ProductCard({ product }) {
   const handleWishlist = (e) => {
     e.preventDefault();
     e.stopPropagation();
-    const token = localStorage.getItem('user_token');
-    if (!token) {
+    const profile = localStorage.getItem('user_profile');
+    if (!profile) {
       window.dispatchEvent(new CustomEvent('showToast', { detail: { type: 'error', message: 'Please login first to manage your wishlist.' } }));
       window.dispatchEvent(new CustomEvent('openAuthModal', { detail: { tab: 'login' } }));
       return;
@@ -104,7 +106,7 @@ export default function ProductCard({ product }) {
           </button>
 
           {/* Product Image */}
-          <Link to={`/products/${prodId}`} className="w-full h-full flex items-center justify-center">
+          <Link to={productUrl} className="w-full h-full flex items-center justify-center">
             <img
               src={getMediaUrl(product.image)}
               alt={product.name}
@@ -130,7 +132,7 @@ export default function ProductCard({ product }) {
         </div>
 
         {/* ── PRODUCT TITLE ── */}
-        <Link to={`/products/${prodId}`}>
+        <Link to={productUrl}>
           <h3 className="font-bold text-gray-900 text-[11px] sm:text-sm line-clamp-2 leading-tight sm:leading-snug hover:text-primary-600 transition-colors mb-1 min-h-[2rem]">
             {product.name}
           </h3>
@@ -138,7 +140,7 @@ export default function ProductCard({ product }) {
 
         {/* ── SKU & CATEGORY MONOSPACE LINE ── */}
         <div className="flex items-center justify-between text-[8px] sm:text-[10px] text-gray-400 font-mono mb-2 gap-1">
-          <span className="truncate max-w-[50%]">{product.brand || 'Robo-Shop'}</span>
+          <span className="truncate max-w-[50%]">{product.brand || 'ComponentsDukan'}</span>
           <span className="truncate max-w-[50%] text-right">{product.category || product.subcategory || 'Displays'}</span>
         </div>
       </div>

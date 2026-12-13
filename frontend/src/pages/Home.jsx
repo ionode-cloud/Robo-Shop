@@ -14,6 +14,7 @@ import ProductCard from '../components/ui/ProductCard';
 import ProductSlider from '../components/ui/ProductSlider';
 import CountdownTimer from '../components/ui/CountdownTimer';
 import api, { getMediaUrl } from '../lib/api';
+import { getProductPath } from '../utils/productUrl';
 import { getSocket } from '../lib/socket';
 import { getRecentlyViewed } from '../lib/recentlyViewed';
 
@@ -204,7 +205,7 @@ export default function Home() {
   const [rightPromoCards, setRightPromoCards] = useState(promoCards);
   const [megaSale, setMegaSale] = useState({
     tag: 'Limited Time Offer',
-    title: 'Robo-Shop Mega Sale',
+    title: 'ComponentsDukan Mega Sale',
     description: 'Get huge discounts on IoT Components, Microcontrollers & Robotics Kits!',
     startDate: '2026-07-06T00:00:00',
     endDate: '2026-12-31T23:59:59',
@@ -297,7 +298,7 @@ export default function Home() {
     if (newsletterEmail.trim()) {
       setNewsletterSubbed(true);
       window.dispatchEvent(new CustomEvent('showToast', {
-        detail: { type: 'success', message: 'Thank you for subscribing to Robo-Shop updates!' }
+        detail: { type: 'success', message: 'Thank you for subscribing to ComponentsDukan updates!' }
       }));
       setNewsletterEmail('');
     }
@@ -395,7 +396,7 @@ export default function Home() {
                           {heroSuggestions.map((prod) => (
                             <Link
                               key={prod._id || prod.id}
-                              to={`/products/${prod._id || prod.id}`}
+                              to={getProductPath(prod)}
                               onClick={() => { setShowHeroSuggestions(false); setHeroSearchQuery(''); }}
                               className="flex items-center gap-3 px-4 py-3 hover:bg-gray-50 transition-colors"
                             >

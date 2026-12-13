@@ -91,7 +91,7 @@ const DEFAULT_CONTENT = {
     ],
     megaSale: {
       tag: 'Limited Time Offer',
-      title: 'Robo-Shop Mega Sale',
+      title: 'ComponentsDukan Mega Sale',
       description: 'Get huge discounts on IoT Components, Microcontrollers & Robotics Kits!',
       startDate: '2026-07-06T00:00:00',
       endDate: '2026-12-31T23:59:59',
@@ -110,7 +110,7 @@ const DEFAULT_CONTENT = {
     heroTag: '⚡ OUR MISSION & STORY',
     heroTitle: 'About Us | The Maker Story',
     heroDescription: "India's most trusted destination for authentic IoT components, microcontrollers, and robotics hardware designed for students, researchers, and professional developers.",
-    storyText: 'Robo-Shop was born out of frustration. As hobbyist makers ourselves, we struggled to find quality IoT components at fair prices in India. Long import waits, questionable quality, and high costs were the norm.\n\nIn 2020, we decided to solve this problem. We established direct partnerships with leading manufacturers like Arduino, Raspberry Pi Foundation, Espressif, and Seeed Studio to bring authentic products directly to Indian makers.',
+    storyText: 'ComponentsDukan was born out of frustration. As hobbyist makers ourselves, we struggled to find quality IoT components at fair prices in India. Long import waits, questionable quality, and high costs were the norm.\n\nIn 2020, we decided to solve this problem. We established direct partnerships with leading manufacturers like Arduino, Raspberry Pi Foundation, Espressif, and Seeed Studio to bring authentic products directly to Indian makers.',
     quoteText: '"Empowering every Indian maker with the tools to build the future."',
     quoteAuthor: 'Aryan Sharma, Founder',
     stats: [
@@ -135,16 +135,16 @@ const DEFAULT_CONTENT = {
     heroTag: '📞 GET IN TOUCH',
     heroTitle: 'Contact Us | Support Desk',
     heroDescription: 'Have questions about product details, bulk orders, or order status? Send us a message and our technical support team will reach back within 24 hours.',
-    phone: '+91 98765 43210',
+    phone: '+91 9853583228',
     phoneSubtitle: 'Mon–Sat, 9AM – 6PM IST',
-    email: 'support@robo-shop.in',
+    email: 'info@robogenesis.in',
     emailSubtitle: 'We reply within 24 hours',
-    address: 'Plot 282/1998, 2nd Floor, NH16',
-    addressSubtitle: 'Patrapada, Bhubaneswar, Odisha 751019',
+    address: '2nd Floor, Plot No 282/1998, Patrapada',
+    addressSubtitle: 'Bhubaneswar, Patrapada, Odisha 751019',
     businessHours: 'Mon – Sat: 9AM – 6PM',
     businessHoursSubtitle: 'Sunday: Closed',
-    mapEmbedUrl: 'https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3742.8!2d85.7602!3d20.2456!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x0%3A0x0!2zMjDCsDE0JzQ0LjIiTiA4NcKwNDUnMzYuNyJF!5e0!3m2!1sen!2sin!4v1234567890',
-    mapLink: 'https://maps.app.goo.gl/5ggK61jueqPAkobG9',
+    mapEmbedUrl: 'https://maps.google.com/maps?q=20.2440906,85.7721662&t=&z=17&ie=UTF8&iwloc=&output=embed',
+    mapLink: 'https://maps.app.goo.gl/XM3NkHp4cVz8piL27',
     quickHelp: [
       { question: 'How to track my order?', answer: 'You can track your order by visiting the "My Orders" section in your Profile page or clicking the "Track Order" link in the footer.' },
       { question: 'What is the return policy?', answer: 'We offer a 10-day return policy for unused products in their original packaging. Visit the "Returns & Refunds" section to initiate a return.' },
@@ -153,13 +153,13 @@ const DEFAULT_CONTENT = {
     ]
   },
   header: {
-    announcement: '⚡ Welcome to Robo-Shop! Free shipping on orders above ₹999 • COD available • 1-year replacement warranty',
+    announcement: '⚡ Welcome to ComponentsDukan! Free shipping on orders above ₹999 • COD available • 1-year replacement warranty',
     marqueeSpeed: 25,
     email: 'support@robo-shop.in',
     phone: '+91 98765 43210'
   },
   footer: {
-    copyright: '© 2026 Robo-Shop. All Rights Reserved.',
+    copyright: '© 2026 ComponentsDukan. All Rights Reserved.',
     description: "India's premier online store for IoT components, microcontrollers, sensors, and robotics. Quality products delivered fast.",
     address: 'Plot 282/1998, 2nd Floor, Side of NH16, Near Aradhya Medicine Store, Patrapada, Bhubaneswar, Odisha 751019',
     phone: '+91 98765 43210',
@@ -202,10 +202,16 @@ const DEFAULT_CONTENT = {
   }
 };
 
+// Allowed site content keys
+const ALLOWED_CONTENT_KEYS = ['home', 'about', 'contact', 'header', 'footer'];
+
 // Retrieve content configurations (Public or Admin)
 exports.getContentByKey = async (req, res) => {
   try {
-    const { key } = req.params;
+    const key = String(req.params.key || '').trim().toLowerCase();
+    if (!ALLOWED_CONTENT_KEYS.includes(key)) {
+      return res.status(400).json({ success: false, message: 'Invalid content section key' });
+    }
     let content = await SiteContent.findOne({ key });
     
     // If not found, return default
@@ -223,11 +229,14 @@ exports.getContentByKey = async (req, res) => {
 // Save content configurations (Admin Only)
 exports.updateContentByKey = async (req, res) => {
   try {
-    const { key } = req.params;
+    const key = String(req.params.key || '').trim().toLowerCase();
+    if (!ALLOWED_CONTENT_KEYS.includes(key)) {
+      return res.status(400).json({ success: false, message: 'Invalid content section key' });
+    }
     const { data } = req.body;
     
-    if (!data) {
-      return res.status(400).json({ success: false, message: 'Data object is required' });
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      return res.status(400).json({ success: false, message: 'Valid data object is required' });
     }
 
     let content = await SiteContent.findOne({ key });

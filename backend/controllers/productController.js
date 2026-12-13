@@ -1,5 +1,21 @@
 const Product = require('../models/Product');
 const { emitUpdate } = require('../config/socket');
+const { escapeRegex, pickFields, isValidObjectId, isSafeMediaUrl, asCleanString } = require('../utils/securityHelpers');
+const { generateProductSlug, isValidProductSlug } = require('../utils/productSlug');
+
+const ALLOWED_PRODUCT_FIELDS = [
+  'name', 'category', 'subcategory', 'price', 'oldPrice', 'discount',
+  'rating', 'reviews', 'image', 'gallery', 'videos', 'badge', 'badgeColor',
+  'stock', 'stockQty', 'description', 'features', 'warranty', 'easyReturn',
+  'specs', 'sides', 'sideLabel', 'tags', 'isBestOffer', 'isNew', 'isFeatured', 'isActive',
+];
+
+const validateProductUrls = (payload) => {
+  if (payload.image && !isSafeMediaUrl(payload.image)) return false;
+  if (Array.isArray(payload.gallery) && payload.gallery.some((u) => u && !isSafeMediaUrl(u))) return false;
+  if (Array.isArray(payload.videos) && payload.videos.some((u) => u && !isSafeMediaUrl(u))) return false;
+  return true;
+};
 
 /* ── GET /api/products ── */
 const getProducts = async (req, res) => {
@@ -7,7 +23,7 @@ const getProducts = async (req, res) => {
     const { category, search, featured, isNew, isBestOffer, page = 1, limit = 20 } = req.query;
     const filter = { isActive: true };
 
-    if (category && category !== 'All') filter.category = category;
+    if (category && typeof category === 'string' && category !== 'All') filter.category = asCleanString(category, 80);
     if (featured === 'true') filter.isFeatured = true;
     if (isNew === 'true') filter.isNew = true;
     if (isBestOffer === 'true') filter.isBestOffer = true;
@@ -16,9 +32,9 @@ const getProducts = async (req, res) => {
     const limitNum = Math.min(Math.max(1, parseInt(limit, 10) || 20), 100);
     const skip = (pageNum - 1) * limitNum;
 
-    if (search && search.trim()) {
-      const cleanTerm = search.trim();
-      const escaped = cleanTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (search && typeof search === 'string' && search.trim()) {
+      const cleanTerm = asCleanString(search, 120);
+      const escaped = escapeRegex(cleanTerm);
       const termRegex = new RegExp(escaped, 'i');
       const startsWithRegex = new RegExp('^' + escaped, 'i');
       const wordBoundaryRegex = new RegExp('\\b' + escaped, 'i');
@@ -69,8 +85,10 @@ const getProducts = async (req, res) => {
       });
     }
 
-    const total = await Product.countDocuments(filter);
-    const products = await Product.find(filter).skip(skip).limit(limitNum).sort({ createdAt: -1 });
+    const [total, products] = await Promise.all([
+      Product.countDocuments(filter),
+      Product.find(filter).skip(skip).limit(limitNum).sort({ createdAt: -1 }).lean(),
+    ]);
 
     res.status(200).json({
       success: true,
@@ -84,11 +102,27 @@ const getProducts = async (req, res) => {
   }
 };
 
-/* ── GET /api/products/:id ── */
+/* ── GET /api/products/:id (supports slug or legacy ObjectId) ── */
 const getProduct = async (req, res) => {
   try {
-    const product = await Product.findById(req.params.id);
+    const rawParam = asCleanString(req.params.id, 120).toLowerCase();
+    let product = null;
+
+    if (isValidObjectId(rawParam)) {
+      product = await Product.findById(rawParam);
+    } else if (isValidProductSlug(rawParam)) {
+      product = await Product.findOne({ slug: rawParam });
+    } else {
+      return res.status(400).json({ success: false, message: 'Invalid product identifier' });
+    }
+
     if (!product) return res.status(404).json({ success: false, message: 'Product not found' });
+
+    if (!product.slug) {
+      product.slug = generateProductSlug(product.name);
+      await product.save();
+    }
+
     res.status(200).json({ success: true, product });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -98,7 +132,11 @@ const getProduct = async (req, res) => {
 /* ── POST /api/products (Admin) ── */
 const createProduct = async (req, res) => {
   try {
-    const product = await Product.create(req.body);
+    const payload = pickFields(req.body, ALLOWED_PRODUCT_FIELDS);
+    if (!validateProductUrls(payload)) {
+      return res.status(400).json({ success: false, message: 'Invalid media URL provided' });
+    }
+    const product = await Product.create(payload);
     emitUpdate('products_update', { action: 'create', productId: product._id });
     res.status(201).json({ success: true, product });
   } catch (error) {
@@ -109,8 +147,15 @@ const createProduct = async (req, res) => {
 /* ── PUT /api/products/:id (Admin) ── */
 const updateProduct = async (req, res) => {
   try {
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid product ID' });
+    }
+    const payload = pickFields(req.body, ALLOWED_PRODUCT_FIELDS);
+    if (!validateProductUrls(payload)) {
+      return res.status(400).json({ success: false, message: 'Invalid media URL provided' });
+    }
     const { createLowStockNotification } = require('./notificationController');
-    const product = await Product.findByIdAndUpdate(req.params.id, req.body, {
+    const product = await Product.findByIdAndUpdate(req.params.id, payload, {
       new: true,
       runValidators: true,
     });
@@ -134,6 +179,9 @@ const updateProduct = async (req, res) => {
 /* ── DELETE /api/products/:id (Admin) ── */
 const deleteProduct = async (req, res) => {
   try {
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid product ID' });
+    }
     const product = await Product.findByIdAndUpdate(req.params.id, { isActive: false }, { new: true });
     if (!product) return res.status(404).json({ success: false, message: 'Product not found' });
     emitUpdate('products_update', { action: 'delete', productId: req.params.id });

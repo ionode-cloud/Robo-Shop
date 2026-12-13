@@ -143,9 +143,6 @@ function ProductModal({ product, onClose, onSave, defaultFilter }) {
     e.preventDefault();
     setSaving(true);
     try {
-      const token = localStorage.getItem('admin_token');
-      const h = { Authorization: `Bearer ${token}` };
-
       // Convert specsList array back to Object key-value map
       const specsObj = {};
       specsList.forEach(item => {
@@ -182,9 +179,9 @@ function ProductModal({ product, onClose, onSave, defaultFilter }) {
       };
 
       if (product?._id) {
-        await api.put(`/products/${product._id}`, updatedForm, { headers: h });
+        await api.put(`/products/${product._id}`, updatedForm);
       } else {
-        await api.post(`/products`, updatedForm, { headers: h });
+        await api.post(`/products`, updatedForm);
       }
       onSave();
     } catch (err) {
@@ -303,7 +300,6 @@ function ProductModal({ product, onClose, onSave, defaultFilter }) {
   };
 
   const uploadFile = async (file, type) => {
-    const token = localStorage.getItem('admin_token');
     const formData = new FormData();
     formData.append('file', file);
 
@@ -314,7 +310,6 @@ function ProductModal({ product, onClose, onSave, defaultFilter }) {
       const { data } = await api.post('/upload', formData, {
         headers: {
           'Content-Type': 'multipart/form-data',
-          Authorization: `Bearer ${token}`
         }
       });
       if (data.success) {
@@ -950,8 +945,7 @@ export default function AdminProducts({ filter }) {
   const del = async (id) => {
     if (!confirm('Are you sure you want to delete this product?')) return;
     try {
-      const token = localStorage.getItem('admin_token');
-      await api.delete(`/products/${id}`, { headers: { Authorization: `Bearer ${token}` } });
+      await api.delete(`/products/${id}`);
       fetch();
     } catch {
       alert('Delete failed');

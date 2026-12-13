@@ -4,6 +4,9 @@ import { FiBell, FiExternalLink, FiLogOut, FiAlertTriangle, FiAlertCircle, FiChe
 import api from '../../lib/api';
 import { getSocket } from '../../lib/socket';
 
+const NOTIF_CACHE_TTL_MS = 30000;
+let notificationsCache = { data: null, fetchedAt: 0, promise: null };
+
 export default function AdminHeader({ title, user: userProp, onLogout }) {
   const navigate = useNavigate();
   const [notifications, setNotifications] = useState([]);
@@ -21,13 +24,30 @@ export default function AdminHeader({ title, user: userProp, onLogout }) {
     }
   })();
 
-  const fetchNotifications = async () => {
+  const fetchNotifications = async (force = false) => {
     try {
-      const token = localStorage.getItem('admin_token');
-      if (!token) return;
-      const { data } = await api.get('/admin/notifications', {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      if (!localStorage.getItem('admin_user')) return;
+      const now = Date.now();
+      if (!force && notificationsCache.data && now - notificationsCache.fetchedAt < NOTIF_CACHE_TTL_MS) {
+        setNotifications(notificationsCache.data.notifications || []);
+        setUnreadCount(notificationsCache.data.unreadCount || 0);
+        return;
+      }
+
+      if (!notificationsCache.promise || force) {
+        notificationsCache.promise = api
+          .get('/admin/notifications')
+          .then(({ data }) => {
+            notificationsCache.data = data;
+            notificationsCache.fetchedAt = Date.now();
+            return data;
+          })
+          .finally(() => {
+            notificationsCache.promise = null;
+          });
+      }
+
+      const data = await notificationsCache.promise;
       setNotifications(data.notifications || []);
       setUnreadCount(data.unreadCount || 0);
     } catch (err) {
@@ -39,7 +59,10 @@ export default function AdminHeader({ title, user: userProp, onLogout }) {
     fetchNotifications();
 
     const socket = getSocket();
-    const handleUpdate = () => fetchNotifications();
+    const handleUpdate = () => {
+      notificationsCache.fetchedAt = 0;
+      fetchNotifications(true);
+    };
     socket.on('notifications_update', handleUpdate);
     socket.on('products_update', handleUpdate);
     socket.on('orders_update', handleUpdate);
@@ -52,18 +75,22 @@ export default function AdminHeader({ title, user: userProp, onLogout }) {
 
   const handleMarkAllRead = async () => {
     try {
-      const token = localStorage.getItem('admin_token');
-      await api.put('/admin/notifications/read', {}, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      await api.put('/admin/notifications/read', {});
       setUnreadCount(0);
-      setNotifications(prev => prev.map(n => ({ ...n, isRead: true })));
+      setNotifications(prev => {
+        const next = prev.map(n => ({ ...n, isRead: true }));
+        if (notificationsCache.data) {
+          notificationsCache.data = { ...notificationsCache.data, unreadCount: 0, notifications: next };
+        }
+        return next;
+      });
     } catch (err) {
       console.error(err);
     }
   };
 
   const handleLogout = () => {
+    api.post('/auth/logout', { scope: 'admin' }).catch(() => {});
     localStorage.removeItem('admin_token');
     localStorage.removeItem('admin_user');
     window.dispatchEvent(new Event('adminLogin'));
@@ -71,8 +98,8 @@ export default function AdminHeader({ title, user: userProp, onLogout }) {
     navigate('/admin/login');
   };
 
-  const initial = user?.fullName?.[0]?.toUpperCase() || 'R';
-  const displayName = user?.fullName || 'Robo-Shop';
+  const initial = user?.fullName?.[0]?.toUpperCase() || 'C';
+  const displayName = user?.fullName || 'ComponentsDukan';
   const displayEmail = user?.email || 'ionodecloud@gmail.com';
 
   return (

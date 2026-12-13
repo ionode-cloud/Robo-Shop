@@ -11,6 +11,7 @@ import {
   closeDrawer, removeFromCart, updateQuantity
 } from '../../store/cartSlice';
 import { getMediaUrl } from '../../lib/api';
+import { getProductPath } from '../../utils/productUrl';
 
 export default function CartDrawer({ onAuthOpen }) {
   const dispatch = useDispatch();
@@ -44,8 +45,8 @@ export default function CartDrawer({ onAuthOpen }) {
 
   const handleCheckoutClick = () => {
     dispatch(closeDrawer());
-    const token = localStorage.getItem('user_token');
-    if (!token) {
+    const profile = localStorage.getItem('user_profile');
+    if (!profile) {
       if (onAuthOpen) onAuthOpen('login', '/checkout');
       else window.dispatchEvent(new CustomEvent('openAuthModal', { detail: { tab: 'login', redirectTo: '/checkout' } }));
     } else {
@@ -145,7 +146,7 @@ export default function CartDrawer({ onAuthOpen }) {
                     <div key={itemId} className="py-4 first:pt-0 last:pb-0 flex gap-3">
                       {/* Image */}
                       <Link
-                        to={`/products/${itemId}`}
+                        to={getProductPath(item)}
                         onClick={() => dispatch(closeDrawer())}
                         className="w-20 h-20 bg-gray-50 border border-gray-100 rounded-xl p-1 shrink-0 flex items-center justify-center overflow-hidden group"
                       >
@@ -162,7 +163,7 @@ export default function CartDrawer({ onAuthOpen }) {
                         <div>
                           <div className="flex items-start justify-between gap-2">
                             <Link
-                              to={`/products/${itemId}`}
+                              to={getProductPath(item)}
                               onClick={() => dispatch(closeDrawer())}
                               className="font-semibold text-gray-800 text-xs line-clamp-2 hover:text-[#005274] transition-colors leading-snug"
                             >

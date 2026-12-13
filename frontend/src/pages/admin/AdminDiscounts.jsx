@@ -22,10 +22,7 @@ export default function AdminDiscounts() {
   const fetchCoupons = async () => {
     setLoading(true);
     try {
-      const token = localStorage.getItem('admin_token');
-      const { data } = await api.get('/coupons', {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      const { data } = await api.get('/coupons');
       setCoupons(data.coupons || []);
     } catch (err) {
       console.error('Failed to load coupons:', err);
@@ -72,14 +69,11 @@ export default function AdminDiscounts() {
     }
 
     try {
-      const token = localStorage.getItem('admin_token');
       await api.post('/coupons', {
         code: codeInput.trim().toUpperCase(),
         type: typeInput,
         value: numericVal,
         isActive: isActiveInput
-      }, {
-        headers: { Authorization: `Bearer ${token}` }
       });
       setShowModal(false);
       fetchCoupons();
@@ -91,10 +85,7 @@ export default function AdminDiscounts() {
   const handleDelete = async (id) => {
     if (!window.confirm('Are you sure you want to delete this coupon?')) return;
     try {
-      const token = localStorage.getItem('admin_token');
-      await api.delete(`/coupons/${id}`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      await api.delete(`/coupons/${id}`);
       fetchCoupons();
     } catch (err) {
       alert('Failed to delete coupon');

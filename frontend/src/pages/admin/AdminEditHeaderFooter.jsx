@@ -5,7 +5,7 @@ import AdminHeader from '../../components/admin/AdminHeader';
 import PagesManagementTabs from '../../components/admin/PagesManagementTabs';
 import api from '../../lib/api';
 
-const AUTH = () => ({ Authorization: `Bearer ${localStorage.getItem('admin_token')}` });
+const AUTH = () => ({ 'X-Auth-Scope': 'admin' });
 
 export default function AdminEditHeaderFooter() {
   const [loading, setLoading] = useState(true);
@@ -63,13 +63,13 @@ export default function AdminEditHeaderFooter() {
       }
 
       const headerInfo = headerRes?.data?.data || {};
-      setAnnouncement(headerInfo.announcement || '⚡ Welcome to Robo-Shop! Free shipping on orders above ₹999 • COD available • 1-year replacement warranty');
+      setAnnouncement(headerInfo.announcement || '⚡ Welcome to ComponentsDukan! Free shipping on orders above ₹999 • COD available • 1-year replacement warranty');
       setMarqueeSpeed(headerInfo.marqueeSpeed || 25);
       setEmail(headerInfo.email || 'support@robo-shop.in');
       setPhone(headerInfo.phone || '+91 98765 43210');
 
       const footerInfo = footerRes?.data?.data || {};
-      setCopyright(footerInfo.copyright || '© 2026 Robo-Shop. All Rights Reserved.');
+      setCopyright(footerInfo.copyright || '© 2026 ComponentsDukan. All Rights Reserved.');
       setDescription(footerInfo.description || "India's premier online store for IoT components, microcontrollers, sensors, and robotics. Quality products delivered fast.");
       setAddress(footerInfo.address || 'Plot 282/1998, 2nd Floor, Side of NH16, Near Aradhya Medicine Store, Patrapada, Bhubaneswar, Odisha 751019');
       setFooterPhone(footerInfo.phone || '+91 98765 43210');
@@ -457,7 +457,7 @@ export default function AdminEditHeaderFooter() {
                         onChange={e => setCopyright(e.target.value)}
                         required
                         className="w-full pl-3 pr-3 py-2 bg-gray-50/50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 mt-1"
-                        placeholder="© 2026 Robo-Shop. All Rights Reserved."
+                        placeholder="© 2026 ComponentsDukan. All Rights Reserved."
                       />
                     </div>
                   </div>

@@ -1,23 +1,42 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { FiMail, FiLock, FiEye, FiEyeOff, FiArrowRight, FiAlertCircle } from 'react-icons/fi';
-import api from '../../lib/api';
+import api, { setCsrfToken } from '../../lib/api';
 
 export default function AdminLogin({ onLogin }) {
   const [form, setForm] = useState({ email: '', password: '' });
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [mfaChallenge, setMfaChallenge] = useState(null);
+  const [mfaCode, setMfaCode] = useState('');
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
     setLoading(true);
     try {
-      const { data } = await api.post('/auth/admin/login', form);
-      localStorage.setItem('admin_token', data.token);
-      localStorage.setItem('admin_user', JSON.stringify(data.user));
-      onLogin(data.user, data.token);
+      let resData;
+      if (mfaChallenge) {
+        const { data } = await api.post('/auth/mfa/verify-login', {
+          mfaToken: mfaChallenge,
+          code: mfaCode.trim(),
+        });
+        resData = data;
+      } else {
+        const { data } = await api.post('/auth/admin/login', form);
+        if (data.mfaRequired && data.mfaToken) {
+          setMfaChallenge(data.mfaToken);
+          setMfaCode('');
+          return;
+        }
+        resData = data;
+      }
+
+      if (resData.csrfToken) setCsrfToken(resData.csrfToken);
+      localStorage.removeItem('admin_token');
+      localStorage.setItem('admin_user', JSON.stringify(resData.user));
+      onLogin(resData.user);
     } catch (err) {
       setError(err.response?.data?.message || 'Invalid admin credentials');
     } finally {
@@ -63,14 +82,14 @@ export default function AdminLogin({ onLogin }) {
             >
               🤖
             </motion.div>
-            <h1 className="font-display font-black text-2xl text-gray-900">Robo-Shop</h1>
+            <h1 className="font-display font-black text-2xl text-gray-900">ComponentsDukan</h1>
             <p className="text-xs text-gray-400 font-medium tracking-widest uppercase mt-0.5">Admin Panel</p>
           </div>
 
           {/* Heading */}
           <div className="mb-6">
             <h2 className="font-display font-black text-xl text-gray-900 mb-0.5">Welcome back, Admin!</h2>
-            <p className="text-gray-400 text-xs">Sign in to manage your Robo-Shop store</p>
+            <p className="text-gray-400 text-xs">Sign in to manage your ComponentsDukan store</p>
           </div>
 
           {/* Error */}
@@ -87,46 +106,73 @@ export default function AdminLogin({ onLogin }) {
 
           {/* Form */}
           <form onSubmit={handleSubmit} className="space-y-4">
-            {/* Email */}
-            <div>
-              <label className="block text-xs font-semibold text-gray-600 mb-1.5">Admin Email</label>
-              <div className="relative group">
-                <FiMail className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-blue-600 transition-colors text-sm" />
-                <input
-                  id="admin-email"
-                  type="email"
-                  value={form.email}
-                  onChange={e => setForm({ ...form, email: e.target.value })}
-                  placeholder="admin@roboshop.in"
-                  required
-                  className="w-full pl-9 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-gray-800 placeholder-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 focus:bg-white transition-all duration-200"
-                />
-              </div>
-            </div>
-
-            {/* Password */}
-            <div>
-              <label className="block text-xs font-semibold text-gray-600 mb-1.5">Password</label>
-              <div className="relative group">
-                <FiLock className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-blue-600 transition-colors text-sm" />
-                <input
-                  id="admin-password"
-                  type={showPass ? 'text' : 'password'}
-                  value={form.password}
-                  onChange={e => setForm({ ...form, password: e.target.value })}
-                  placeholder="Enter admin password"
-                  required
-                  className="w-full pl-9 pr-10 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-gray-800 placeholder-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 focus:bg-white transition-all duration-200"
-                />
+            {mfaChallenge ? (
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 mb-1.5">Two-Factor Code</label>
+                <div className="relative group">
+                  <FiLock className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-blue-600 transition-colors text-sm" />
+                  <input
+                    id="admin-mfa"
+                    type="text"
+                    value={mfaCode}
+                    onChange={e => setMfaCode(e.target.value)}
+                    placeholder="Enter 6-digit MFA code"
+                    required
+                    className="w-full pl-9 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-gray-800 placeholder-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 focus:bg-white transition-all duration-200"
+                  />
+                </div>
                 <button
                   type="button"
-                  onClick={() => setShowPass(!showPass)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-blue-600 transition-colors"
+                  onClick={() => { setMfaChallenge(null); setMfaCode(''); setError(''); }}
+                  className="mt-2 text-xs font-semibold text-blue-600 hover:underline"
                 >
-                  {showPass ? <FiEyeOff className="text-sm" /> : <FiEye className="text-sm" />}
+                  Back to password sign-in
                 </button>
               </div>
-            </div>
+            ) : (
+              <>
+                {/* Email */}
+                <div>
+                  <label className="block text-xs font-semibold text-gray-600 mb-1.5">Admin Email</label>
+                  <div className="relative group">
+                    <FiMail className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-blue-600 transition-colors text-sm" />
+                    <input
+                      id="admin-email"
+                      type="email"
+                      value={form.email}
+                      onChange={e => setForm({ ...form, email: e.target.value })}
+                      placeholder="admin@roboshop.in"
+                      required
+                      className="w-full pl-9 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-gray-800 placeholder-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 focus:bg-white transition-all duration-200"
+                    />
+                  </div>
+                </div>
+
+                {/* Password */}
+                <div>
+                  <label className="block text-xs font-semibold text-gray-600 mb-1.5">Password</label>
+                  <div className="relative group">
+                    <FiLock className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 group-focus-within:text-blue-600 transition-colors text-sm" />
+                    <input
+                      id="admin-password"
+                      type={showPass ? 'text' : 'password'}
+                      value={form.password}
+                      onChange={e => setForm({ ...form, password: e.target.value })}
+                      placeholder="Enter admin password"
+                      required
+                      className="w-full pl-9 pr-10 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-gray-800 placeholder-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 focus:bg-white transition-all duration-200"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPass(!showPass)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-blue-600 transition-colors"
+                    >
+                      {showPass ? <FiEyeOff className="text-sm" /> : <FiEye className="text-sm" />}
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
 
             {/* Forgot */}
             <div className="flex justify-end">
@@ -156,7 +202,7 @@ export default function AdminLogin({ onLogin }) {
 
           {/* Footer */}
           <p className="text-center text-gray-300 text-xs mt-6 border-t border-gray-100 pt-4">
-            🔒 Secure admin access only — <span className="text-gray-400">Robo-Shop © 2024</span>
+            🔒 Secure admin access only — <span className="text-gray-400">ComponentsDukan © 2024</span>
           </p>
         </div>
       </motion.div>

@@ -66,9 +66,14 @@ exports.notifyCustomer = (order, type, details = {}) => {
       emailBody = `Hi ${customerName},\n\nYour order status has been updated to: ${type}`;
   }
 
-  console.log(`\n=================== NOTIFICATION DISPATCH ===================`);
-  console.log(`📡 [SMS] Sent to ${customerMobile}: "${smsMessage}"`);
-  console.log(`📧 [EMAIL] Sent to ${customerEmail}: "${emailSubject}"`);
-  console.log(`📱 [IN-APP] Registered alert for user: ${order.user?._id || 'Guest'}`);
-  console.log(`=============================================================\n`);
+  if (process.env.NODE_ENV !== 'production') {
+    const maskedMobile = customerMobile !== 'N/A' && customerMobile.length >= 4
+      ? `******${customerMobile.slice(-4)}`
+      : customerMobile;
+    console.log(`\n=================== NOTIFICATION DISPATCH ===================`);
+    console.log(`📡 [SMS] Sent to ${maskedMobile}: "${smsMessage}"`);
+    console.log(`📧 [EMAIL] Sent: "${emailSubject}"`);
+    console.log(`📱 [IN-APP] Registered alert for user: ${order.user?._id || 'Guest'}`);
+    console.log(`=============================================================\n`);
+  }
 };

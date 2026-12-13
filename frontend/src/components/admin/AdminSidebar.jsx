@@ -65,7 +65,7 @@ export default function AdminSidebar() {
           🤖
         </div>
         <div className="flex-1 min-w-0">
-          <p className="font-display font-black text-gray-900 text-sm leading-tight tracking-wider uppercase">ROBO-SHOP</p>
+          <p className="font-display font-black text-gray-900 text-sm leading-tight tracking-wider">ComponentsDukan</p>
           <p className="text-[10px] text-gray-400 font-bold tracking-widest uppercase mt-0.5">Control Center</p>
         </div>
         {/* Close button on mobile */}
@@ -205,6 +205,21 @@ export default function AdminSidebar() {
           >
             <FiTag className="text-base shrink-0" />
             <span className="flex-1">Discount Coupons</span>
+            <FiChevronRight className="text-xs opacity-0 group-hover:opacity-60 transition-opacity" />
+          </NavLink>
+
+          {/* Price Details (Platform & Extra Fees) */}
+          <NavLink
+            to="/admin/price-details"
+            className={({ isActive }) =>
+              `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 group ${
+                isActive ? 'text-white shadow-md shadow-blue-500/20' : 'text-gray-600 hover:text-primary-600 hover:bg-blue-50/60'
+              }`
+            }
+            style={({ isActive }) => (isActive ? activeGrad : {})}
+          >
+            <FiDollarSign className="text-base shrink-0" />
+            <span className="flex-1">Price Details</span>
             <FiChevronRight className="text-xs opacity-0 group-hover:opacity-60 transition-opacity" />
           </NavLink>
         </div>

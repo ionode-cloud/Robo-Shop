@@ -1,5 +1,8 @@
 const mongoose = require('mongoose');
 
+mongoose.set('sanitizeFilter', true);
+mongoose.set('strictQuery', true);
+
 const connectDB = async () => {
   try {
     const conn = await mongoose.connect(process.env.MONGODB_URI, {
@@ -10,7 +13,10 @@ const connectDB = async () => {
     });
     console.log(`✅ MongoDB Connected: ${conn.connection.host}`);
   } catch (error) {
-    console.error(`❌ MongoDB Connection Error: ${error.message}`);
+    console.error('❌ MongoDB Connection Error: Unable to connect to configured database.');
+    if (process.env.NODE_ENV !== 'production') {
+      console.error(`   Reason: ${error.message}`);
+    }
     process.exit(1);
   }
 };

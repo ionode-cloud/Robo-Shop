@@ -19,11 +19,10 @@ export const initiateSocketConnection = () => {
 
   socket = io(url, {
     // Start with HTTP long-polling so connections succeed even behind proxies that block
-    // direct WebSocket upgrades, then upgrade to WebSocket automatically when supported.
+    // direct WebSocket upgrades, then upgrade to WebSocket automatically once connected.
     transports: ['polling', 'websocket'],
-    tryAllTransports: true,
     withCredentials: false,
-    reconnectionAttempts: 5,
+    reconnectionAttempts: 2,
     reconnectionDelay: 2000,
     reconnectionDelayMax: 10000,
     timeout: 20000,
@@ -37,12 +36,12 @@ export const initiateSocketConnection = () => {
 
   socket.on('connect_error', (error) => {
     failedAttempts += 1;
-    console.warn('Socket connection warning:', error.message);
-    // Stop retrying if the server rejects the session (e.g. 400 Session ID unknown across workers)
-    // because socket.io resets reconnectionAttempts whenever the initial GET handshake opens.
-    if (failedAttempts >= 3) {
+    // Stop retrying if the server is offline or rejects the session
+    if (failedAttempts >= 2) {
       socket.io.opts.reconnection = false;
       socket.disconnect();
+    } else if (import.meta.env.DEV) {
+      console.warn('Socket connection warning:', error.message);
     }
   });
 

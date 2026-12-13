@@ -5,7 +5,7 @@ import AdminHeader from '../../components/admin/AdminHeader';
 import PagesManagementTabs from '../../components/admin/PagesManagementTabs';
 import api, { getMediaUrl } from '../../lib/api';
 
-const AUTH = () => ({ Authorization: `Bearer ${localStorage.getItem('admin_token')}` });
+const AUTH = () => ({ 'X-Auth-Scope': 'admin' });
 
 const formatDateTimeLocal = (dateStr) => {
   if (!dateStr) return '';
@@ -135,7 +135,6 @@ export default function AdminEditHome() {
     }
 
     setUploadingDealImage(true);
-    const token = localStorage.getItem('admin_token');
     const formData = new FormData();
     formData.append('file', file);
 
@@ -143,7 +142,6 @@ export default function AdminEditHome() {
       const { data } = await api.post('/upload', formData, {
         headers: {
           'Content-Type': 'multipart/form-data',
-          Authorization: `Bearer ${token}`
         }
       });
       if (data.success) {

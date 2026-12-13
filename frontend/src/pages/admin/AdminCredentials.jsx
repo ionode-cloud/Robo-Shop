@@ -16,14 +16,12 @@ function CredentialsModal({ admin, onClose, onSave }) {
     setSaving(false);
     setError('');
     try {
-      const token = localStorage.getItem('admin_token');
-      const h = { Authorization: `Bearer ${token}` };
       if (admin?._id) {
         // Edit
-        await api.put(`/admin/credentials/${admin._id}`, form, { headers: h });
+        await api.put(`/admin/credentials/${admin._id}`, form);
       } else {
         // Create new
-        await api.post(`/admin/credentials`, form, { headers: h });
+        await api.post(`/admin/credentials`, form);
       }
       onSave();
     } catch (err) {
@@ -131,10 +129,7 @@ export default function AdminCredentials() {
   const fetchAdmins = async () => {
     setLoading(true);
     try {
-      const token = localStorage.getItem('admin_token');
-      const { data } = await api.get(`/admin/credentials`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      const { data } = await api.get(`/admin/credentials`);
       setAdmins(data.admins || []);
     } catch { setAdmins([]); }
     finally { setLoading(false); }
@@ -159,10 +154,7 @@ export default function AdminCredentials() {
   const handleDelete = async (id) => {
     if (!confirm('Are you sure you want to delete this admin account?')) return;
     try {
-      const token = localStorage.getItem('admin_token');
-      await api.delete(`/admin/credentials/${id}`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      await api.delete(`/admin/credentials/${id}`);
       fetchAdmins();
     } catch (err) {
       alert(err.response?.data?.message || 'Failed to delete admin');
@@ -236,7 +228,7 @@ export default function AdminCredentials() {
                         </span>
                       </td>
                       <td className="px-5 py-3 font-mono text-sm text-gray-600 font-semibold">
-                        {a.plainPassword || '••••••••'}
+                        ••••••••
                       </td>
                       <td className="px-5 py-3 text-gray-400 text-xs">
                         {new Date(a.createdAt).toLocaleDateString('en-IN')}

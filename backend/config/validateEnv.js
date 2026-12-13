@@ -29,6 +29,9 @@ const validateEnv = () => {
     if (!process.env.FRONTEND_URL) {
       console.warn('⚠️ WARNING: FRONTEND_URL is not set in production. CORS might restrict authorized clients.');
     }
+    if (!process.env.JWT_REFRESH_SECRET) {
+      console.warn('⚠️ WARNING: JWT_REFRESH_SECRET is not set separately; using JWT_SECRET fallback.');
+    }
     if (!process.env.RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET) {
       console.warn('⚠️ WARNING: Razorpay keys are not configured in production. Online payments will fail.');
     }

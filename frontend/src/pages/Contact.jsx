@@ -9,16 +9,16 @@ export default function Contact() {
   const [heroTitle, setHeroTitle] = useState('Bulk Order | Request Quotation');
   const [heroDescription, setHeroDescription] = useState('Looking to place a bulk order for your school, college, lab, or business? Fill out this form and get the best discounted wholesale prices with GST invoices.');
 
-  const [phone, setPhone] = useState('+91 98765 43210');
+  const [phone, setPhone] = useState('+91 9853583228');
   const [phoneSub, setPhoneSub] = useState('Mon–Sat, 9AM – 6PM IST');
-  const [email, setEmail] = useState('support@robo-shop.in');
+  const [email, setEmail] = useState('info@robogenesis.in');
   const [emailSub, setEmailSub] = useState('We reply within 24 hours');
-  const [address, setAddress] = useState('Plot 282/1998, 2nd Floor, NH16');
-  const [addressSub, setAddressSub] = useState('Patrapada, Bhubaneswar, Odisha 751019');
+  const [address, setAddress] = useState('2nd Floor, Plot No 282/1998, Patrapada');
+  const [addressSub, setAddressSub] = useState('Bhubaneswar, Patrapada, Odisha 751019');
   const [businessHours, setBusinessHours] = useState('Mon – Sat: 9AM – 6PM');
   const [businessHoursSub, setBusinessHoursSub] = useState('Sunday: Closed');
-  const [mapEmbedUrl, setMapEmbedUrl] = useState('https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3742.8!2d85.7602!3d20.2456!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x0%3A0x0!2zMjDCsDE0JzQ0LjIiTiA4NcKwNDUnMzYuNyJF!5e0!3m2!1sen!2sin!4v1234567890');
-  const [mapLink, setMapLink] = useState('https://maps.app.goo.gl/5ggK61jueqPAkobG9');
+  const [mapEmbedUrl, setMapEmbedUrl] = useState('https://maps.google.com/maps?q=20.2440906,85.7721662&t=&z=17&ie=UTF8&iwloc=&output=embed');
+  const [mapLink, setMapLink] = useState('https://maps.app.goo.gl/XM3NkHp4cVz8piL27');
   const [quickHelp, setQuickHelp] = useState([
     { question: 'How to track my order?', answer: 'You can track your order by visiting the "My Orders" section in your Profile page or clicking the "Track Order" link in the footer.' },
     { question: 'What is the return policy?', answer: 'We offer a 10-day return policy for unused products in their original packaging. Visit the "Returns & Refunds" section to initiate a return.' },
@@ -92,7 +92,7 @@ export default function Contact() {
       label: 'Address',
       value: address,
       sub: addressSub,
-      href: 'https://maps.app.goo.gl/5ggK61jueqPAkobG9',
+      href: mapLink,
       color: 'from-indigo-500 to-purple-600',
     },
     {
@@ -179,7 +179,7 @@ export default function Contact() {
         {/* Decorative elements */}
         <div className="absolute top-0 right-0 w-80 h-80 bg-white/10 rounded-full translate-x-1/3 -translate-y-1/3 blur-3xl pointer-events-none" />
         <div className="absolute bottom-0 left-0 w-60 h-60 bg-black/10 rounded-full -translate-x-1/3 translate-y-1/3 blur-2xl pointer-events-none" />
-        
+
         <div className="container-custom relative z-10">
           <motion.div
             initial={{ opacity: 0, y: 15 }}
@@ -346,7 +346,7 @@ export default function Contact() {
             {/* Google Maps Embed */}
             <div className="flex-1 bg-white rounded-2xl shadow-card overflow-hidden min-h-64 relative">
               <iframe
-                title="Robo-Shop Location"
+                title="ComponentsDukan Location"
                 src={mapEmbedUrl}
                 width="100%"
                 height="100%"

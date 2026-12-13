@@ -59,6 +59,41 @@ const userSchema = new mongoose.Schema(
       default: '',
       select: false,
     },
+    tokenVersion: {
+      type: Number,
+      default: 0,
+    },
+    refreshTokens: {
+      type: [
+        {
+          tokenHash: { type: String, required: true },
+          scope: { type: String, enum: ['user', 'admin'], default: 'user' },
+          family: { type: String, required: true },
+          expiresAt: { type: Date, required: true },
+        },
+      ],
+      default: [],
+      select: false,
+    },
+    mfaEnabled: {
+      type: Boolean,
+      default: false,
+    },
+    mfaSecret: {
+      type: String,
+      default: '',
+      select: false,
+    },
+    mfaPendingSecret: {
+      type: String,
+      default: '',
+      select: false,
+    },
+    mfaBackupCodes: {
+      type: [String],
+      default: [],
+      select: false,
+    },
     wishlist: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Product' }],
   },
   { timestamps: true }
@@ -75,6 +110,9 @@ userSchema.pre('save', async function (next) {
 userSchema.methods.comparePassword = async function (candidatePassword) {
   return await bcrypt.compare(candidatePassword, this.password);
 };
+
+userSchema.index({ role: 1, createdAt: -1 });
+userSchema.index({ createdAt: -1 });
 
 const User = mongoose.model('User', userSchema);
 

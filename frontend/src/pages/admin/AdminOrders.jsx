@@ -37,12 +37,11 @@ export default function AdminOrders({ status }) {
   const fetchOrders = useCallback(async () => {
     setLoading(true);
     try {
-      const token = localStorage.getItem('admin_token');
       let url = `/orders?limit=1000`;
       if (status) {
-        url += `&status=${status}`;
+        url += `&status=${encodeURIComponent(status)}`;
       }
-      const { data } = await api.get(url, { headers: { Authorization: `Bearer ${token}` } });
+      const { data } = await api.get(url);
       setOrders(data.orders || []);
     } catch {
       setOrders([]);
@@ -73,10 +72,7 @@ export default function AdminOrders({ status }) {
   const handleCancelOrder = async (id) => {
     if (!window.confirm('Are you sure you want to cancel this order?')) return;
     try {
-      const token = localStorage.getItem('admin_token');
-      await api.put(`/orders/${id}/status`, { orderStatus: 'Cancelled', notes: 'Cancelled by Admin' }, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      await api.put(`/orders/${id}/status`, { orderStatus: 'Cancelled', notes: 'Cancelled by Admin' });
       fetchOrders();
     } catch {
       alert('Failed to cancel order');

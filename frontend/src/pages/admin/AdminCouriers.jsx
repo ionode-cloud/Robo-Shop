@@ -75,12 +75,10 @@ export default function AdminCouriers() {
     e.preventDefault();
     setError('');
     try {
-      const token = localStorage.getItem('admin_token');
-      const h = { Authorization: `Bearer ${token}` };
       if (editingId) {
-        await api.put(`/couriers/${editingId}`, form, { headers: h });
+        await api.put(`/couriers/${editingId}`, form);
       } else {
-        await api.post('/couriers', form, { headers: h });
+        await api.post('/couriers', form);
       }
       setShowModal(false);
       fetchCouriers();
@@ -92,10 +90,7 @@ export default function AdminCouriers() {
   const handleDelete = async (id) => {
     if (!window.confirm('Are you sure you want to delete this courier partner?')) return;
     try {
-      const token = localStorage.getItem('admin_token');
-      await api.delete(`/couriers/${id}`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      await api.delete(`/couriers/${id}`);
       fetchCouriers();
     } catch (err) {
       alert('Failed to delete courier partner');

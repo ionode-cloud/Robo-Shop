@@ -174,7 +174,6 @@ export default function AdminRestock() {
         [product._id]: { ...prev[product._id], saving: true }
       }));
 
-      const token = localStorage.getItem('admin_token');
       const payload = {
         stockQty: Number(edit.stockQty),
         price: Number(edit.price),
@@ -188,9 +187,7 @@ export default function AdminRestock() {
         }))
       };
 
-      const res = await api.put(`/products/${product._id}`, payload, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      const res = await api.put(`/products/${product._id}`, payload);
 
       if (res.data.success) {
         const updatedProduct = res.data.product;

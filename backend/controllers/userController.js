@@ -1,7 +1,10 @@
+const mongoose = require('mongoose');
 const User = require('../models/User');
 const Order = require('../models/Order');
 const Product = require('../models/Product');
 const { emitUpdate } = require('../config/socket');
+const { escapeRegex, isValidObjectId, isValidEmail, asCleanString } = require('../utils/securityHelpers');
+const { sanitizeUserPayload } = require('../utils/tokenManager');
 
 /* ── GET /api/users (Admin) ── */
 const getAllUsers = async (req, res) => {
@@ -9,22 +12,25 @@ const getAllUsers = async (req, res) => {
     const { page = 1, limit = 20, search } = req.query;
     const filter = {};
     if (search && typeof search === 'string' && search.trim()) {
-      const escaped = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const escaped = escapeRegex(asCleanString(search, 100));
       filter.$or = [
-        { fullName: { $regex: escaped, $options: 'i' } },
-        { email: { $regex: escaped, $options: 'i' } },
+        { fullName: mongoose.trusted({ $regex: escaped, $options: 'i' }) },
+        { email: mongoose.trusted({ $regex: escaped, $options: 'i' }) },
       ];
     }
 
     const pageNum = Math.max(1, parseInt(page, 10) || 1);
-    const limitNum = Math.min(Math.max(1, parseInt(limit, 10) || 20), 100);
+    const limitNum = Math.min(Math.max(1, parseInt(limit, 10) || 20), 500);
     const skip = (pageNum - 1) * limitNum;
-    const total = await User.countDocuments(filter);
-    const users = await User.find(filter)
-      .select('-password')
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(limitNum);
+    const [total, users] = await Promise.all([
+      User.countDocuments(filter),
+      User.find(filter)
+        .select('-password -plainPassword -refreshTokens -mfaSecret -mfaPendingSecret -mfaBackupCodes')
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limitNum)
+        .lean(),
+    ]);
 
     res.status(200).json({ success: true, total, users });
   } catch (error) {
@@ -35,7 +41,10 @@ const getAllUsers = async (req, res) => {
 /* ── GET /api/users/:id (Admin) ── */
 const getUser = async (req, res) => {
   try {
-    const user = await User.findById(req.params.id).select('-password');
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid user ID' });
+    }
+    const user = await User.findById(req.params.id).select('-password -plainPassword -refreshTokens -mfaSecret -mfaPendingSecret -mfaBackupCodes');
     if (!user) return res.status(404).json({ success: false, message: 'User not found' });
     res.status(200).json({ success: true, user });
   } catch (error) {
@@ -46,12 +55,22 @@ const getUser = async (req, res) => {
 /* ── PATCH /api/users/:id/toggle (Admin — activate/deactivate) ── */
 const toggleUser = async (req, res) => {
   try {
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid user ID' });
+    }
     const user = await User.findById(req.params.id);
     if (!user) return res.status(404).json({ success: false, message: 'User not found' });
+    if (user._id.toString() === req.user._id.toString()) {
+      return res.status(400).json({ success: false, message: 'You cannot deactivate your own account' });
+    }
     user.isActive = !user.isActive;
+    if (!user.isActive) {
+      user.tokenVersion = (user.tokenVersion || 0) + 1;
+      user.refreshTokens = [];
+    }
     await user.save();
     emitUpdate('users_update', { action: 'toggle', userId: user._id, isActive: user.isActive });
-    res.status(200).json({ success: true, message: `User ${user.isActive ? 'activated' : 'deactivated'}`, user });
+    res.status(200).json({ success: true, message: `User ${user.isActive ? 'activated' : 'deactivated'}`, user: sanitizeUserPayload(user) });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
@@ -60,13 +79,63 @@ const toggleUser = async (req, res) => {
 /* ── GET /api/admin/stats (Admin Dashboard) ── */
 const getDashboardStats = async (req, res) => {
   try {
-    const monthsLimit = Number(req.query.months) || 6; // Dynamically fetch monthly range
+    const monthsLimit = Math.min(Math.max(1, parseInt(req.query.months, 10) || 6), 36); // Bounded monthly range
+    const section = String(req.query.section || '').toLowerCase();
+    const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+    const now = new Date();
+    const startCutoff = new Date(now.getFullYear(), now.getMonth() - (monthsLimit - 1), 1);
+    const chartMonths = [];
+    for (let i = monthsLimit - 1; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      chartMonths.push({
+        year: d.getFullYear(),
+        month: d.getMonth() + 1,
+        label: `${MONTHS[d.getMonth()]} ${d.getFullYear()}`
+      });
+    }
+
+    if (section === 'revenue') {
+      const monthlyRevenueRaw = await Order.aggregate([
+        { $match: { createdAt: { $gte: startCutoff } } },
+        {
+          $group: {
+            _id: { year: { $year: '$createdAt' }, month: { $month: '$createdAt' } },
+            revenue: { $sum: '$totalAmount' }
+          }
+        },
+        { $sort: { '_id.year': 1, '_id.month': 1 } }
+      ]);
+      const monthlyRevenue = chartMonths.map(cm => {
+        const match = monthlyRevenueRaw.find(r => r._id.year === cm.year && r._id.month === cm.month);
+        return { month: cm.label, revenue: match ? match.revenue : 0 };
+      });
+      return res.status(200).json({ success: true, monthlyRevenue });
+    }
+
+    if (section === 'sold') {
+      const monthlySoldRaw = await Order.aggregate([
+        { $match: { createdAt: { $gte: startCutoff } } },
+        { $unwind: '$items' },
+        {
+          $group: {
+            _id: { year: { $year: '$createdAt' }, month: { $month: '$createdAt' } },
+            sold: { $sum: '$items.quantity' }
+          }
+        },
+        { $sort: { '_id.year': 1, '_id.month': 1 } }
+      ]);
+      const monthlyProductsSold = chartMonths.map(cm => {
+        const match = monthlySoldRaw.find(r => r._id.year === cm.year && r._id.month === cm.month);
+        return { month: cm.label, sold: match ? match.sold : 0 };
+      });
+      return res.status(200).json({ success: true, monthlyProductsSold });
+    }
 
     const [
       totalUsers,
       totalProducts,
-      totalOrders,
-      revenueResult,
+      orderTotalsResult,
       recentOrders,
       ordersByStatus,
       monthlyRevenueRaw,
@@ -74,14 +143,16 @@ const getDashboardStats = async (req, res) => {
     ] = await Promise.all([
       User.countDocuments({ role: 'user' }),
       Product.countDocuments({ isActive: true }),
-      Order.countDocuments(),
-      Order.aggregate([{ $group: { _id: null, total: { $sum: '$totalAmount' } } }]),
+      Order.aggregate([{ $group: { _id: null, totalOrders: { $sum: 1 }, totalRevenue: { $sum: '$totalAmount' } } }]),
       Order.find()
+        .select('orderNumber user totalAmount orderStatus createdAt')
         .populate('user', 'fullName email')
         .sort({ createdAt: -1 })
-        .limit(5),
+        .limit(5)
+        .lean(),
       Order.aggregate([{ $group: { _id: '$orderStatus', count: { $sum: 1 } } }]),
       Order.aggregate([
+        { $match: { createdAt: { $gte: startCutoff } } },
         {
           $group: {
             _id: {
@@ -94,6 +165,7 @@ const getDashboardStats = async (req, res) => {
         { $sort: { '_id.year': 1, '_id.month': 1 } }
       ]),
       Order.aggregate([
+        { $match: { createdAt: { $gte: startCutoff } } },
         { $unwind: '$items' },
         {
           $group: {
@@ -108,26 +180,14 @@ const getDashboardStats = async (req, res) => {
       ]),
     ]);
 
-    const totalRevenue = revenueResult[0]?.total || 0;
-    const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    
-    // Generate sliding window data based on selected query range
-    const chartMonths = [];
-    const now = new Date();
-    for (let i = monthsLimit - 1; i >= 0; i--) {
-      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      chartMonths.push({
-        year: d.getFullYear(),
-        month: d.getMonth() + 1,
-        label: `${MONTHS[d.getMonth()]} ${d.getFullYear()}`
-      });
-    }
+    const totalOrders = orderTotalsResult[0]?.totalOrders || 0;
+    const totalRevenue = orderTotalsResult[0]?.totalRevenue || 0;
 
     const monthlyRevenue = chartMonths.map(cm => {
       const match = monthlyRevenueRaw.find(r => r._id.year === cm.year && r._id.month === cm.month);
       return {
         month: cm.label,
-        revenue: match ? match.revenue : 0 // Real database values or 0
+        revenue: match ? match.revenue : 0
       };
     });
 
@@ -135,7 +195,7 @@ const getDashboardStats = async (req, res) => {
       const match = monthlySoldRaw.find(r => r._id.year === cm.year && r._id.month === cm.month);
       return {
         month: cm.label,
-        sold: match ? match.sold : 0 // Real database values or 0
+        sold: match ? match.sold : 0
       };
     });
 
@@ -157,10 +217,13 @@ const getDashboardStats = async (req, res) => {
   }
 };
 
-/* ── GET /api/admin/credentials (Admin list) ── */
+/* ── GET /api/admin/credentials (Admin list — never expose plaintext passwords) ── */
 const getAllAdmins = async (req, res) => {
   try {
-    const admins = await User.find({ role: 'admin' }).select('+plainPassword').sort({ createdAt: -1 });
+    const admins = await User.find({ role: 'admin' })
+      .select('-password -plainPassword -refreshTokens -mfaSecret -mfaPendingSecret -mfaBackupCodes')
+      .sort({ createdAt: -1 })
+      .lean();
     res.status(200).json({ success: true, admins });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -170,29 +233,37 @@ const getAllAdmins = async (req, res) => {
 /* ── POST /api/admin/credentials (Create Admin) ── */
 const createAdmin = async (req, res) => {
   try {
-    const { fullName, email, password, mobile } = req.body;
-    if (!fullName || !email || !password) {
+    const fullName = asCleanString(req.body.fullName, 100);
+    const cleanEmail = asCleanString(req.body.email, 254).toLowerCase();
+    const mobile = asCleanString(req.body.mobile, 20);
+    const password = typeof req.body.password === 'string' ? req.body.password : '';
+
+    if (!fullName || !cleanEmail || !password) {
       return res.status(400).json({ success: false, message: 'Provide name, email, and password' });
     }
+    if (!isValidEmail(cleanEmail)) {
+      return res.status(400).json({ success: false, message: 'Please provide a valid email address' });
+    }
+    if (password.length < 6) {
+      return res.status(400).json({ success: false, message: 'Password must be at least 6 characters long' });
+    }
 
-    const existing = await User.findOne({ email });
+    const existing = await User.findOne({ email: cleanEmail });
     if (existing) {
       return res.status(400).json({ success: false, message: 'Email already in use' });
     }
 
     const admin = await User.create({
       fullName,
-      email,
+      email: cleanEmail,
       password,
-      mobile: mobile || '',
+      mobile,
       role: 'admin',
       isActive: true,
-      plainPassword: password
     });
 
-    admin.password = undefined;
     emitUpdate('admins_update', { action: 'create', adminId: admin._id });
-    res.status(201).json({ success: true, admin });
+    res.status(201).json({ success: true, admin: sanitizeUserPayload(admin) });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
@@ -201,24 +272,44 @@ const createAdmin = async (req, res) => {
 /* ── PUT /api/admin/credentials/:id (Update Admin) ── */
 const updateAdmin = async (req, res) => {
   try {
-    const { fullName, email, password, mobile } = req.body;
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid admin ID' });
+    }
     const admin = await User.findById(req.params.id);
     if (!admin || admin.role !== 'admin') {
       return res.status(404).json({ success: false, message: 'Admin not found' });
     }
 
-    if (fullName) admin.fullName = fullName;
-    if (email) admin.email = email;
-    if (mobile !== undefined) admin.mobile = mobile;
-    if (password) {
-      admin.password = password; // Pre-save middleware will hash it
-      admin.plainPassword = password;
+    if (req.body.fullName !== undefined) {
+      const cleanName = asCleanString(req.body.fullName, 100);
+      if (!cleanName) return res.status(400).json({ success: false, message: 'Name cannot be empty' });
+      admin.fullName = cleanName;
+    }
+    if (req.body.email !== undefined) {
+      const cleanEmail = asCleanString(req.body.email, 254).toLowerCase();
+      if (!isValidEmail(cleanEmail)) {
+        return res.status(400).json({ success: false, message: 'Please provide a valid email address' });
+      }
+      const existing = await User.findOne({ email: cleanEmail });
+      if (existing && existing._id.toString() !== admin._id.toString()) {
+        return res.status(400).json({ success: false, message: 'Email already in use' });
+      }
+      admin.email = cleanEmail;
+    }
+    if (req.body.mobile !== undefined) admin.mobile = asCleanString(req.body.mobile, 20);
+    if (typeof req.body.password === 'string' && req.body.password.length > 0) {
+      if (req.body.password.length < 6) {
+        return res.status(400).json({ success: false, message: 'Password must be at least 6 characters long' });
+      }
+      admin.password = req.body.password; // Pre-save middleware hashes with bcrypt
+      admin.plainPassword = '';
+      admin.tokenVersion = (admin.tokenVersion || 0) + 1;
+      admin.refreshTokens = [];
     }
 
     await admin.save();
-    admin.password = undefined;
     emitUpdate('admins_update', { action: 'update', adminId: admin._id });
-    res.status(200).json({ success: true, admin });
+    res.status(200).json({ success: true, admin: sanitizeUserPayload(admin) });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
@@ -227,6 +318,9 @@ const updateAdmin = async (req, res) => {
 /* ── DELETE /api/admin/credentials/:id (Delete Admin) ── */
 const deleteAdmin = async (req, res) => {
   try {
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid admin ID' });
+    }
     const admin = await User.findById(req.params.id);
     if (!admin || admin.role !== 'admin') {
       return res.status(404).json({ success: false, message: 'Admin not found' });
@@ -248,6 +342,9 @@ const deleteAdmin = async (req, res) => {
 /* ── DELETE /api/admin/users/:id (Admin — Delete User) ── */
 const deleteUser = async (req, res) => {
   try {
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid user ID' });
+    }
     const user = await User.findById(req.params.id);
     if (!user) return res.status(404).json({ success: false, message: 'User not found' });
     
@@ -268,7 +365,8 @@ const getRevenueStats = async (req, res) => {
   try {
     const orders = await Order.find()
       .populate('user', 'fullName email mobile')
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .lean();
 
     let grossRevenue = 0;
     let refundedAmount = 0;

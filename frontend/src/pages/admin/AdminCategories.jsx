@@ -7,7 +7,7 @@ import {
 import AdminHeader from '../../components/admin/AdminHeader';
 import api from '../../lib/api';
 
-const AUTH = () => ({ Authorization: `Bearer ${localStorage.getItem('admin_token')}` });
+const AUTH = () => ({ 'X-Auth-Scope': 'admin' });
 
 /* ═══════════════════════════════════════
    Inline editable text field

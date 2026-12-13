@@ -1,7 +1,10 @@
-const DEFAULT_ALLOWED_ORIGINS = [
+const DEV_LOCAL_ORIGINS = [
   'http://localhost:5173',
   'http://localhost:5174',
   'http://localhost:3000',
+];
+
+const PROD_ALLOWED_ORIGINS = [
   'https://robo-shop.ionode.cloud',
   'https://robo-shop-admin.ionode.cloud',
   'https://componentsdukan.com',
@@ -18,7 +21,8 @@ const parseEnvOrigins = (value) => {
 };
 
 const buildAllowedOrigins = () => {
-  const origins = new Set(DEFAULT_ALLOWED_ORIGINS);
+  const isProd = process.env.NODE_ENV === 'production';
+  const origins = new Set(isProd ? PROD_ALLOWED_ORIGINS : [...DEV_LOCAL_ORIGINS, ...PROD_ALLOWED_ORIGINS]);
   for (const envVar of [process.env.FRONTEND_URL, process.env.ADMIN_URL, process.env.ALLOWED_ORIGINS]) {
     for (const origin of parseEnvOrigins(envVar)) {
       origins.add(origin);
@@ -38,8 +42,8 @@ const isOriginAllowed = (origin, allowedOrigins = buildAllowedOrigins()) => {
   }
 
   return (
-    /^https?:\/\/([a-z0-9-]+\.)?ionode\.cloud$/.test(normalizedOrigin) ||
-    /^https?:\/\/([a-z0-9-]+\.)?componentsdukan\.com$/.test(normalizedOrigin)
+    /^https:\/\/([a-z0-9-]+\.)?ionode\.cloud$/.test(normalizedOrigin) ||
+    /^https:\/\/([a-z0-9-]+\.)?componentsdukan\.com$/.test(normalizedOrigin)
   );
 };
 

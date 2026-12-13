@@ -1,10 +1,27 @@
 const jwt = require('jsonwebtoken');
-const User = require('../models/User');
 const https = require('https');
+const User = require('../models/User');
+const {
+  COOKIE_NAMES,
+  hashToken,
+  ensureCsrfCookie,
+  sanitizeUserPayload,
+  issueSessionCookies,
+  clearScopeCookies,
+} = require('../utils/tokenManager');
+const {
+  generateMfaSecret,
+  buildOtpAuthUri,
+  verifyTotp,
+  hashBackupCode,
+  generateBackupCodes,
+} = require('../utils/mfa');
+const { isValidEmail, isSafeMediaUrl, asCleanString } = require('../utils/securityHelpers');
+const { extractAuthToken } = require('../middleware/authMiddleware');
 
 const fetchGoogleJson = (url, fallbackMsg) => {
   return new Promise((resolve, reject) => {
-    https.get(url, (res) => {
+    const req = https.get(url, { timeout: 5000 }, (res) => {
       let data = '';
       res.on('data', (chunk) => {
         data += chunk;
@@ -21,17 +38,31 @@ const fetchGoogleJson = (url, fallbackMsg) => {
           reject(err);
         }
       });
-    }).on('error', (err) => {
+    });
+
+    req.on('timeout', () => {
+      req.destroy(new Error('Google verification timed out'));
+    });
+
+    req.on('error', (err) => {
       reject(err);
     });
   });
 };
 
-const getGoogleUserInfo = (accessToken) =>
-  fetchGoogleJson(
+const getGoogleUserInfo = async (accessToken) => {
+  const payload = await fetchGoogleJson(
     `https://www.googleapis.com/oauth2/v3/userinfo?access_token=${encodeURIComponent(accessToken)}`,
     'Invalid Google access token'
   );
+  if (!payload.email) {
+    throw new Error('Google account email is missing');
+  }
+  if (payload.email_verified !== true && payload.email_verified !== 'true') {
+    throw new Error('Google email is not verified');
+  }
+  return payload;
+};
 
 const verifyGoogleIdToken = async (idToken) => {
   const payload = await fetchGoogleJson(
@@ -50,33 +81,65 @@ const verifyGoogleIdToken = async (idToken) => {
   return payload;
 };
 
-
-/* ── Generate JWT ── */
-const signToken = (id) =>
-  jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN });
-
-const sendToken = (user, statusCode, res) => {
-  const token = signToken(user._id);
-  user.password = undefined;
-  res.status(statusCode).json({ success: true, token, user });
+/* ── Issue HttpOnly Cookie Session (no raw JWTs exposed in JSON) ── */
+const sendSessionResponse = async (req, res, user, statusCode, scope = 'user', existingFamily = null) => {
+  const { csrfToken } = await issueSessionCookies(req, res, user, scope, existingFamily);
+  const safeUser = sanitizeUserPayload(user);
+  return res.status(statusCode).json({
+    success: true,
+    user: safeUser,
+    csrfToken,
+  });
 };
 
-/* ── Helper Email Validator ── */
-const isValidEmail = (email) => {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+const signMfaChallengeToken = (user, scope = 'user') =>
+  jwt.sign(
+    {
+      id: user._id.toString(),
+      scope,
+      tv: user.tokenVersion || 0,
+      purpose: 'mfa_challenge',
+    },
+    process.env.JWT_SECRET,
+    { expiresIn: '5m' }
+  );
+
+const verifyMfaCodeOrBackup = async (userWithMfa, rawCode) => {
+  const cleanCode = String(rawCode || '').trim();
+  if (!cleanCode) return false;
+
+  if (verifyTotp(userWithMfa.mfaSecret, cleanCode)) {
+    return true;
+  }
+
+  const backupHashes = userWithMfa.mfaBackupCodes || [];
+  const candidateHash = hashBackupCode(cleanCode);
+  const matchIdx = backupHashes.indexOf(candidateHash);
+  if (matchIdx !== -1) {
+    backupHashes.splice(matchIdx, 1);
+    await User.findByIdAndUpdate(userWithMfa._id, { mfaBackupCodes: backupHashes });
+    return true;
+  }
+  return false;
+};
+
+/* ── GET /api/auth/csrf-token ── */
+const getCsrfToken = (req, res) => {
+  const csrfToken = ensureCsrfCookie(req, res);
+  res.status(200).json({ success: true, csrfToken });
 };
 
 /* ── POST /api/auth/register ── */
 const register = async (req, res) => {
   try {
-    const { fullName, email, mobile, password } = req.body;
+    const fullName = asCleanString(req.body.fullName, 100);
+    const cleanEmail = asCleanString(req.body.email, 254).toLowerCase();
+    const mobile = asCleanString(req.body.mobile, 20);
+    const cleanPassword = typeof req.body.password === 'string' ? req.body.password : '';
 
-    if (!fullName || !email || !password) {
+    if (!fullName || !cleanEmail || !cleanPassword) {
       return res.status(400).json({ success: false, message: 'Please provide name, email and password' });
     }
-
-    const cleanEmail = String(email).trim().toLowerCase();
-    const cleanPassword = String(password);
 
     if (!isValidEmail(cleanEmail)) {
       return res.status(400).json({ success: false, message: 'Please provide a valid email address' });
@@ -92,12 +155,12 @@ const register = async (req, res) => {
     }
 
     const user = await User.create({
-      fullName: String(fullName).trim(),
+      fullName,
       email: cleanEmail,
-      mobile: String(mobile || '').trim(),
-      password: cleanPassword
+      mobile,
+      password: cleanPassword,
     });
-    sendToken(user, 201, res);
+    await sendSessionResponse(req, res, user, 201, 'user');
   } catch (error) {
     if (error.code === 11000) {
       return res.status(400).json({ success: false, message: 'This email or mobile number is already registered' });
@@ -109,16 +172,15 @@ const register = async (req, res) => {
 /* ── POST /api/auth/login ── */
 const login = async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const cleanEmail = asCleanString(req.body.email, 254).toLowerCase();
+    const cleanPassword = typeof req.body.password === 'string' ? req.body.password : '';
+    const mfaCode = req.body.mfaCode;
 
-    if (!email || !password) {
+    if (!cleanEmail || !cleanPassword) {
       return res.status(400).json({ success: false, message: 'Please provide email and password' });
     }
 
-    const cleanEmail = String(email).trim().toLowerCase();
-    const cleanPassword = String(password);
-
-    const user = await User.findOne({ email: cleanEmail }).select('+password');
+    const user = await User.findOne({ email: cleanEmail }).select('+password +mfaSecret +mfaBackupCodes');
     if (!user || !(await user.comparePassword(cleanPassword))) {
       return res.status(401).json({ success: false, message: 'Invalid email or password' });
     }
@@ -127,7 +189,25 @@ const login = async (req, res) => {
       return res.status(403).json({ success: false, message: 'Account is deactivated' });
     }
 
-    sendToken(user, 200, res);
+    const scope = user.role === 'admin' ? 'admin' : 'user';
+    if (user.mfaEnabled) {
+      if (!mfaCode) {
+        const csrfToken = ensureCsrfCookie(req, res);
+        return res.status(200).json({
+          success: true,
+          mfaRequired: true,
+          mfaToken: signMfaChallengeToken(user, scope),
+          csrfToken,
+          message: 'Please enter the 6-digit verification code from your authenticator app.',
+        });
+      }
+      const mfaValid = await verifyMfaCodeOrBackup(user, mfaCode);
+      if (!mfaValid) {
+        return res.status(401).json({ success: false, message: 'Invalid MFA verification code' });
+      }
+    }
+
+    await sendSessionResponse(req, res, user, 200, scope);
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
@@ -136,23 +216,346 @@ const login = async (req, res) => {
 /* ── POST /api/auth/admin/login ── */
 const adminLogin = async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const cleanEmail = asCleanString(req.body.email, 254).toLowerCase();
+    const cleanPassword = typeof req.body.password === 'string' ? req.body.password : '';
+    const mfaCode = req.body.mfaCode;
 
-    if (!email || !password) {
+    if (!cleanEmail || !cleanPassword) {
       return res.status(400).json({ success: false, message: 'Please provide email and password' });
     }
 
-    const cleanEmail = String(email).trim().toLowerCase();
-    const cleanPassword = String(password);
-
-    const user = await User.findOne({ email: cleanEmail, role: 'admin' }).select('+password');
+    const user = await User.findOne({ email: cleanEmail, role: 'admin' }).select('+password +mfaSecret +mfaBackupCodes');
     if (!user || !(await user.comparePassword(cleanPassword))) {
       return res.status(401).json({ success: false, message: 'Invalid admin credentials' });
     }
 
-    sendToken(user, 200, res);
+    if (!user.isActive) {
+      return res.status(403).json({ success: false, message: 'Admin account is deactivated' });
+    }
+
+    if (user.mfaEnabled) {
+      if (!mfaCode) {
+        const csrfToken = ensureCsrfCookie(req, res);
+        return res.status(200).json({
+          success: true,
+          mfaRequired: true,
+          mfaToken: signMfaChallengeToken(user, 'admin'),
+          csrfToken,
+          message: 'Please enter your 6-digit MFA verification code.',
+        });
+      }
+      const mfaValid = await verifyMfaCodeOrBackup(user, mfaCode);
+      if (!mfaValid) {
+        return res.status(401).json({ success: false, message: 'Invalid MFA verification code' });
+      }
+    }
+
+    await sendSessionResponse(req, res, user, 200, 'admin');
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/* ── POST /api/auth/mfa/verify-login ── */
+const verifyMfaLogin = async (req, res) => {
+  try {
+    const { mfaToken, code } = req.body;
+    if (!mfaToken || !code) {
+      return res.status(400).json({ success: false, message: 'MFA challenge token and verification code are required' });
+    }
+
+    let decoded;
+    try {
+      decoded = jwt.verify(String(mfaToken), process.env.JWT_SECRET);
+    } catch {
+      return res.status(401).json({ success: false, message: 'MFA challenge expired or invalid' });
+    }
+
+    if (decoded.purpose !== 'mfa_challenge') {
+      return res.status(401).json({ success: false, message: 'Invalid MFA challenge token' });
+    }
+
+    const user = await User.findById(decoded.id).select('+mfaSecret +mfaBackupCodes');
+    if (!user || !user.isActive || !user.mfaEnabled) {
+      return res.status(401).json({ success: false, message: 'MFA account verification failed' });
+    }
+
+    if ((decoded.tv || 0) !== (user.tokenVersion || 0)) {
+      return res.status(401).json({ success: false, message: 'MFA session invalidated' });
+    }
+
+    const mfaValid = await verifyMfaCodeOrBackup(user, code);
+    if (!mfaValid) {
+      return res.status(401).json({ success: false, message: 'Invalid verification code' });
+    }
+
+    const scope = decoded.scope === 'admin' && user.role === 'admin' ? 'admin' : (user.role === 'admin' ? 'admin' : 'user');
+    await sendSessionResponse(req, res, user, 200, scope);
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/* ── POST /api/auth/mfa/setup (Authenticated) ── */
+const setupMfa = async (req, res) => {
+  try {
+    const secret = generateMfaSecret();
+    await User.findByIdAndUpdate(req.user._id, { mfaPendingSecret: secret });
+    const otpauthUrl = buildOtpAuthUri({ secret, email: req.user.email });
+    res.status(200).json({
+      success: true,
+      secret,
+      otpauthUrl,
+      message: 'Scan the QR/URI with an authenticator app and verify with a 6-digit code.',
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/* ── POST /api/auth/mfa/verify-setup (Authenticated) ── */
+const verifyMfaSetup = async (req, res) => {
+  try {
+    const code = asCleanString(req.body.code, 12);
+    const user = await User.findById(req.user._id).select('+mfaPendingSecret');
+    if (!user || !user.mfaPendingSecret) {
+      return res.status(400).json({ success: false, message: 'No pending MFA setup found' });
+    }
+
+    if (!verifyTotp(user.mfaPendingSecret, code)) {
+      return res.status(400).json({ success: false, message: 'Invalid verification code' });
+    }
+
+    const { plainCodes, hashedCodes } = generateBackupCodes(8);
+    user.mfaEnabled = true;
+    user.mfaSecret = user.mfaPendingSecret;
+    user.mfaPendingSecret = '';
+    user.mfaBackupCodes = hashedCodes;
+    await user.save();
+
+    res.status(200).json({
+      success: true,
+      mfaEnabled: true,
+      backupCodes: plainCodes,
+      message: 'Two-factor authentication enabled successfully.',
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/* ── POST /api/auth/mfa/disable (Authenticated) ── */
+const disableMfa = async (req, res) => {
+  try {
+    const password = typeof req.body.password === 'string' ? req.body.password : '';
+    const code = asCleanString(req.body.code, 20);
+    const user = await User.findById(req.user._id).select('+password +mfaSecret +mfaBackupCodes');
+    if (!user || !user.mfaEnabled) {
+      return res.status(400).json({ success: false, message: 'MFA is not enabled on this account' });
+    }
+
+    if (user.authProvider === 'local') {
+      if (!password || !(await user.comparePassword(password))) {
+        return res.status(401).json({ success: false, message: 'Current password is required to disable MFA' });
+      }
+    }
+
+    const mfaValid = await verifyMfaCodeOrBackup(user, code);
+    if (!mfaValid) {
+      return res.status(401).json({ success: false, message: 'Valid MFA code or backup code is required' });
+    }
+
+    user.mfaEnabled = false;
+    user.mfaSecret = '';
+    user.mfaPendingSecret = '';
+    user.mfaBackupCodes = [];
+    user.tokenVersion = (user.tokenVersion || 0) + 1;
+    await user.save();
+
+    await sendSessionResponse(req, res, user, 200, req.authScope || 'user');
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/* ── POST /api/auth/refresh ── */
+const refreshSession = async (req, res) => {
+  try {
+    const scopeHint = String(req.body?.scope || req.headers['x-auth-scope'] || '').toLowerCase();
+    const cookies = req.cookies || {};
+    const useAdmin = scopeHint === 'admin' || (!cookies[COOKIE_NAMES.userRefresh] && Boolean(cookies[COOKIE_NAMES.adminRefresh]));
+    const scope = useAdmin ? 'admin' : 'user';
+    const rawRefresh = useAdmin ? cookies[COOKIE_NAMES.adminRefresh] : cookies[COOKIE_NAMES.userRefresh];
+
+    if (!rawRefresh) {
+      return res.status(401).json({ success: false, message: 'No refresh token provided' });
+    }
+
+    let decoded;
+    try {
+      decoded = jwt.verify(rawRefresh, process.env.JWT_REFRESH_SECRET || process.env.JWT_SECRET);
+    } catch {
+      clearScopeCookies(req, res, scope);
+      return res.status(401).json({ success: false, message: 'Refresh token expired or invalid' });
+    }
+
+    if (decoded.type !== 'refresh') {
+      clearScopeCookies(req, res, scope);
+      return res.status(401).json({ success: false, message: 'Invalid refresh token type' });
+    }
+
+    const user = await User.findById(decoded.id).select('+refreshTokens');
+    if (!user || !user.isActive) {
+      clearScopeCookies(req, res, scope);
+      return res.status(401).json({ success: false, message: 'Account not found or inactive' });
+    }
+
+    if ((decoded.tv || 0) !== (user.tokenVersion || 0)) {
+      clearScopeCookies(req, res, scope);
+      return res.status(401).json({ success: false, message: 'Session invalidated — please sign in again' });
+    }
+
+    const tokenHash = hashToken(rawRefresh);
+    const matchingEntry = (user.refreshTokens || []).find(
+      (entry) => entry.tokenHash === tokenHash && entry.expiresAt > new Date()
+    );
+
+    // Refresh token reuse / replay detection -> revoke all sessions immediately
+    if (!matchingEntry) {
+      await User.findByIdAndUpdate(user._id, {
+        $set: { refreshTokens: [] },
+        $inc: { tokenVersion: 1 },
+      });
+      clearScopeCookies(req, res, 'all');
+      return res.status(401).json({ success: false, message: 'Refresh token reuse detected — all sessions revoked' });
+    }
+
+    if (scope === 'admin' && user.role !== 'admin') {
+      clearScopeCookies(req, res, 'admin');
+      return res.status(403).json({ success: false, message: 'Admin privileges required' });
+    }
+
+    await sendSessionResponse(req, res, user, 200, scope, matchingEntry.family);
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/* ── POST /api/auth/logout ── */
+const logout = async (req, res) => {
+  try {
+    const scope = String(req.body?.scope || req.headers['x-auth-scope'] || 'user').toLowerCase();
+    const cookies = req.cookies || {};
+    const targetScopes = scope === 'all' ? ['user', 'admin'] : [scope === 'admin' ? 'admin' : 'user'];
+
+    for (const s of targetScopes) {
+      const accessCookie = s === 'admin' ? cookies[COOKIE_NAMES.adminAccess] : cookies[COOKIE_NAMES.userAccess];
+      const refreshCookie = s === 'admin' ? cookies[COOKIE_NAMES.adminRefresh] : cookies[COOKIE_NAMES.userRefresh];
+      const candidateToken = refreshCookie || accessCookie;
+      if (candidateToken) {
+        try {
+          const decoded = jwt.decode(candidateToken);
+          if (decoded?.id) {
+            await User.findByIdAndUpdate(decoded.id, {
+              $inc: { tokenVersion: 1 },
+              $pull: { refreshTokens: { scope: s } },
+            });
+          }
+        } catch {
+          // Ignore malformed tokens during logout
+        }
+      }
+    }
+
+    clearScopeCookies(req, res, scope === 'all' ? 'all' : (scope === 'admin' ? 'admin' : 'user'));
+    res.status(200).json({ success: true, message: 'Logged out successfully' });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/* ── GET /api/auth/session (Silent startup session check — returns 200 without 401 noise) ── */
+const getSessionStatus = async (req, res) => {
+  try {
+    const scopeHint = String(req.headers['x-auth-scope'] || req.query?.scope || '').toLowerCase();
+    const scope = scopeHint === 'admin' ? 'admin' : 'user';
+    const { token } = extractAuthToken(req);
+
+    if (token) {
+      try {
+        const decoded = jwt.verify(token, process.env.JWT_SECRET);
+        if (!decoded.type || decoded.type === 'access') {
+          const user = await User.findById(decoded.id).select(
+            '-password -plainPassword -refreshTokens -mfaSecret -mfaPendingSecret -mfaBackupCodes'
+          );
+          if (
+            user &&
+            user.isActive &&
+            (decoded.tv || 0) === (user.tokenVersion || 0) &&
+            (scope !== 'admin' || user.role === 'admin')
+          ) {
+            const csrfToken = ensureCsrfCookie(req, res);
+            return res.status(200).json({
+              success: true,
+              authenticated: true,
+              canRefresh: true,
+              user: sanitizeUserPayload(user),
+              csrfToken,
+            });
+          }
+        }
+      } catch {
+        // Access token expired/invalid — fall through to refresh token check
+      }
+    }
+
+    const cookies = req.cookies || {};
+    const rawRefresh = scope === 'admin' ? cookies[COOKIE_NAMES.adminRefresh] : cookies[COOKIE_NAMES.userRefresh];
+    if (rawRefresh) {
+      try {
+        const decoded = jwt.verify(rawRefresh, process.env.JWT_REFRESH_SECRET || process.env.JWT_SECRET);
+        if (decoded.type === 'refresh') {
+          const user = await User.findById(decoded.id).select('+refreshTokens');
+          if (
+            user &&
+            user.isActive &&
+            (decoded.tv || 0) === (user.tokenVersion || 0) &&
+            (scope !== 'admin' || user.role === 'admin')
+          ) {
+            const tokenHash = hashToken(rawRefresh);
+            const hasValidRefresh = (user.refreshTokens || []).some(
+              (entry) => entry.tokenHash === tokenHash && entry.expiresAt > new Date()
+            );
+            if (hasValidRefresh) {
+              const csrfToken = ensureCsrfCookie(req, res);
+              return res.status(200).json({
+                success: true,
+                authenticated: false,
+                canRefresh: true,
+                user: null,
+                csrfToken,
+              });
+            }
+          }
+        }
+      } catch {
+        // Refresh token expired/invalid
+      }
+    }
+
+    return res.status(200).json({
+      success: true,
+      authenticated: false,
+      canRefresh: false,
+      user: null,
+    });
+  } catch {
+    return res.status(200).json({
+      success: true,
+      authenticated: false,
+      canRefresh: false,
+      user: null,
+    });
   }
 };
 
@@ -160,7 +563,22 @@ const adminLogin = async (req, res) => {
 const getMe = async (req, res) => {
   try {
     const user = await User.findById(req.user._id);
-    res.status(200).json({ success: true, user });
+    if (!user) return res.status(404).json({ success: false, message: 'User not found' });
+    const csrfToken = ensureCsrfCookie(req, res);
+    res.status(200).json({ success: true, user: sanitizeUserPayload(user), csrfToken });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/* ── GET /api/auth/admin/me ── */
+const getAdminMe = async (req, res) => {
+  try {
+    if (!req.user || req.user.role !== 'admin') {
+      return res.status(403).json({ success: false, message: 'Access denied — Admins only' });
+    }
+    const csrfToken = ensureCsrfCookie(req, res);
+    res.status(200).json({ success: true, user: sanitizeUserPayload(req.user), csrfToken });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
@@ -169,33 +587,62 @@ const getMe = async (req, res) => {
 /* ── PUT /api/auth/profile (User) ── */
 const updateProfile = async (req, res) => {
   try {
-    const { fullName, email, mobile, address, avatar, password } = req.body;
-    const user = await User.findById(req.user._id);
+    const fullName = req.body.fullName !== undefined ? asCleanString(req.body.fullName, 100) : undefined;
+    const rawEmail = req.body.email !== undefined ? asCleanString(req.body.email, 254).toLowerCase() : undefined;
+    const mobile = req.body.mobile !== undefined ? asCleanString(req.body.mobile, 20) : undefined;
+    const address = req.body.address !== undefined ? asCleanString(req.body.address, 500) : undefined;
+    const avatar = req.body.avatar !== undefined ? asCleanString(req.body.avatar, 500) : undefined;
+    const password = typeof req.body.password === 'string' && req.body.password.length > 0 ? req.body.password : undefined;
 
+    const user = await User.findById(req.user._id);
     if (!user) {
       return res.status(404).json({ success: false, message: 'User not found' });
     }
 
-    if (fullName) user.fullName = fullName;
-    if (email) {
-      const existing = await User.findOne({ email });
+    if (fullName !== undefined) {
+      if (!fullName) return res.status(400).json({ success: false, message: 'Full name cannot be empty' });
+      user.fullName = fullName;
+    }
+
+    if (rawEmail !== undefined) {
+      if (!isValidEmail(rawEmail)) {
+        return res.status(400).json({ success: false, message: 'Please provide a valid email address' });
+      }
+      const existing = await User.findOne({ email: rawEmail });
       if (existing && existing._id.toString() !== user._id.toString()) {
         return res.status(400).json({ success: false, message: 'Email already registered' });
       }
-      user.email = email;
+      user.email = rawEmail;
     }
+
     if (mobile !== undefined) user.mobile = mobile;
     if (address !== undefined) user.address = address;
-    if (avatar !== undefined) user.avatar = avatar;
-    
-    if (password) {
+    if (avatar !== undefined) {
+      if (avatar && !isSafeMediaUrl(avatar)) {
+        return res.status(400).json({ success: false, message: 'Invalid avatar URL' });
+      }
+      user.avatar = avatar;
+    }
+
+    let passwordUpdated = false;
+    if (password !== undefined) {
+      if (password.length < 6) {
+        return res.status(400).json({ success: false, message: 'Password must be at least 6 characters long' });
+      }
       user.password = password;
+      user.tokenVersion = (user.tokenVersion || 0) + 1;
+      user.refreshTokens = [];
+      passwordUpdated = true;
     }
 
     await user.save();
-    user.password = undefined;
 
-    res.status(200).json({ success: true, user });
+    if (passwordUpdated) {
+      const scope = user.role === 'admin' ? 'admin' : 'user';
+      return sendSessionResponse(req, res, user, 200, scope);
+    }
+
+    res.status(200).json({ success: true, user: sanitizeUserPayload(user) });
   } catch (error) {
     if (error.code === 11000) {
       return res.status(400).json({ success: false, message: 'This email or mobile number is already registered to another account' });
@@ -221,7 +668,7 @@ const getMyOrders = async (req, res) => {
 /* ── POST /api/auth/google-login ── */
 const googleLogin = async (req, res) => {
   try {
-    const { accessToken, credential } = req.body;
+    const { accessToken, credential, mfaCode } = req.body;
 
     if (!accessToken && !credential) {
       return res.status(400).json({ success: false, message: 'Please provide Google credentials' });
@@ -233,12 +680,12 @@ const googleLogin = async (req, res) => {
     const { sub: googleId, email, name: fullName, picture: avatar } = decoded;
 
     const cleanEmail = String(email).trim().toLowerCase();
-    const resolvedName = fullName || cleanEmail.split('@')[0];
+    const resolvedName = asCleanString(fullName, 100) || cleanEmail.split('@')[0];
+    const safeAvatar = avatar && isSafeMediaUrl(avatar) ? avatar : '';
 
-    let user = await User.findOne({ email: cleanEmail });
+    let user = await User.findOne({ email: cleanEmail }).select('+mfaSecret +mfaBackupCodes');
 
     if (user) {
-      // Link Google ID if not already linked
       let updated = false;
       if (!user.googleId) {
         user.googleId = googleId;
@@ -248,20 +695,19 @@ const googleLogin = async (req, res) => {
         user.authProvider = 'google';
         updated = true;
       }
-      if (!user.avatar && avatar) {
-        user.avatar = avatar;
+      if (!user.avatar && safeAvatar) {
+        user.avatar = safeAvatar;
         updated = true;
       }
       if (updated) {
         await user.save();
       }
     } else {
-      // Create user
       user = await User.create({
         fullName: resolvedName,
         email: cleanEmail,
         googleId,
-        avatar,
+        avatar: safeAvatar,
         authProvider: 'google',
       });
     }
@@ -270,10 +716,45 @@ const googleLogin = async (req, res) => {
       return res.status(403).json({ success: false, message: 'Account is deactivated' });
     }
 
-    sendToken(user, 200, res);
+    const scope = user.role === 'admin' ? 'admin' : 'user';
+    if (user.mfaEnabled) {
+      if (!mfaCode) {
+        const csrfToken = ensureCsrfCookie(req, res);
+        return res.status(200).json({
+          success: true,
+          mfaRequired: true,
+          mfaToken: signMfaChallengeToken(user, scope),
+          csrfToken,
+          message: 'Please enter the 6-digit verification code from your authenticator app.',
+        });
+      }
+      const mfaValid = await verifyMfaCodeOrBackup(user, mfaCode);
+      if (!mfaValid) {
+        return res.status(401).json({ success: false, message: 'Invalid MFA verification code' });
+      }
+    }
+
+    await sendSessionResponse(req, res, user, 200, scope);
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(401).json({ success: false, message: error.message || 'Google authentication failed' });
   }
 };
 
-module.exports = { register, login, adminLogin, getMe, updateProfile, getMyOrders, googleLogin };
+module.exports = {
+  getCsrfToken,
+  register,
+  login,
+  adminLogin,
+  refreshSession,
+  logout,
+  getSessionStatus,
+  getMe,
+  getAdminMe,
+  updateProfile,
+  getMyOrders,
+  googleLogin,
+  verifyMfaLogin,
+  setupMfa,
+  verifyMfaSetup,
+  disableMfa,
+};

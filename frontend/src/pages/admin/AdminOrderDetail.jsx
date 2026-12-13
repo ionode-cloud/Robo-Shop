@@ -38,10 +38,7 @@ export default function AdminOrderDetail() {
   const fetchOrderDetails = useCallback(async () => {
     setLoading(true);
     try {
-      const token = localStorage.getItem('admin_token');
-      const { data } = await api.get(`/orders/${id}`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      const { data } = await api.get(`/orders/${id}`);
       if (data.success && data.order) {
         setOrder(data.order);
         if (data.order.estimatedDeliveryDate && data.order.orderStatus !== 'Delivered') {
@@ -88,10 +85,7 @@ export default function AdminOrderDetail() {
   const handleUpdateStatus = async (e) => {
     e.preventDefault();
     try {
-      const token = localStorage.getItem('admin_token');
-      await api.put(`/orders/${id}/status`, statusForm, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      await api.put(`/orders/${id}/status`, statusForm);
       setShowStatusModal(false);
       fetchOrderDetails();
     } catch (err) {
@@ -103,10 +97,7 @@ export default function AdminOrderDetail() {
     e.preventDefault();
     if (!courierForm.courierId) return;
     try {
-      const token = localStorage.getItem('admin_token');
-      await api.put(`/orders/${id}/courier`, courierForm, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      await api.put(`/orders/${id}/courier`, courierForm);
       setShowCourierModal(false);
       fetchOrderDetails();
     } catch (err) {
@@ -117,10 +108,7 @@ export default function AdminOrderDetail() {
   const handleMarkDelay = async (e) => {
     e.preventDefault();
     try {
-      const token = localStorage.getItem('admin_token');
-      await api.put(`/orders/${id}/delay`, delayForm, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      await api.put(`/orders/${id}/delay`, delayForm);
       setShowDelayModal(false);
       fetchOrderDetails();
     } catch (err) {
@@ -131,10 +119,7 @@ export default function AdminOrderDetail() {
   const handleEditDetails = async (e) => {
     e.preventDefault();
     try {
-      const token = localStorage.getItem('admin_token');
-      await api.put(`/orders/${id}/edit`, editForm, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      await api.put(`/orders/${id}/edit`, editForm);
       setShowEditModal(false);
       fetchOrderDetails();
     } catch (err) {
@@ -152,10 +137,7 @@ export default function AdminOrderDetail() {
 
     setRejectingReturn(true);
     try {
-      const token = localStorage.getItem('admin_token');
-      await api.put(`/orders/${id}/reject-return`, { reason: rejectReason }, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      await api.put(`/orders/${id}/reject-return`, { reason: rejectReason });
       setRejectReason('');
       fetchOrderDetails();
       alert('Return & Refund request has been successfully cancelled.');
@@ -171,11 +153,12 @@ export default function AdminOrderDetail() {
     const printContent = invoiceRef.current.innerHTML;
     const printWindow = window.open('', '_blank', 'width=850,height=900');
     if (printWindow) {
+      printWindow.opener = null;
       printWindow.document.write(`
         <!DOCTYPE html>
         <html>
           <head>
-            <title>Invoice - ${order?.orderNumber || 'Robo-Shop'}</title>
+            <title>Invoice - ${order?.orderNumber || 'ComponentsDukan'}</title>
             <style>
               body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 24px; color: #111; }
               table { width: 100%; border-collapse: collapse; margin-top: 16px; margin-bottom: 16px; }
@@ -565,12 +548,18 @@ export default function AdminOrderDetail() {
               <span>GST (18% inclusive):</span>
               <span className="text-gray-700 font-bold">₹{Math.round(order.subtotal * 0.18).toLocaleString('en-IN')}</span>
             </div>
-            <div className="flex justify-between w-64 text-gray-500 font-semibold">
-              <span>Shipping Charge:</span>
-              <span className="text-gray-700 font-bold">
-                {order.shippingCharge === 0 ? 'FREE Delivery' : `₹${order.shippingCharge}`}
-              </span>
-            </div>
+            {Number(order.shippingCharge || 0) > 0 && (
+              <div className="flex justify-between w-64 text-gray-500 font-semibold">
+                <span>Shipping Charge:</span>
+                <span className="text-gray-700 font-bold">₹{Number(order.shippingCharge).toLocaleString('en-IN')}</span>
+              </div>
+            )}
+            {Array.isArray(order.extraFees) && order.extraFees.map((fee, idx) => (
+              <div key={fee._id || `${fee.name}-${idx}`} className="flex justify-between w-64 text-gray-500 font-semibold">
+                <span>{fee.name}:</span>
+                <span className="text-gray-700 font-bold">₹{Number(fee.amount || 0).toLocaleString('en-IN')}</span>
+              </div>
+            ))}
             <div className="flex justify-between w-64 border-t border-gray-200 pt-2.5 text-sm font-black text-gray-900">
               <span>Total Paid:</span>
               <span className="text-primary-600 text-base font-extrabold">₹{order.totalAmount?.toLocaleString('en-IN')}</span>
@@ -600,7 +589,7 @@ export default function AdminOrderDetail() {
         <div ref={invoiceRef} className="p-8 text-black bg-white space-y-8 font-sans max-w-4xl mx-auto" style={{ color: '#000' }}>
           <div className="flex justify-between items-start border-b pb-4">
             <div>
-              <h1 className="text-2xl font-black tracking-tight">ROBO-SHOP</h1>
+              <h1 className="text-2xl font-black tracking-tight">ComponentsDukan</h1>
               <p className="text-xs text-gray-500 mt-1">Autonomous Store Automation Ltd.</p>
             </div>
             <div className="text-right">
@@ -613,7 +602,7 @@ export default function AdminOrderDetail() {
           <div className="grid grid-cols-2 gap-8 text-xs">
             <div>
               <h3 className="font-bold text-gray-700 border-b pb-1 mb-2">Sold By</h3>
-              <p className="font-bold text-sm">Robo-Shop Tech Center</p>
+              <p className="font-bold text-sm">ComponentsDukan Tech Center</p>
               <p className="text-gray-500 mt-1 leading-relaxed">
                 Industrial Area Hub Road,<br />
                 Bengaluru, Karnataka - 560001
@@ -666,10 +655,18 @@ export default function AdminOrderDetail() {
                   <span className="font-bold">-₹{order.couponDiscount?.toLocaleString('en-IN')}</span>
                 </div>
               )}
-              <div className="flex justify-between text-gray-500">
-                <span>Shipping Charge:</span>
-                <span className="font-semibold">{order.shippingCharge === 0 ? 'FREE' : `₹${order.shippingCharge}`}</span>
-              </div>
+              {Number(order.shippingCharge || 0) > 0 && (
+                <div className="flex justify-between text-gray-500">
+                  <span>Shipping Charge:</span>
+                  <span className="font-semibold">₹{Number(order.shippingCharge).toLocaleString('en-IN')}</span>
+                </div>
+              )}
+              {Array.isArray(order.extraFees) && order.extraFees.map((fee, idx) => (
+                <div key={fee._id || `${fee.name}-${idx}`} className="flex justify-between text-gray-500">
+                  <span>{fee.name}:</span>
+                  <span className="font-semibold">₹{Number(fee.amount || 0).toLocaleString('en-IN')}</span>
+                </div>
+              ))}
               <div className="flex justify-between font-bold border-t pt-2 text-sm">
                 <span>Grand Total:</span>
                 <span>₹{order.totalAmount?.toLocaleString('en-IN')}</span>
@@ -678,7 +675,7 @@ export default function AdminOrderDetail() {
           </div>
 
           <div className="text-[10px] text-gray-400 text-center border-t pt-4">
-            This is a computer-generated invoice and does not require a physical signature. Thank you for shopping with Robo-Shop!
+            This is a computer-generated invoice and does not require a physical signature. Thank you for shopping with ComponentsDukan!
           </div>
         </div>
       </div>
@@ -870,7 +867,7 @@ export default function AdminOrderDetail() {
                         <span className="text-white font-black text-xs">⚡</span>
                       </div>
                       <span className="font-display font-black text-xl text-[#0F172A]">
-                        Robo<span className="text-[#2563eb]">-Shop</span>
+                        Components<span className="text-[#2563eb]">Dukan</span>
                       </span>
                     </div>
                     <p className="text-xs text-gray-500 mt-1 font-medium">India's Trusted IoT & Robotics Component Store</p>
@@ -956,12 +953,20 @@ export default function AdminOrderDetail() {
                         <span>-₹{order.couponDiscount?.toLocaleString('en-IN')}.00</span>
                       </div>
                     )}
-                    <div className="flex justify-between text-gray-600">
-                      <span>Delivery Charge</span>
-                      <span className="font-semibold text-gray-800">
-                        {order.shippingCharge === 0 ? 'FREE' : `₹${order.shippingCharge}.00`}
-                      </span>
-                    </div>
+                    {Number(order.shippingCharge || 0) > 0 && (
+                      <div className="flex justify-between text-gray-600">
+                        <span>Delivery Charge</span>
+                        <span className="font-semibold text-gray-800">
+                          ₹{Number(order.shippingCharge).toLocaleString('en-IN')}.00
+                        </span>
+                      </div>
+                    )}
+                    {Array.isArray(order.extraFees) && order.extraFees.map((fee, idx) => (
+                      <div key={fee._id || `${fee.name}-${idx}`} className="flex justify-between text-gray-600">
+                        <span>{fee.name}</span>
+                        <span className="font-semibold text-gray-800">₹{Number(fee.amount || 0).toLocaleString('en-IN')}.00</span>
+                      </div>
+                    ))}
                     <div className="border-t border-gray-200 pt-2 flex justify-between text-sm font-black text-[#2563eb]">
                       <span>Grand Total</span>
                       <span>₹{order.totalAmount?.toLocaleString('en-IN')}.00</span>

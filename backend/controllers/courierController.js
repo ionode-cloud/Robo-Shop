@@ -1,5 +1,8 @@
 const CourierPartner = require('../models/CourierPartner');
 const { emitUpdate } = require('../config/socket');
+const { pickFields, isValidObjectId, isSafeMediaUrl } = require('../utils/securityHelpers');
+
+const ALLOWED_COURIER_FIELDS = ['name', 'contact', 'website', 'trackingUrl', 'isActive'];
 
 const DEFAULT_COURIERS = [
   'Delhivery',
@@ -34,7 +37,12 @@ exports.getAllCouriers = async (req, res) => {
 // Create a courier
 exports.createCourier = async (req, res) => {
   try {
-    const courier = await CourierPartner.create(req.body);
+    const payload = pickFields(req.body, ALLOWED_COURIER_FIELDS);
+    if ((payload.website && !isSafeMediaUrl(payload.website, { allowRelative: false })) ||
+        (payload.trackingUrl && !isSafeMediaUrl(payload.trackingUrl, { allowRelative: false }))) {
+      return res.status(400).json({ success: false, message: 'Invalid courier URL' });
+    }
+    const courier = await CourierPartner.create(payload);
     emitUpdate('couriers_update', { action: 'create', courierId: courier._id });
     res.status(201).json({ success: true, courier, message: 'Courier partner added' });
   } catch (err) {
@@ -45,7 +53,15 @@ exports.createCourier = async (req, res) => {
 // Update a courier
 exports.updateCourier = async (req, res) => {
   try {
-    const courier = await CourierPartner.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid courier ID' });
+    }
+    const payload = pickFields(req.body, ALLOWED_COURIER_FIELDS);
+    if ((payload.website && !isSafeMediaUrl(payload.website, { allowRelative: false })) ||
+        (payload.trackingUrl && !isSafeMediaUrl(payload.trackingUrl, { allowRelative: false }))) {
+      return res.status(400).json({ success: false, message: 'Invalid courier URL' });
+    }
+    const courier = await CourierPartner.findByIdAndUpdate(req.params.id, payload, { new: true, runValidators: true });
     if (!courier) return res.status(404).json({ success: false, message: 'Courier partner not found' });
     emitUpdate('couriers_update', { action: 'update', courierId: courier._id });
     res.json({ success: true, courier, message: 'Courier partner updated' });
@@ -57,6 +73,9 @@ exports.updateCourier = async (req, res) => {
 // Delete a courier
 exports.deleteCourier = async (req, res) => {
   try {
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid courier ID' });
+    }
     const courier = await CourierPartner.findByIdAndDelete(req.params.id);
     if (!courier) return res.status(404).json({ success: false, message: 'Courier partner not found' });
     emitUpdate('couriers_update', { action: 'delete', courierId: req.params.id });

@@ -1,5 +1,7 @@
+const mongoose = require('mongoose');
 const Category = require('../models/Category');
 const { emitUpdate } = require('../config/socket');
+const { escapeRegex, isValidObjectId, asCleanString } = require('../utils/securityHelpers');
 
 // ── Get all categories ──────────────────────────
 exports.getCategories = async (req, res) => {
@@ -14,9 +16,9 @@ exports.getCategories = async (req, res) => {
 // ── Create category ─────────────────────────────
 exports.createCategory = async (req, res) => {
   try {
-    const { name } = req.body;
+    const name = asCleanString(req.body.name, 80);
     if (!name) return res.status(400).json({ success: false, message: 'Category name is required' });
-    const exists = await Category.findOne({ name: { $regex: new RegExp(`^${name}$`, 'i') } });
+    const exists = await Category.findOne({ name: mongoose.trusted({ $regex: new RegExp(`^${escapeRegex(name)}$`, 'i') }) });
     if (exists) return res.status(400).json({ success: false, message: 'Category already exists' });
     const category = await Category.create({ name });
     emitUpdate('categories_update', { action: 'create', categoryId: category._id });
@@ -29,7 +31,9 @@ exports.createCategory = async (req, res) => {
 // ── Update category name ────────────────────────
 exports.updateCategory = async (req, res) => {
   try {
-    const { name } = req.body;
+    if (!isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: 'Invalid category ID' });
+    const name = asCleanString(req.body.name, 80);
+    if (!name) return res.status(400).json({ success: false, message: 'Category name is required' });
     const category = await Category.findByIdAndUpdate(
       req.params.id,
       { name },
@@ -46,6 +50,7 @@ exports.updateCategory = async (req, res) => {
 // ── Delete category ─────────────────────────────
 exports.deleteCategory = async (req, res) => {
   try {
+    if (!isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: 'Invalid category ID' });
     const category = await Category.findByIdAndDelete(req.params.id);
     if (!category) return res.status(404).json({ success: false, message: 'Category not found' });
     emitUpdate('categories_update', { action: 'delete', categoryId: req.params.id });
@@ -58,7 +63,8 @@ exports.deleteCategory = async (req, res) => {
 // ── Add subcategory ─────────────────────────────
 exports.addSubcategory = async (req, res) => {
   try {
-    const { name } = req.body;
+    if (!isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: 'Invalid category ID' });
+    const name = asCleanString(req.body.name, 80);
     if (!name) return res.status(400).json({ success: false, message: 'Subcategory name is required' });
     const category = await Category.findById(req.params.id);
     if (!category) return res.status(404).json({ success: false, message: 'Category not found' });
@@ -76,7 +82,11 @@ exports.addSubcategory = async (req, res) => {
 // ── Update subcategory name ─────────────────────
 exports.updateSubcategory = async (req, res) => {
   try {
-    const { name } = req.body;
+    if (!isValidObjectId(req.params.id) || !isValidObjectId(req.params.subId)) {
+      return res.status(400).json({ success: false, message: 'Invalid category or subcategory ID' });
+    }
+    const name = asCleanString(req.body.name, 80);
+    if (!name) return res.status(400).json({ success: false, message: 'Subcategory name is required' });
     const category = await Category.findById(req.params.id);
     if (!category) return res.status(404).json({ success: false, message: 'Category not found' });
     const sub = category.subcategories.id(req.params.subId);
@@ -93,6 +103,9 @@ exports.updateSubcategory = async (req, res) => {
 // ── Delete subcategory ──────────────────────────
 exports.deleteSubcategory = async (req, res) => {
   try {
+    if (!isValidObjectId(req.params.id) || !isValidObjectId(req.params.subId)) {
+      return res.status(400).json({ success: false, message: 'Invalid category or subcategory ID' });
+    }
     const category = await Category.findById(req.params.id);
     if (!category) return res.status(404).json({ success: false, message: 'Category not found' });
     category.subcategories = category.subcategories.filter(
@@ -110,7 +123,7 @@ exports.deleteSubcategory = async (req, res) => {
 exports.reorderCategories = async (req, res) => {
   try {
     const { categoryIds } = req.body;
-    if (!categoryIds || !Array.isArray(categoryIds)) {
+    if (!categoryIds || !Array.isArray(categoryIds) || categoryIds.some((id) => !isValidObjectId(String(id)))) {
       return res.status(400).json({ success: false, message: 'Invalid categoryIds list' });
     }
     const bulkOps = categoryIds.map((id, index) => ({
@@ -130,8 +143,9 @@ exports.reorderCategories = async (req, res) => {
 // ── Reorder subcategories ────────────────────────
 exports.reorderSubcategories = async (req, res) => {
   try {
+    if (!isValidObjectId(req.params.id)) return res.status(400).json({ success: false, message: 'Invalid category ID' });
     const { subcategoryIds } = req.body;
-    if (!subcategoryIds || !Array.isArray(subcategoryIds)) {
+    if (!subcategoryIds || !Array.isArray(subcategoryIds) || subcategoryIds.some((id) => !isValidObjectId(String(id)))) {
       return res.status(400).json({ success: false, message: 'Invalid subcategoryIds list' });
     }
     const category = await Category.findById(req.params.id);

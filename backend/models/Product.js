@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { generateProductSlug } = require('../utils/productSlug');
 
 const productSchema = new mongoose.Schema(
   {
@@ -6,6 +7,11 @@ const productSchema = new mongoose.Schema(
       type: String,
       required: [true, 'Product name is required'],
       trim: true,
+    },
+    slug: {
+      type: String,
+      trim: true,
+      lowercase: true,
     },
     category: {
       type: String,
@@ -126,7 +132,17 @@ const productSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-// Text index for search
+// Indexes for search and fast storefront/admin listing
+productSchema.index({ slug: 1 }, { unique: true, sparse: true });
 productSchema.index({ name: 'text', category: 'text', description: 'text' });
+productSchema.index({ isActive: 1, createdAt: -1 });
+productSchema.index({ isActive: 1, category: 1, createdAt: -1 });
+
+productSchema.pre('save', function (next) {
+  if (!this.slug) {
+    this.slug = generateProductSlug(this.name);
+  }
+  next();
+});
 
 module.exports = mongoose.model('Product', productSchema);

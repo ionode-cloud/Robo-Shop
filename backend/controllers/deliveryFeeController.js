@@ -1,4 +1,5 @@
 const DeliveryFee = require('../models/DeliveryFee');
+const { isValidObjectId, asCleanString } = require('../utils/securityHelpers');
 
 // Fetch all delivery fees
 exports.getDeliveryFees = async (req, res) => {
@@ -13,7 +14,7 @@ exports.getDeliveryFees = async (req, res) => {
 // Calculate delivery fee for a specific city
 exports.calculateFee = async (req, res) => {
   try {
-    const searchCity = (req.query.city || '').trim().toLowerCase();
+    const searchCity = asCleanString(req.query.city, 100).toLowerCase();
     
     let feeConfig = null;
     if (searchCity) {
@@ -35,27 +36,28 @@ exports.calculateFee = async (req, res) => {
 // Create or update a delivery fee
 exports.saveDeliveryFee = async (req, res) => {
   try {
-    const { city, fee, isActive } = req.body;
-    if (!city) {
+    const targetCity = asCleanString(req.body.city, 100).toLowerCase();
+    const numericFee = Number(req.body.fee);
+    if (!targetCity) {
       return res.status(400).json({ success: false, message: 'City is required' });
     }
-    if (fee === undefined || fee < 0) {
+    if (!Number.isFinite(numericFee) || numericFee < 0) {
       return res.status(400).json({ success: false, message: 'Valid fee is required' });
     }
 
-    const targetCity = city.trim().toLowerCase();
+    const isActiveFlag = req.body.isActive !== undefined ? Boolean(req.body.isActive) : undefined;
     
     // Find if already exists
     let feeConfig = await DeliveryFee.findOne({ city: targetCity });
     if (feeConfig) {
-      feeConfig.fee = fee;
-      feeConfig.isActive = isActive !== undefined ? isActive : feeConfig.isActive;
+      feeConfig.fee = numericFee;
+      feeConfig.isActive = isActiveFlag !== undefined ? isActiveFlag : feeConfig.isActive;
       await feeConfig.save();
     } else {
       feeConfig = await DeliveryFee.create({
         city: targetCity,
-        fee,
-        isActive: isActive !== undefined ? isActive : true
+        fee: numericFee,
+        isActive: isActiveFlag !== undefined ? isActiveFlag : true
       });
     }
 
@@ -69,7 +71,13 @@ exports.saveDeliveryFee = async (req, res) => {
 exports.deleteDeliveryFee = async (req, res) => {
   try {
     const { id } = req.params;
-    await DeliveryFee.findByIdAndDelete(id);
+    if (!isValidObjectId(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid delivery fee ID' });
+    }
+    const deleted = await DeliveryFee.findByIdAndDelete(id);
+    if (!deleted) {
+      return res.status(404).json({ success: false, message: 'Delivery fee configuration not found' });
+    }
     res.json({ success: true, message: 'Delivery fee configuration deleted' });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });

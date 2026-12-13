@@ -5,7 +5,7 @@ import AdminHeader from '../../components/admin/AdminHeader';
 import api from '../../lib/api';
 import { getSocket } from '../../lib/socket';
 
-const AUTH = () => ({ Authorization: `Bearer ${localStorage.getItem('admin_token')}` });
+const AUTH = () => ({ 'X-Auth-Scope': 'admin' });
 
 export default function AdminContact() {
   const [contacts, setContacts] = useState([]);

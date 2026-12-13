@@ -2,9 +2,9 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-route
 import { Provider } from 'react-redux';
 import { store } from './store/index';
 import React, { useState, Suspense, useEffect } from 'react';
-import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FiCheck, FiAlertTriangle } from 'react-icons/fi';
+import api, { setCsrfToken } from './lib/api';
 import { loadUserSessionOnAppInit } from './lib/authSession';
 
 /* ── Scroll To Top On Navigation ── */
@@ -15,19 +15,6 @@ function ScrollToTop() {
   }, [pathname, search]);
   return null;
 }
-
-// Automatically handle expired/invalid tokens (401 Unauthorized)
-axios.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    if (error.response && error.response.status === 401) {
-      localStorage.removeItem('admin_token');
-      localStorage.removeItem('admin_user');
-      window.dispatchEvent(new Event('adminLogin')); // Sync state
-    }
-    return Promise.reject(error);
-  }
-);
 
 /* ── Store Layout ── */
 import Header       from './components/layout/Header';
@@ -63,6 +50,7 @@ const AdminEditHeaderFooter = React.lazy(() => import('./pages/admin/AdminEditHe
 const AdminDeliverySettings = React.lazy(() => import('./pages/admin/AdminDeliverySettings'));
 const AdminDeliveryZones = React.lazy(() => import('./pages/admin/AdminDeliveryZones'));
 const AdminCouriers = React.lazy(() => import('./pages/admin/AdminCouriers'));
+const AdminPriceDetails = React.lazy(() => import('./pages/admin/AdminPriceDetails'));
 const AdminOrderDetail = React.lazy(() => import('./pages/admin/AdminOrderDetail'));
 const AdminRevenue = React.lazy(() => import('./pages/admin/AdminRevenue'));
 const AdminRestock = React.lazy(() => import('./pages/admin/AdminRestock'));
@@ -121,6 +109,9 @@ function AdminLoginRedirect({ onAuthOpen, children }) {
 /* ════════════════════════════════════
    App Root
 ════════════════════════════════════ */
+let startupAdminVerifyPromise = null;
+let startupUserVerifyPromise = null;
+
 function App() {
   /* — Load user session on app load — */
   useEffect(() => {
@@ -167,24 +158,108 @@ function App() {
     };
   }, []);
 
-  /* — Admin session (persisted in localStorage) — */
+  /* — Admin session (UI metadata verified via HttpOnly cookie with backend) — */
   const [adminAuth, setAdminAuth] = useState(() => {
     try {
-      const token = localStorage.getItem('admin_token');
-      const user  = localStorage.getItem('admin_user');
-      return token && user ? { token, user: JSON.parse(user) } : null;
+      localStorage.removeItem('admin_token');
+      localStorage.removeItem('user_token');
+      const user = localStorage.getItem('admin_user');
+      const parsed = user ? JSON.parse(user) : null;
+      return parsed && parsed.role === 'admin' ? { user: parsed } : null;
     } catch { return null; }
   });
 
-  const handleAdminLogout = () => { setAdminAuth(null); };
+  const handleAdminLogout = () => {
+    api.post('/auth/logout', { scope: 'admin' }).catch(() => {});
+    localStorage.removeItem('admin_token');
+    localStorage.removeItem('admin_user');
+    setAdminAuth(null);
+  };
 
-  /* Sync adminAuth when AuthModal writes to localStorage (same or cross tab) */
+  /* Verify server-side HttpOnly cookie sessions on startup without triggering 401 console errors */
+  useEffect(() => {
+    const adminCached = localStorage.getItem('admin_user');
+    if (adminCached) {
+      if (!startupAdminVerifyPromise) {
+        startupAdminVerifyPromise = api
+          .get('/auth/session', { headers: { 'X-Auth-Scope': 'admin' } })
+          .then(async ({ data }) => {
+            if (data?.authenticated && data?.user?.role === 'admin') {
+              return data.user;
+            }
+            if (data?.canRefresh) {
+              if (data.csrfToken) setCsrfToken(data.csrfToken);
+              const refreshRes = await api.post(
+                '/auth/refresh',
+                { scope: 'admin' },
+                { headers: { 'X-Auth-Scope': 'admin' } }
+              );
+              return refreshRes?.data?.user?.role === 'admin' ? refreshRes.data.user : null;
+            }
+            return null;
+          })
+          .catch(() => null)
+          .finally(() => {
+            setTimeout(() => { startupAdminVerifyPromise = null; }, 2000);
+          });
+      }
+
+      startupAdminVerifyPromise.then((verifiedAdmin) => {
+        if (verifiedAdmin) {
+          localStorage.setItem('admin_user', JSON.stringify(verifiedAdmin));
+          setAdminAuth({ user: verifiedAdmin });
+        } else {
+          localStorage.removeItem('admin_user');
+          setAdminAuth(null);
+        }
+      });
+    }
+
+    const userCached = localStorage.getItem('user_profile');
+    if (userCached) {
+      if (!startupUserVerifyPromise) {
+        startupUserVerifyPromise = api
+          .get('/auth/session', { headers: { 'X-Auth-Scope': 'user' } })
+          .then(async ({ data }) => {
+            if (data?.authenticated && data?.user) {
+              return data.user;
+            }
+            if (data?.canRefresh) {
+              if (data.csrfToken) setCsrfToken(data.csrfToken);
+              const refreshRes = await api.post(
+                '/auth/refresh',
+                { scope: 'user' },
+                { headers: { 'X-Auth-Scope': 'user' } }
+              );
+              return refreshRes?.data?.user || null;
+            }
+            return null;
+          })
+          .catch(() => null)
+          .finally(() => {
+            setTimeout(() => { startupUserVerifyPromise = null; }, 2000);
+          });
+      }
+
+      startupUserVerifyPromise.then((verifiedUser) => {
+        if (verifiedUser) {
+          localStorage.setItem('user_profile', JSON.stringify(verifiedUser));
+          window.dispatchEvent(new Event('userProfileUpdate'));
+        } else {
+          localStorage.removeItem('user_profile');
+          window.dispatchEvent(new Event('userLogin'));
+        }
+      });
+    }
+  }, []);
+
+  /* Sync adminAuth when AuthModal/AdminLogin updates admin_user (same or cross tab) */
   useEffect(() => {
     const sync = () => {
       try {
-        const token = localStorage.getItem('admin_token');
-        const user  = localStorage.getItem('admin_user');
-        if (token && user) setAdminAuth({ token, user: JSON.parse(user) });
+        const user = localStorage.getItem('admin_user');
+        const parsed = user ? JSON.parse(user) : null;
+        if (parsed && parsed.role === 'admin') setAdminAuth({ user: parsed });
         else setAdminAuth(null);
       } catch (error) {
         console.warn('Failed to parse admin user during sync:', error);
@@ -410,6 +485,11 @@ function App() {
                 <Route path="/admin/discounts" element={
                   <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
                     <AdminDiscounts />
+                  </AdminLayout>
+                } />
+                <Route path="/admin/price-details" element={
+                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                    <AdminPriceDetails />
                   </AdminLayout>
                 } />
                 <Route path="/admin/users" element={

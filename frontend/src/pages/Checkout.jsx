@@ -1,14 +1,16 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  FiMapPin, FiPlus, FiEdit2, FiCheck, FiChevronRight,
+  FiMapPin, FiPlus, FiEdit2, FiCheck, FiChevronRight, FiChevronUp, FiCreditCard,
   FiNavigation, FiHome, FiBriefcase, FiMoreHorizontal,
-  FiLoader, FiShield, FiTruck, FiPackage, FiAlertCircle
+  FiLoader, FiShield, FiTruck, FiPackage, FiAlertCircle, FiClock
 } from 'react-icons/fi';
 import { selectCartItems, selectCartSubtotal, selectCartDiscount, selectCoupon, clearCart } from '../store/cartSlice';
 import api, { getMediaUrl } from '../lib/api';
+import { getSocket } from '../lib/socket';
+import { computeExtraFees } from '../utils/extraFees';
 
 /* ───────────────────────────────────────────
    STEP INDICATOR
@@ -396,13 +398,13 @@ function AddressCard({ address, selected, onSelect, onEdit }) {
 /* ───────────────────────────────────────────
    ORDER SUMMARY SIDEBAR
 ─────────────────────────────────────────── */
-function OrderSummary({ items, subtotal, couponDiscount, shipping = 0, delZone = '' }) {
+function OrderSummary({ items, subtotal, couponDiscount, shipping = 0, delZone = '', extraFeesBreakdown = [], extraFeesTotal = 0 }) {
   const couponAmt = couponDiscount;
   const itemCount = items.reduce((s, i) => s + i.quantity, 0);
   const mrpTotal = items.reduce((s, i) => s + (i.oldPrice || i.price) * i.quantity, 0);
   const productDiscount = items.reduce((s, i) => s + ((i.oldPrice ? i.oldPrice - i.price : 0) * i.quantity), 0);
   const totalSavings = productDiscount + couponAmt;
-  const total = subtotal - couponAmt + shipping;
+  const total = Math.max(0, subtotal - couponAmt + shipping + extraFeesTotal);
 
   return (
     <div className="bg-white rounded-xl shadow-sm border border-gray-200/70 overflow-hidden">
@@ -448,23 +450,39 @@ function OrderSummary({ items, subtotal, couponDiscount, shipping = 0, delZone =
           </div>
         )}
 
-        <div className="flex items-center justify-between text-gray-600">
-          <div className="flex flex-col">
-            <span>Delivery Charges</span>
-            {delZone && delZone !== 'Rest of India' && (
-              <span className="text-[10px] text-gray-400 font-medium">Zone: {delZone}</span>
-            )}
-          </div>
-          {shipping === 0 ? (
-            <span className="text-[11px] font-extrabold uppercase tracking-wide px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-              FREE
-            </span>
-          ) : (
+        {shipping > 0 && (
+          <div className="flex items-center justify-between text-gray-600">
+            <div className="flex flex-col">
+              <span>Delivery Charges</span>
+              {delZone && delZone !== 'Rest of India' && (
+                <span className="text-[10px] text-gray-400 font-medium">Zone: {delZone}</span>
+              )}
+            </div>
             <span className="font-semibold text-gray-900 tabular-nums">
               ₹{shipping.toLocaleString('en-IN')}
             </span>
-          )}
-        </div>
+          </div>
+        )}
+
+        {extraFeesBreakdown.map((fee) => (
+          <div key={fee._id || fee.name} className="flex items-center justify-between text-gray-600">
+            <div className="flex flex-col">
+              <span>{fee.name}</span>
+              {fee.type === 'percentage' && !fee.waived && (
+                <span className="text-[10px] text-gray-400 font-medium">{fee.value}% of subtotal</span>
+              )}
+            </div>
+            {fee.waived ? (
+              <span className="text-[11px] font-extrabold uppercase tracking-wide px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                FREE
+              </span>
+            ) : (
+              <span className="font-semibold text-gray-900 tabular-nums">
+                ₹{fee.amount.toLocaleString('en-IN')}
+              </span>
+            )}
+          </div>
+        ))}
 
         {/* Total Highlight Box */}
         <div className="mt-2 pt-3 border-t border-dashed border-gray-200">
@@ -514,6 +532,14 @@ function saveAddresses(list) {
   localStorage.setItem(ADDR_STORAGE_KEY, JSON.stringify(list));
 }
 
+const PAYMENT_TIMEOUT_SECONDS = 180; // 3 minutes
+
+const formatCountdown = (seconds) => {
+  const mins = Math.floor(seconds / 60);
+  const secs = seconds % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+};
+
 export default function Checkout() {
   const navigate = useNavigate();
   const dispatch = useDispatch();
@@ -542,11 +568,122 @@ export default function Checkout() {
   const [placing, setPlacing] = useState(false);
   const [orderDone, setOrderDone] = useState(false);
   const [orderId, setOrderId] = useState('');
-  const [deliveryFee, setDeliveryFee] = useState(100);
+  const [deliveryFee, setDeliveryFee] = useState(0);
   const [isExpress, setIsExpress] = useState(false);
   const [estDays, setEstDays] = useState(4);
   const [delZone, setDelZone] = useState('');
+  const [extraFees, setExtraFees] = useState([]);
   const [paymentMode, setPaymentMode] = useState('Razorpay'); // 'Razorpay' | 'COD'
+  const [paymentTimeLeft, setPaymentTimeLeft] = useState(0);
+  const [paymentNotice, setPaymentNotice] = useState(null);
+  const [showMobilePayMenu, setShowMobilePayMenu] = useState(false);
+
+  const paymentSectionRef = useRef(null);
+  const mobilePayBarRef = useRef(null);
+  const rzpInstanceRef = useRef(null);
+  const paymentTimerRef = useRef(null);
+  const paymentSettledRef = useRef(false);
+
+  const clearPaymentTimer = () => {
+    if (paymentTimerRef.current) {
+      clearInterval(paymentTimerRef.current);
+      paymentTimerRef.current = null;
+    }
+    setPaymentTimeLeft(0);
+  };
+
+  const closeRazorpayModal = () => {
+    try {
+      if (rzpInstanceRef.current && typeof rzpInstanceRef.current.close === 'function') {
+        rzpInstanceRef.current.close();
+      }
+    } catch {
+      // Ignore modal cleanup errors if already closed
+    } finally {
+      rzpInstanceRef.current = null;
+      if (typeof document !== 'undefined') {
+        document.body.style.overflow = '';
+      }
+    }
+  };
+
+  const scrollToPaymentSection = () => {
+    if (paymentSectionRef.current && paymentSectionRef.current.offsetParent !== null) {
+      paymentSectionRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  };
+
+  const startPaymentTimer = () => {
+    clearPaymentTimer();
+    paymentSettledRef.current = false;
+    const expiresAt = Date.now() + PAYMENT_TIMEOUT_SECONDS * 1000;
+    setPaymentTimeLeft(PAYMENT_TIMEOUT_SECONDS);
+
+    paymentTimerRef.current = setInterval(() => {
+      if (paymentSettledRef.current) {
+        clearPaymentTimer();
+        return;
+      }
+
+      const remaining = Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000));
+      setPaymentTimeLeft(remaining);
+
+      if (remaining <= 0) {
+        paymentSettledRef.current = true;
+        clearPaymentTimer();
+        closeRazorpayModal();
+        setPlacing(false);
+        setPaymentNotice({
+          type: 'warning',
+          text: 'Payment time expired (3 minutes). Your payment was not completed, so you have been returned to Payment Options.'
+        });
+        scrollToPaymentSection();
+      }
+    }, 1000);
+  };
+
+  useEffect(() => {
+    const loadExtraFees = async () => {
+      try {
+        const { data } = await api.get('/price-details');
+        setExtraFees(data.fees || []);
+      } catch (err) {
+        console.error('Failed to load extra fees:', err);
+      }
+    };
+    loadExtraFees();
+    const socket = getSocket();
+    const onPriceUpdate = () => loadExtraFees();
+    socket.on('price_details_update', onPriceUpdate);
+    return () => {
+      socket.off('price_details_update', onPriceUpdate);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!showMobilePayMenu) return undefined;
+    const handleOutside = (e) => {
+      if (mobilePayBarRef.current && !mobilePayBarRef.current.contains(e.target)) {
+        setShowMobilePayMenu(false);
+      }
+    };
+    const handleEsc = (e) => {
+      if (e.key === 'Escape') setShowMobilePayMenu(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [showMobilePayMenu]);
+
+  useEffect(() => {
+    return () => {
+      clearPaymentTimer();
+      closeRazorpayModal();
+    };
+  }, []);
 
   const loadRazorpayScript = () => {
     return new Promise((resolve) => {
@@ -554,10 +691,22 @@ export default function Checkout() {
         resolve(true);
         return;
       }
+      const existingScript = document.querySelector('script[src="https://checkout.razorpay.com/v1/checkout.js"]');
+      if (existingScript) {
+        existingScript.addEventListener('load', () => resolve(true), { once: true });
+        existingScript.addEventListener('error', () => {
+          existingScript.remove();
+          resolve(false);
+        }, { once: true });
+        return;
+      }
       const script = document.createElement('script');
       script.src = 'https://checkout.razorpay.com/v1/checkout.js';
       script.onload = () => resolve(true);
-      script.onerror = () => resolve(false);
+      script.onerror = () => {
+        script.remove();
+        resolve(false);
+      };
       document.body.appendChild(script);
     });
   };
@@ -565,7 +714,10 @@ export default function Checkout() {
   useEffect(() => {
     const fetchCalculatedFee = async () => {
       const selectedAddress = addresses[selectedIdx];
-      if (!selectedAddress) return;
+      if (!selectedAddress) {
+        setDeliveryFee(0);
+        return;
+      }
       try {
         // Fetch Settings & Zone Details
         const [settingsRes, zoneRes] = await Promise.allSettled([
@@ -573,18 +725,22 @@ export default function Checkout() {
           api.get(`/delivery-zones/match/${selectedAddress.pincode}`)
         ]);
 
-        let fee = 40;
+        let fee = 0;
         let days = 4;
-        let zone = 'Rest of India';
-        let freeMin = 500;
+        let zone = '';
+        let freeMin = 0;
+        let useCustomDefaultShipping = false;
 
-        if (settingsRes.status === 'fulfilled') {
+        if (settingsRes.status === 'fulfilled' && settingsRes.value.data?.settings) {
           const s = settingsRes.value.data.settings;
-          fee = s.shippingCharge;
-          days = s.standardDeliveryDays;
-          freeMin = s.freeDeliveryMinOrder;
+          useCustomDefaultShipping = Boolean(s.isCustomShippingConfigured);
+          if (useCustomDefaultShipping) {
+            fee = Math.max(0, Number(s.shippingCharge) || 0);
+            freeMin = Math.max(0, Number(s.freeDeliveryMinOrder) || 0);
+          }
+          days = s.standardDeliveryDays || 4;
           if (isExpress) {
-            days = s.expressDeliveryDays;
+            days = s.expressDeliveryDays || days;
           }
         }
 
@@ -592,15 +748,15 @@ export default function Checkout() {
           const z = zoneRes.value.data.zone;
           zone = z.district ? `${z.district}, ${z.state}` : (z.city ? `${z.city}, ${z.state}` : z.state);
           if (z.deliveryFee !== undefined && z.deliveryFee !== null) {
-            fee = z.deliveryFee;
+            fee = Math.max(0, Number(z.deliveryFee) || 0);
           }
           if (!isExpress) {
-            days = z.deliveryDays;
+            days = z.deliveryDays || days;
           }
         }
 
-        // Apply Free Delivery rule
-        if (subtotal >= freeMin) {
+        // Apply Free Delivery rule only if default shipping settings were explicitly configured
+        if (useCustomDefaultShipping && freeMin > 0 && subtotal >= freeMin) {
           setDeliveryFee(0);
         } else {
           setDeliveryFee(fee);
@@ -609,18 +765,32 @@ export default function Checkout() {
         setDelZone(zone);
       } catch (err) {
         console.error('Failed to calculate delivery details:', err);
-        setDeliveryFee(40);
+        setDeliveryFee(0);
         setEstDays(4);
       }
     };
 
     fetchCalculatedFee();
+    const socket = getSocket();
+    const onDeliveryUpdate = () => fetchCalculatedFee();
+    socket.on('delivery_zones_update', onDeliveryUpdate);
+    socket.on('delivery_settings_update', onDeliveryUpdate);
+    return () => {
+      socket.off('delivery_zones_update', onDeliveryUpdate);
+      socket.off('delivery_settings_update', onDeliveryUpdate);
+    };
   }, [selectedIdx, addresses, subtotal, isExpress]);
 
   const shipping = deliveryFee;
   const couponAmt = couponDiscount;
   const productDiscount = items.reduce((s, i) => s + ((i.oldPrice ? i.oldPrice - i.price : 0) * i.quantity), 0);
-  const total = subtotal - couponAmt + shipping;
+  const { breakdown: extraFeesBreakdown, total: extraFeesTotal } = computeExtraFees(subtotal, extraFees, paymentMode);
+  const { total: codOnlyFeeTotal } = computeExtraFees(
+    subtotal,
+    extraFees.filter((f) => f.appliesTo === 'cod'),
+    'COD'
+  );
+  const total = Math.max(0, subtotal - couponAmt + shipping + extraFeesTotal);
 
   /* Redirect if cart empty */
   useEffect(() => {
@@ -665,69 +835,138 @@ export default function Checkout() {
   };
 
   const handlePlaceOrder = async () => {
+    if (placing) return;
+
     const selectedAddress = addresses[selectedIdx];
     if (!selectedAddress || showAddForm || editingIdx !== null) {
-      alert('Please save and select a delivery address before placing your order.');
+      setPaymentNotice({
+        type: 'warning',
+        text: 'Please save and select a delivery address before placing your order.'
+      });
+      scrollToPaymentSection();
       return;
     }
+
+    const profile = localStorage.getItem('user_profile');
+    if (!profile) {
+      setPaymentNotice({
+        type: 'warning',
+        text: 'Please sign in to your account to complete payment and place your order.'
+      });
+      window.dispatchEvent(new CustomEvent('openAuthModal', {
+        detail: { tab: 'login', redirectTo: '/checkout' }
+      }));
+      scrollToPaymentSection();
+      return;
+    }
+
+    setPaymentNotice(null);
     setPlacing(true);
+    let paymentWindowOpen = false;
     try {
       for (const item of items) {
         if (item.stockQty !== undefined && item.quantity > item.stockQty) {
-          alert(`Only ${item.stockQty} items are available in stock for '${item.name}'.`);
-          setPlacing(false);
+          setPaymentNotice({
+            type: 'error',
+            text: `Only ${item.stockQty} items are available in stock for '${item.name}'.`
+          });
+          scrollToPaymentSection();
           return;
         }
       }
 
-      const token = localStorage.getItem('user_token');
+      const resolvedFullName = String(selectedAddress.name || selectedAddress.fullName || user?.fullName || '').trim();
+      const resolvedMobile = String(selectedAddress.phone || selectedAddress.mobile || user?.mobile || '').trim();
+      const resolvedAddressLine = String(
+        selectedAddress.addressLine ||
+        [
+          selectedAddress.flat,
+          selectedAddress.area,
+          selectedAddress.landmark ? `Landmark: ${selectedAddress.landmark}` : ''
+        ].filter(Boolean).join(', ')
+      ).trim();
+      const resolvedCity = String(selectedAddress.city || '').trim();
+      const resolvedState = String(selectedAddress.state || '').trim();
+      const resolvedPincode = String(selectedAddress.pincode || '').trim();
+
+      if (!resolvedFullName || !resolvedMobile || !resolvedAddressLine || !resolvedCity || !resolvedState || !resolvedPincode) {
+        setPaymentNotice({
+          type: 'warning',
+          text: 'Your selected delivery address is incomplete. Please edit and save all required address fields.'
+        });
+        scrollToPaymentSection();
+        return;
+      }
 
       const payloadBase = {
         items: items.map(item => ({
           product: item._id || item.id,
           name: item.name,
           price: item.price,
-          quantity: item.quantity,
+          quantity: Math.max(1, parseInt(item.quantity, 10) || 1),
           image: item.image,
+          ...(item.side ? { side: item.side } : {}),
+          ...(item.variant ? { variant: item.variant } : {}),
         })),
         shippingAddress: {
-          fullName: selectedAddress.name,
-          mobile: selectedAddress.phone,
-          addressLine: `${selectedAddress.flat}, ${selectedAddress.area}${selectedAddress.landmark ? `, Landmark: ${selectedAddress.landmark}` : ''}`,
-          city: selectedAddress.city,
-          state: selectedAddress.state,
-          pincode: selectedAddress.pincode,
+          fullName: resolvedFullName,
+          mobile: resolvedMobile,
+          addressLine: resolvedAddressLine,
+          city: resolvedCity,
+          state: resolvedState,
+          pincode: resolvedPincode,
         },
         couponCode: coupon || '',
         isExpress: isExpress,
       };
 
       if (paymentMode === 'Razorpay') {
+        if (total < 1) {
+          setPaymentNotice({
+            type: 'error',
+            text: 'Online payment requires an order total of at least ₹1. Please use Cash on Delivery instead.'
+          });
+          scrollToPaymentSection();
+          return;
+        }
+
         // 1. Create Razorpay order on backend
         const { data: orderRes } = await api.post('/payment/razorpay-order', { amount: total });
         if (!orderRes.success) {
-          alert('Failed to initiate Razorpay order');
-          setPlacing(false);
+          setPaymentNotice({
+            type: 'error',
+            text: orderRes.message || 'Failed to initiate Razorpay order.'
+          });
+          scrollToPaymentSection();
           return;
         }
 
         // 2. Load SDK script
         const isLoaded = await loadRazorpayScript();
         if (!isLoaded) {
-          alert('Razorpay SDK failed to load. Please check internet connection.');
-          setPlacing(false);
+          setPaymentNotice({
+            type: 'error',
+            text: 'Razorpay SDK failed to load. Please check your internet connection and try again.'
+          });
+          scrollToPaymentSection();
           return;
         }
 
-        // 3. Open Razorpay Popup
+        const sanitizedPhone = String(selectedAddress.phone || '').replace(/\D/g, '').slice(-10);
+
+        // 3. Open Razorpay Popup with 3-minute timeout
         const options = {
           key: orderRes.key_id,
           amount: orderRes.amount,
           currency: orderRes.currency,
-          name: 'Robo-Shop',
+          name: 'ComponentsDukan',
           description: 'Autonomous Store Order Payment',
           order_id: orderRes.orderId,
+          timeout: PAYMENT_TIMEOUT_SECONDS,
           handler: async function (response) {
+            paymentSettledRef.current = true;
+            clearPaymentTimer();
+            closeRazorpayModal();
             try {
               // Verify Signature
               await api.post('/payment/verify-payment', response);
@@ -742,41 +981,67 @@ export default function Checkout() {
                 razorpaySignature: response.razorpay_signature,
               };
 
-              let resOrder;
-              if (token) {
-                const { data } = await api.post('/orders', finalPayload, {
-                  headers: { Authorization: `Bearer ${token}` }
-                });
-                resOrder = data.order;
-              } else {
-                resOrder = { _id: Math.random().toString(36).substr(2, 6) };
-              }
+              const { data } = await api.post('/orders', finalPayload);
+              const resOrder = data.order;
 
               setOrderId(resOrder?.orderNumber || `RoBo-IND-${resOrder?._id?.slice(-6).toUpperCase()}`);
               dispatch(clearCart());
               setOrderDone(true);
             } catch (vErr) {
-              alert(vErr.response?.data?.message || 'Payment verification failed.');
+              setPaymentNotice({
+                type: 'error',
+                text: vErr.response?.data?.message || 'Payment verification failed.'
+              });
+              scrollToPaymentSection();
             } finally {
               setPlacing(false);
             }
           },
           prefill: {
             name: selectedAddress.name,
-            contact: selectedAddress.phone,
-            email: (user && user.email) ? user.email : 'customer@robo-shop.in'
+            contact: sanitizedPhone || selectedAddress.phone,
+            email: (user && user.email) ? user.email : 'customer@componentsdukan.com'
           },
           theme: {
             color: '#005274'
           },
           modal: {
             ondismiss: function () {
+              if (paymentSettledRef.current) return;
+              paymentSettledRef.current = true;
+              clearPaymentTimer();
+              rzpInstanceRef.current = null;
+              if (typeof document !== 'undefined') {
+                document.body.style.overflow = '';
+              }
               setPlacing(false);
+              setPaymentNotice({
+                type: 'info',
+                text: 'Payment was not completed. Please select a payment option to try again.'
+              });
+              scrollToPaymentSection();
             }
           }
         };
 
         const rzp = new window.Razorpay(options);
+        rzpInstanceRef.current = rzp;
+
+        rzp.on('payment.failed', function (response) {
+          if (paymentSettledRef.current) return;
+          paymentSettledRef.current = true;
+          clearPaymentTimer();
+          closeRazorpayModal();
+          setPlacing(false);
+          setPaymentNotice({
+            type: 'error',
+            text: response?.error?.description || 'Payment failed. Please try again or use another payment method.'
+          });
+          scrollToPaymentSection();
+        });
+
+        paymentWindowOpen = true;
+        startPaymentTimer();
         rzp.open();
         return;
       }
@@ -788,23 +1053,22 @@ export default function Checkout() {
         paymentStatus: 'Pending',
       };
 
-      if (token) {
-        const { data } = await api.post('/orders', finalPayload, {
-          headers: { Authorization: `Bearer ${token}` }
-        });
-        setOrderId(data.order?.orderNumber || `RoBo-IND-${data.order?._id?.slice(-6).toUpperCase()}` || 'RoBo-IND-XXXXXX');
-      } else {
-        // Guest order
-        setOrderId(`RoBo-IND-${Math.random().toString(36).substr(2, 6).toUpperCase()}`);
-      }
+      const { data } = await api.post('/orders', finalPayload);
+      setOrderId(data.order?.orderNumber || `RoBo-IND-${data.order?._id?.slice(-6).toUpperCase()}`);
 
       dispatch(clearCart());
       setOrderDone(true);
     } catch (err) {
-      console.error('Order Error:', err);
-      alert(err.response?.data?.message || 'Failed to place order.');
+      clearPaymentTimer();
+      closeRazorpayModal();
+      const errMsg = err.response?.data?.message || 'Failed to place order.';
+      console.error('Order Error:', errMsg, err.response?.data || err);
+      setPaymentNotice({ type: 'error', text: errMsg });
+      scrollToPaymentSection();
     } finally {
-      setPlacing(false);
+      if (!paymentWindowOpen) {
+        setPlacing(false);
+      }
     }
   };
 
@@ -990,18 +1254,22 @@ export default function Checkout() {
                 </div>
             </div>
 
-            {/* ════ 2. ORDER SUMMARY SIDEBAR (PRICE DETAILS) ════ */}
-            <div className="lg:col-span-4 lg:col-start-9 lg:row-start-1 lg:row-span-2 lg:sticky lg:top-36 space-y-3">
-              <OrderSummary
-                items={items}
-                subtotal={subtotal}
-                couponDiscount={couponDiscount}
-                shipping={shipping}
-                delZone={delZone}
-              />
+            {/* ════ 2. ORDER SUMMARY SIDEBAR (PRICE DETAILS & ITEMS IN CART) ════ */}
+            <div className="lg:col-span-4 lg:col-start-9 lg:row-start-1 lg:row-span-2 lg:sticky lg:top-36 flex flex-col gap-3">
+              <div className="order-2 lg:order-1">
+                <OrderSummary
+                  items={items}
+                  subtotal={subtotal}
+                  couponDiscount={couponDiscount}
+                  shipping={shipping}
+                  delZone={delZone}
+                  extraFeesBreakdown={extraFeesBreakdown}
+                  extraFeesTotal={extraFeesTotal}
+                />
+              </div>
 
-              {/* Mini product list */}
-              <div className="bg-white rounded-xl shadow-sm border border-gray-200/70 overflow-hidden">
+              {/* Mini product list (shown before Price Details on mobile, below Price Details on desktop) */}
+              <div className="order-1 lg:order-2 bg-white rounded-xl shadow-sm border border-gray-200/70 overflow-hidden">
                 <div className="px-4 py-3 border-b border-gray-100">
                   <h4 className="text-xs font-bold text-gray-400 uppercase tracking-widest">
                     {items.reduce((s, i) => s + i.quantity, 0)} Item{items.reduce((s, i) => s + i.quantity, 0) > 1 ? 's' : ''} in Cart
@@ -1032,8 +1300,8 @@ export default function Checkout() {
               </div>
             </div>
 
-            {/* ════ 3. PAYMENT OPTIONS (AFTER PRICE DETAILS ON MOBILE, BELOW ADDRESS ON DESKTOP) ════ */}
-            <div className="lg:col-span-8 lg:col-start-1 lg:row-start-2 bg-white rounded-xl shadow-sm border border-gray-200/70 overflow-hidden">
+            {/* ════ 3. PAYMENT OPTIONS (DESKTOP ONLY — MOBILE USES BOTTOM BAR SELECTOR) ════ */}
+            <div ref={paymentSectionRef} id="payment-section" className="hidden lg:block scroll-mt-28 lg:col-span-8 lg:col-start-1 lg:row-start-2 bg-white rounded-xl shadow-sm border border-gray-200/70 overflow-hidden">
                 <div className="flex items-center justify-between px-4 sm:px-5 py-3 bg-slate-50/90 border-b border-gray-200/70">
                   <div className="flex items-center gap-2">
                     <span className="w-5 h-5 rounded-md text-[11px] font-bold flex items-center justify-center shrink-0 bg-[#005274] text-white">
@@ -1046,6 +1314,57 @@ export default function Checkout() {
                 </div>
 
                 <div className="px-4 sm:px-6 py-4 sm:py-5">
+                  {paymentTimeLeft > 0 && (
+                    <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-[#005274] bg-sky-50 border border-[#005274]/30 rounded-lg px-4 py-3">
+                      <div className="flex items-center gap-2">
+                        <FiClock className="text-sm shrink-0 animate-pulse" />
+                        <span>
+                          Complete your Razorpay payment within{' '}
+                          <strong className="font-mono text-sm">{formatCountdown(paymentTimeLeft)}</strong>
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          paymentSettledRef.current = true;
+                          clearPaymentTimer();
+                          closeRazorpayModal();
+                          setPlacing(false);
+                          setPaymentNotice({
+                            type: 'info',
+                            text: 'Payment cancelled. Choose a payment option below to try again.'
+                          });
+                        }}
+                        className="text-[11px] font-bold uppercase tracking-wide text-[#005274] hover:underline"
+                      >
+                        Cancel &amp; Return
+                      </button>
+                    </div>
+                  )}
+
+                  {paymentNotice && (
+                    <div className={`mb-4 flex items-start justify-between gap-3 text-xs font-semibold rounded-lg px-4 py-3 border ${
+                      paymentNotice.type === 'error'
+                        ? 'text-red-800 bg-red-50 border-red-200'
+                        : paymentNotice.type === 'warning'
+                        ? 'text-amber-900 bg-amber-50 border-amber-200'
+                        : 'text-[#005274] bg-sky-50 border-[#005274]/25'
+                    }`}>
+                      <div className="flex items-start gap-2">
+                        <FiAlertCircle className="text-sm shrink-0 mt-0.5" />
+                        <span>{paymentNotice.text}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setPaymentNotice(null)}
+                        className="text-current opacity-60 hover:opacity-100 font-bold text-sm leading-none"
+                        aria-label="Dismiss payment notice"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  )}
+
                   {!isAddressReady && (
                     <div className="mb-4 flex items-center gap-2 text-xs font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3">
                       <FiAlertCircle className="text-sm shrink-0" />
@@ -1055,7 +1374,7 @@ export default function Checkout() {
 
                   {/* Option 1: Razorpay Online Payment */}
                   <div
-                    onClick={() => setPaymentMode('Razorpay')}
+                    onClick={() => { setPaymentMode('Razorpay'); setPaymentNotice(null); }}
                     className={`border-2 rounded-xl p-3.5 sm:p-4 cursor-pointer transition-all mb-3 ${paymentMode === 'Razorpay'
                       ? 'border-[#005274] bg-sky-50/40 shadow-xs'
                       : 'border-gray-200 hover:border-gray-300 bg-white'
@@ -1084,7 +1403,7 @@ export default function Checkout() {
 
                   {/* Option 2: Cash on Delivery */}
                   <div
-                    onClick={() => setPaymentMode('COD')}
+                    onClick={() => { setPaymentMode('COD'); setPaymentNotice(null); }}
                     className={`border-2 rounded-xl p-3.5 sm:p-4 cursor-pointer transition-all mb-4 ${paymentMode === 'COD'
                       ? 'border-[#005274] bg-sky-50/40 shadow-xs'
                       : 'border-gray-200 hover:border-gray-300 bg-white'
@@ -1095,7 +1414,14 @@ export default function Checkout() {
                         {paymentMode === 'COD' && <div className="w-2 h-2 rounded-full bg-[#005274]" />}
                       </div>
                       <div className="flex-1 min-w-0">
-                        <p className="text-sm font-bold text-gray-900">Cash on Delivery (COD)</p>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <p className="text-sm font-bold text-gray-900">Cash on Delivery (COD)</p>
+                          {codOnlyFeeTotal > 0 && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-800">
+                              +₹{codOnlyFeeTotal.toLocaleString('en-IN')} COD Fee
+                            </span>
+                          )}
+                        </div>
                         <p className="text-xs text-gray-500 mt-1 leading-relaxed">
                           Pay with cash when your order is delivered to your doorstep.
                         </p>
@@ -1125,7 +1451,7 @@ export default function Checkout() {
                     >
                       {placing ? (
                         <>
-                          <FiLoader className="animate-spin" /> {paymentMode === 'Razorpay' ? 'Opening Razorpay...' : 'Placing Order...'}
+                          <FiLoader className="animate-spin" /> {paymentMode === 'Razorpay' ? (paymentTimeLeft > 0 ? `Payment in Progress (${formatCountdown(paymentTimeLeft)})...` : 'Opening Razorpay...') : 'Placing Order...'}
                         </>
                       ) : (
                         <>
@@ -1142,24 +1468,223 @@ export default function Checkout() {
       </div>
 
       {/* ════ FIXED BOTTOM PAY BAR (MOBILE / TABLET) ════ */}
-      <div className="lg:hidden fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur-md border-t border-gray-200 px-3 sm:px-4 py-2.5 z-40 shadow-[0_-4px_20px_rgba(0,0,0,0.08)]">
-        <div className="max-w-6xl mx-auto">
-          <button
-            type="button"
-            onClick={handlePlaceOrder}
-            disabled={placing || !isAddressReady}
-            className="flex items-center justify-center gap-2 bg-[#005274] hover:bg-[#00415c] disabled:bg-[#005274]/40 disabled:cursor-not-allowed text-white font-bold text-xs sm:text-sm px-4 py-3.5 rounded-xl transition uppercase tracking-wide w-full shadow-md"
-          >
-            {placing ? (
-              <>
-                <FiLoader className="animate-spin shrink-0" /> {paymentMode === 'Razorpay' ? 'Opening Razorpay...' : 'Placing Order...'}
-              </>
-            ) : (
-              <>
-                <FiCheck className="shrink-0" /> {paymentMode === 'Razorpay' ? `Pay Online via Razorpay — ₹${total.toLocaleString('en-IN')}` : `Confirm Order (COD) — ₹${total.toLocaleString('en-IN')}`}
-              </>
-            )}
-          </button>
+      <div
+        ref={mobilePayBarRef}
+        className="lg:hidden fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur-md border-t border-gray-200 px-3 sm:px-4 py-2 z-40 shadow-[0_-4px_20px_rgba(0,0,0,0.08)]"
+      >
+        <div className="max-w-6xl mx-auto relative">
+          {/* Mobile countdown & payment error/warning notices */}
+          {paymentTimeLeft > 0 && (
+            <div className="mb-2 flex items-center justify-between gap-2 text-[11px] font-semibold text-[#005274] bg-sky-50 border border-[#005274]/30 rounded-lg px-3 py-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <FiClock className="text-xs shrink-0 animate-pulse" />
+                <span className="truncate">
+                  Complete payment within <strong className="font-mono">{formatCountdown(paymentTimeLeft)}</strong>
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  paymentSettledRef.current = true;
+                  clearPaymentTimer();
+                  closeRazorpayModal();
+                  setPlacing(false);
+                  setPaymentNotice({
+                    type: 'info',
+                    text: 'Payment cancelled. Choose a payment option below to try again.'
+                  });
+                }}
+                className="text-[10px] font-bold uppercase tracking-wide text-[#005274] hover:underline shrink-0"
+              >
+                Cancel
+              </button>
+            </div>
+          )}
+
+          {paymentNotice && (
+            <div className={`mb-2 flex items-start justify-between gap-2 text-[11px] font-semibold rounded-lg px-3 py-2 border ${
+              paymentNotice.type === 'error'
+                ? 'text-red-800 bg-red-50 border-red-200'
+                : paymentNotice.type === 'warning'
+                ? 'text-amber-900 bg-amber-50 border-amber-200'
+                : 'text-[#005274] bg-sky-50 border-[#005274]/25'
+            }`}>
+              <div className="flex items-start gap-1.5">
+                <FiAlertCircle className="text-xs shrink-0 mt-0.5" />
+                <span>{paymentNotice.text}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPaymentNotice(null)}
+                className="text-current opacity-60 hover:opacity-100 font-bold text-xs leading-none shrink-0"
+                aria-label="Dismiss payment notice"
+              >
+                ×
+              </button>
+            </div>
+          )}
+
+          {!isAddressReady && !paymentNotice && (
+            <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-1.5">
+              <FiAlertCircle className="text-xs shrink-0" />
+              <span>Save your delivery address above before paying.</span>
+            </div>
+          )}
+
+          {/* Upward Payment Option Dropdown */}
+          {showMobilePayMenu && (
+            <div className="absolute left-0 bottom-full mb-2.5 w-full max-w-sm bg-white rounded-2xl border border-gray-200 shadow-2xl overflow-hidden z-50">
+              <div className="px-3.5 py-2 bg-slate-50 border-b border-gray-100 flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  Select Payment Option
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowMobilePayMenu(false)}
+                  className="text-xs font-bold text-slate-400 hover:text-slate-700 px-1"
+                >
+                  ✕
+                </button>
+              </div>
+              <div className="p-2 space-y-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPaymentMode('Razorpay');
+                    setPaymentNotice(null);
+                    setShowMobilePayMenu(false);
+                  }}
+                  className={`w-full flex items-center justify-between gap-2.5 p-2.5 rounded-xl border text-left transition ${
+                    paymentMode === 'Razorpay'
+                      ? 'border-[#005274] bg-sky-50/70'
+                      : 'border-gray-200 hover:bg-gray-50'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="w-8 h-8 rounded-lg bg-[#005274]/10 text-[#005274] flex items-center justify-center shrink-0">
+                      <FiCreditCard className="text-sm" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-gray-900 truncate">Razorpay Online Payment</p>
+                      <p className="text-[10px] text-gray-500 truncate">UPI, Cards, NetBanking &amp; Wallets</p>
+                    </div>
+                  </div>
+                  {paymentMode === 'Razorpay' && (
+                    <span className="w-5 h-5 rounded-full bg-[#005274] text-white flex items-center justify-center shrink-0">
+                      <FiCheck className="text-[11px]" />
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPaymentMode('COD');
+                    setPaymentNotice(null);
+                    setShowMobilePayMenu(false);
+                  }}
+                  className={`w-full flex items-center justify-between gap-2.5 p-2.5 rounded-xl border text-left transition ${
+                    paymentMode === 'COD'
+                      ? 'border-[#005274] bg-sky-50/70'
+                      : 'border-gray-200 hover:bg-gray-50'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                      <FiTruck className="text-sm" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <p className="text-xs font-bold text-gray-900">Pay on delivery (COD)</p>
+                        {codOnlyFeeTotal > 0 && (
+                          <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
+                            +₹{codOnlyFeeTotal.toLocaleString('en-IN')}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[10px] text-gray-500 truncate">Cash on delivery at doorstep</p>
+                    </div>
+                  </div>
+                  {paymentMode === 'COD' && (
+                    <span className="w-5 h-5 rounded-full bg-[#005274] text-white flex items-center justify-center shrink-0">
+                      <FiCheck className="text-[11px]" />
+                    </span>
+                  )}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Split Bottom Bar: Left Payment Dropdown Trigger + Right Total & Place Order CTA */}
+          <div className="flex items-stretch gap-2.5">
+            <button
+              type="button"
+              disabled={placing}
+              onClick={() => setShowMobilePayMenu((prev) => !prev)}
+              aria-expanded={showMobilePayMenu}
+              className="flex-1 min-w-0 max-w-[46%] flex flex-col justify-center px-2.5 py-1.5 rounded-xl border border-gray-200 bg-slate-50/80 hover:bg-slate-100 disabled:opacity-60 text-left transition"
+            >
+              <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-gray-500">
+                {paymentMode === 'Razorpay' ? (
+                  <FiCreditCard className="text-[#005274] shrink-0 text-xs" />
+                ) : (
+                  <FiTruck className="text-emerald-700 shrink-0 text-xs" />
+                )}
+                <span>Pay Using</span>
+                <FiChevronUp
+                  className={`text-xs transition-transform duration-200 ${showMobilePayMenu ? 'rotate-180' : ''}`}
+                />
+              </div>
+              <span className="text-xs sm:text-sm font-extrabold text-gray-900 truncate leading-tight mt-0.5">
+                {paymentMode === 'Razorpay' ? 'Razorpay Online' : 'Pay on delivery'}
+              </span>
+              <span className="text-[10px] text-gray-500 truncate leading-tight">
+                {paymentMode === 'Razorpay'
+                  ? 'UPI, Cards, NetBanking'
+                  : codOnlyFeeTotal > 0
+                    ? `Cash (+₹${codOnlyFeeTotal} COD Fee)`
+                    : 'Use cash on delivery'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setShowMobilePayMenu(false);
+                handlePlaceOrder();
+              }}
+              disabled={placing || !isAddressReady}
+              className="flex-1 flex items-center justify-between gap-2 bg-[#005274] hover:bg-[#00415c] disabled:bg-[#005274]/40 disabled:cursor-not-allowed text-white px-3.5 py-2.5 rounded-xl transition shadow-md"
+            >
+              {placing ? (
+                <div className="w-full flex items-center justify-center gap-2 font-bold text-xs uppercase tracking-wide">
+                  <FiLoader className="animate-spin shrink-0" />
+                  <span className="truncate">
+                    {paymentMode === 'Razorpay'
+                      ? paymentTimeLeft > 0
+                        ? `Paying (${formatCountdown(paymentTimeLeft)})...`
+                        : 'Opening...'
+                      : 'Placing Order...'}
+                  </span>
+                </div>
+              ) : (
+                <>
+                  <div className="text-left leading-none">
+                    <span className="font-black text-sm sm:text-base tabular-nums block">
+                      ₹{total.toLocaleString('en-IN')}
+                    </span>
+                    <span className="text-[9px] font-bold uppercase tracking-wider text-white/80">
+                      TOTAL
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1 font-bold text-xs sm:text-sm whitespace-nowrap">
+                    <span>{paymentMode === 'Razorpay' ? 'Pay Now' : 'Place Order'}</span>
+                    <FiChevronRight className="text-base shrink-0" />
+                  </div>
+                </>
+              )}
+            </button>
+          </div>
         </div>
       </div>
     </>

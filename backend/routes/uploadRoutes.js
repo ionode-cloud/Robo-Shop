@@ -3,8 +3,8 @@ const router = express.Router();
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 const { protect } = require('../middleware/authMiddleware');
-const { adminOnly } = require('../middleware/adminMiddleware');
 
 // Ensure upload directory exists
 const uploadDir = path.join(__dirname, '../uploads');
@@ -18,31 +18,93 @@ const ALLOWED_IMAGE_EXTS = ['.jpg', '.jpeg', '.png', '.webp', '.gif'];
 const ALLOWED_VIDEO_MIMES = ['video/mp4', 'video/webm'];
 const ALLOWED_VIDEO_EXTS = ['.mp4', '.webm'];
 
-// Storage configuration with sanitized names and lowercase extensions
+const removeUploadedFile = (filePath) => {
+  if (filePath && fs.existsSync(filePath)) {
+    try {
+      fs.unlinkSync(filePath);
+    } catch {
+      // Ignore cleanup failures
+    }
+  }
+};
+
+/**
+ * Verifies file binary magic bytes against claimed extension/MIME type
+ * to block disguised scripts, HTML/SVG files, or polyglot uploads.
+ */
+const verifyMagicBytes = (filePath, ext, mimetype) => {
+  const fd = fs.openSync(filePath, 'r');
+  try {
+    const buf = Buffer.alloc(16);
+    const bytesRead = fs.readSync(fd, buf, 0, 16, 0);
+    if (bytesRead < 4) return false;
+
+    if (['.jpg', '.jpeg'].includes(ext) && mimetype === 'image/jpeg') {
+      return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+    }
+    if (ext === '.png' && mimetype === 'image/png') {
+      return (
+        bytesRead >= 8 &&
+        buf[0] === 0x89 &&
+        buf[1] === 0x50 &&
+        buf[2] === 0x4e &&
+        buf[3] === 0x47 &&
+        buf[4] === 0x0d &&
+        buf[5] === 0x0a &&
+        buf[6] === 0x1a &&
+        buf[7] === 0x0a
+      );
+    }
+    if (ext === '.gif' && mimetype === 'image/gif') {
+      const header = buf.toString('ascii', 0, 6);
+      return header === 'GIF87a' || header === 'GIF89a';
+    }
+    if (ext === '.webp' && mimetype === 'image/webp') {
+      return (
+        bytesRead >= 12 &&
+        buf.toString('ascii', 0, 4) === 'RIFF' &&
+        buf.toString('ascii', 8, 12) === 'WEBP'
+      );
+    }
+    if (ext === '.mp4' && mimetype === 'video/mp4') {
+      return bytesRead >= 8 && buf.toString('ascii', 4, 8) === 'ftyp';
+    }
+    if (ext === '.webm' && mimetype === 'video/webm') {
+      return buf[0] === 0x1a && buf[1] === 0x45 && buf[2] === 0xdf && buf[3] === 0xa3;
+    }
+
+    return false;
+  } finally {
+    fs.closeSync(fd);
+  }
+};
+
+// Storage configuration with sanitized names and cryptographic random suffixes
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
     cb(null, uploadDir);
   },
   filename: (req, file, cb) => {
     const ext = path.extname(file.originalname).toLowerCase();
-    const cleanField = file.fieldname.replace(/[^a-zA-Z0-9_-]/g, '');
-    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1e9);
+    const cleanField = (file.fieldname || 'file').replace(/[^a-zA-Z0-9_-]/g, '') || 'file';
+    const uniqueSuffix = `${Date.now()}-${crypto.randomBytes(8).toString('hex')}`;
     cb(null, `${cleanField}-${uniqueSuffix}${ext}`);
   },
 });
 
 // File filter based on type and role permissions
 const upload = multer({
-  storage: storage,
+  storage,
   limits: {
-    fileSize: 20 * 1024 * 1024, // 20MB upper boundary
+    fileSize: 20 * 1024 * 1024, // 20MB upper boundary (further capped to 2MB for images)
+    files: 1,
   },
   fileFilter: (req, file, cb) => {
     const ext = path.extname(file.originalname).toLowerCase();
     const isImage = ALLOWED_IMAGE_EXTS.includes(ext) && ALLOWED_IMAGE_MIMES.includes(file.mimetype);
     const isVideo = ALLOWED_VIDEO_EXTS.includes(ext) && ALLOWED_VIDEO_MIMES.includes(file.mimetype);
 
-    // Only admins can upload videos; regular users can only upload profile avatar images
+    // Only admins can upload videos; regular users can only upload images (avatars / return photos)
     const isAdmin = req.user && req.user.role === 'admin';
 
     if (isImage) {
@@ -56,7 +118,7 @@ const upload = multer({
       return cb(null, true);
     }
 
-    return cb(new Error('Invalid file type! Only JPG, PNG, WEBP images and MP4/WEBM videos are allowed.'));
+    return cb(new Error('Invalid file type! Only JPG, PNG, WEBP, GIF images and MP4/WEBM videos are allowed.'));
   },
 });
 
@@ -73,33 +135,40 @@ router.post('/', protect, (req, res, next) => {
       return res.status(400).json({ success: false, message: 'No file uploaded' });
     }
 
+    const ext = path.extname(req.file.filename).toLowerCase();
     const isVideo = req.file.mimetype.startsWith('video/');
     const sizeLimit = isVideo ? 20 * 1024 * 1024 : 2 * 1024 * 1024; // 20MB for video, 2MB for image
 
     if (req.file.size > sizeLimit) {
-      // Delete the file if it exceeds size limit
-      if (fs.existsSync(req.file.path)) {
-        try { fs.unlinkSync(req.file.path); } catch { /* ignore */ }
-      }
+      removeUploadedFile(req.file.path);
       return res.status(400).json({
         success: false,
         message: `File too large! Max limit is ${isVideo ? '20MB' : '2MB'}.`,
       });
     }
 
-    // Generate URL
-    const fileUrl = `${req.protocol}://${req.get('host')}/uploads/${req.file.filename}`;
+    if (!verifyMagicBytes(req.file.path, ext, req.file.mimetype)) {
+      removeUploadedFile(req.file.path);
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid file signature. Uploaded file contents do not match its declared type.',
+      });
+    }
+
+    // Avoid blind Host-header reflection; prefer BACKEND_URL if configured, else safe relative path
+    const configuredBase = (process.env.BACKEND_URL || '').trim().replace(/\/+$/, '');
+    const relativePath = `/uploads/${req.file.filename}`;
+    const fileUrl = configuredBase ? `${configuredBase}${relativePath}` : relativePath;
+
     res.json({
       success: true,
       url: fileUrl,
-      name: req.file.originalname,
+      name: path.basename(req.file.originalname),
       size: req.file.size,
-      mimetype: req.file.mimetype
+      mimetype: req.file.mimetype,
     });
   } catch (err) {
-    if (req.file && fs.existsSync(req.file.path)) {
-      try { fs.unlinkSync(req.file.path); } catch { /* ignore */ }
-    }
+    removeUploadedFile(req.file?.path);
     res.status(500).json({ success: false, message: 'Upload processing failed' });
   }
 });

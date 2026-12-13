@@ -5,7 +5,7 @@ import AdminHeader from '../../components/admin/AdminHeader';
 import PagesManagementTabs from '../../components/admin/PagesManagementTabs';
 import api from '../../lib/api';
 
-const AUTH = () => ({ Authorization: `Bearer ${localStorage.getItem('admin_token')}` });
+const AUTH = () => ({ 'X-Auth-Scope': 'admin' });
 
 export default function AdminEditContact() {
   const [loading, setLoading] = useState(true);
@@ -47,16 +47,16 @@ export default function AdminEditContact() {
       setHeroTag(info.heroTag || '📞 GET IN TOUCH');
       setHeroTitle(info.heroTitle || 'Contact Us | Support Desk');
       setHeroDescription(info.heroDescription || 'Have questions about product details, bulk orders, or order status? Send us a message and our technical support team will reach back within 24 hours.');
-      setPhone(info.phone || '+91 98765 43210');
+      setPhone(info.phone || '+91 9853583228');
       setPhoneSubtitle(info.phoneSubtitle || 'Mon–Sat, 9AM – 6PM IST');
-      setEmail(info.email || 'support@robo-shop.in');
+      setEmail(info.email || 'info@robogenesis.in');
       setEmailSubtitle(info.emailSubtitle || 'We reply within 24 hours');
-      setAddress(info.address || 'Plot 282/1998, 2nd Floor, NH16');
-      setAddressSubtitle(info.addressSubtitle || 'Patrapada, Bhubaneswar, Odisha 751019');
+      setAddress(info.address || '2nd Floor, Plot No 282/1998, Patrapada');
+      setAddressSubtitle(info.addressSubtitle || 'Bhubaneswar, Patrapada, Odisha 751019');
       setBusinessHours(info.businessHours || 'Mon – Sat: 9AM – 6PM');
       setBusinessHoursSubtitle(info.businessHoursSubtitle || 'Sunday: Closed');
-      const loadedEmbed = info.mapEmbedUrl || 'https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3742.8!2d85.7602!3d20.2456!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x0%3A0x0!2zMjDCsDE0JzQ0LjIiTiA4NcKwNDUnMzYuNyJF!5e0!3m2!1sen!2sin!4v1234567890';
-      const loadedLink = info.mapLink || 'https://maps.app.goo.gl/5ggK61jueqPAkobG9';
+      const loadedEmbed = info.mapEmbedUrl || 'https://maps.google.com/maps?q=20.2440906,85.7721662&t=&z=17&ie=UTF8&iwloc=&output=embed';
+      const loadedLink = info.mapLink || 'https://maps.app.goo.gl/XM3NkHp4cVz8piL27';
       setMapEmbedUrl(loadedEmbed);
       setMapLink(loadedLink);
       if (loadedEmbed.includes('maps.google.com/maps?q=')) {
@@ -252,7 +252,7 @@ export default function AdminEditContact() {
                       onChange={e => setPhone(e.target.value)}
                       required
                       className="w-full pl-3 pr-3 py-2 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 mt-1"
-                      placeholder="+91 98765 43210"
+                      placeholder="+91 9853583228"
                     />
                   </div>
                   <div>
@@ -281,7 +281,7 @@ export default function AdminEditContact() {
                       onChange={e => setEmail(e.target.value)}
                       required
                       className="w-full pl-3 pr-3 py-2 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 mt-1"
-                      placeholder="support@robo-shop.in"
+                      placeholder="info@robogenesis.in"
                     />
                   </div>
                   <div>
@@ -310,7 +310,7 @@ export default function AdminEditContact() {
                       onChange={e => setAddress(e.target.value)}
                       required
                       className="w-full pl-3 pr-3 py-2 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 mt-1"
-                      placeholder="Plot 282/1998, 2nd Floor, NH16"
+                      placeholder="2nd Floor, Plot No 282/1998, Patrapada"
                     />
                   </div>
                   <div>
@@ -321,7 +321,7 @@ export default function AdminEditContact() {
                       onChange={e => setAddressSubtitle(e.target.value)}
                       required
                       className="w-full pl-3 pr-3 py-2 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 mt-1"
-                      placeholder="Patrapada, Bhubaneswar, Odisha 751019"
+                      placeholder="Bhubaneswar, Patrapada, Odisha 751019"
                     />
                   </div>
                 </div>

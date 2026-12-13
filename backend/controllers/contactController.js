@@ -1,18 +1,27 @@
 const Contact = require('../models/Contact');
 const { emitUpdate } = require('../config/socket');
+const { isValidObjectId, isValidEmail, asCleanString } = require('../utils/securityHelpers');
 
 // Save a contact submission (Public)
 exports.saveContact = async (req, res) => {
   try {
-    const { name, email, phone, subject, message } = req.body;
+    const name = asCleanString(req.body.name, 100);
+    const email = asCleanString(req.body.email, 254).toLowerCase();
+    const phone = asCleanString(req.body.phone, 20);
+    const subject = asCleanString(req.body.subject, 150);
+    const message = asCleanString(req.body.message, 3000);
+
     if (!name || !email || !subject || !message) {
       return res.status(400).json({ success: false, message: 'All fields are required' });
+    }
+    if (!isValidEmail(email)) {
+      return res.status(400).json({ success: false, message: 'Please provide a valid email address' });
     }
 
     const contact = await Contact.create({
       name,
       email,
-      phone: phone || '',
+      phone,
       subject,
       message,
     });
@@ -40,7 +49,13 @@ exports.getContacts = async (req, res) => {
 exports.deleteContact = async (req, res) => {
   try {
     const { id } = req.params;
-    await Contact.findByIdAndDelete(id);
+    if (!isValidObjectId(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid contact ID' });
+    }
+    const deleted = await Contact.findByIdAndDelete(id);
+    if (!deleted) {
+      return res.status(404).json({ success: false, message: 'Contact message not found' });
+    }
 
     // Emit live update event
     emitUpdate('contacts_update', { action: 'delete', contactId: id });

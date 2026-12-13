@@ -11,6 +11,7 @@ import { MdElectricBolt } from 'react-icons/md';
 import { selectCartCount, openDrawer } from '../../store/cartSlice';
 import { selectWishlistCount } from '../../store/wishlistSlice';
 import api, { getMediaUrl } from '../../lib/api';
+import { getProductPath } from '../../utils/productUrl';
 import { getSocket } from '../../lib/socket';
 import { handleUserLogoutSession } from '../../lib/authSession';
 
@@ -63,7 +64,7 @@ export default function Header({ onAuthOpen }) {
   const [expandedMobileCat, setExpandedMobileCat] = useState(null);
 
   // Header dynamic settings
-  const [announcement, setAnnouncement] = useState('⚡ Welcome to Robo-Shop! Free shipping on orders above ₹999 • COD available • 1-year replacement warranty');
+  const [announcement, setAnnouncement] = useState('⚡ Welcome to ComponentsDukan! Free shipping on orders above ₹999 • COD available • 1-year replacement warranty');
   const [marqueeSpeed, setMarqueeSpeed] = useState(25);
   const [email, setEmail] = useState('support@robo-shop.in');
   const [phone, setPhone] = useState('+91 98765 43210');
@@ -286,7 +287,7 @@ export default function Header({ onAuthOpen }) {
     } else if (e.key === 'Enter' && selectedIndex >= 0 && suggestions[selectedIndex]) {
       e.preventDefault();
       const p = suggestions[selectedIndex];
-      navigate(`/products/${p._id || p.id}`);
+      navigate(getProductPath(p));
       setShowSuggestions(false);
     }
   };
@@ -340,7 +341,7 @@ export default function Header({ onAuthOpen }) {
             {/* ── Brand Logo (Hidden on mobile if inside product detail) ── */}
             <Link to="/" className={`items-center gap-1 shrink-0 select-none ${isProductDetail ? 'hidden md:flex' : 'flex'}`}>
               <span className="font-sans font-black text-base sm:text-lg tracking-wider text-gray-900 leading-none">
-                ROBO-SHOP
+                ComponentsDukan
               </span>
             </Link>
 
@@ -382,7 +383,7 @@ export default function Header({ onAuthOpen }) {
                         {mobileSuggestions.map(p => (
                           <Link
                             key={p._id || p.id}
-                            to={`/products/${p._id || p.id}`}
+                            to={getProductPath(p)}
                             onClick={() => { setMobileSearchQuery(''); saveRecentSearch(mobileSearchQuery); }}
                             className="flex items-center gap-2.5 px-3 py-2 hover:bg-gray-50 transition text-left"
                           >
@@ -461,7 +462,7 @@ export default function Header({ onAuthOpen }) {
                           {suggestions.map((p, idx) => (
                             <Link
                               key={p._id || p.id}
-                              to={`/products/${p._id || p.id}`}
+                              to={getProductPath(p)}
                               onClick={() => { setShowSuggestions(false); setSearchQuery(''); saveRecentSearch(searchQuery); }}
                               className={`flex items-center gap-3 px-4 py-3 transition-colors text-left ${
                                 selectedIndex === idx ? 'bg-blue-50/60' : 'hover:bg-gray-50'
@@ -821,7 +822,7 @@ export default function Header({ onAuthOpen }) {
                       {mobileSuggestions.map(p => (
                         <Link
                           key={p._id || p.id}
-                          to={`/products/${p._id || p.id}`}
+                          to={getProductPath(p)}
                           onClick={() => { setMobileSearchOpen(false); setMobileSearchQuery(''); saveRecentSearch(mobileSearchQuery); }}
                           className="flex items-center gap-2.5 px-3 py-2.5 hover:bg-gray-50 transition"
                         >
@@ -898,7 +899,7 @@ export default function Header({ onAuthOpen }) {
               <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 bg-white shrink-0">
                 <Link to="/" onClick={() => setMobileOpen(false)} className="flex items-center gap-1.5 select-none">
                   <span className="font-sans font-black text-base tracking-wider text-gray-900 leading-none">
-                    ROBO-SHOP
+                    ComponentsDukan
                   </span>
                 </Link>
                 <button onClick={() => setMobileOpen(false)} className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition">
@@ -939,7 +940,7 @@ export default function Header({ onAuthOpen }) {
                         {mobileSuggestions.map(p => (
                           <Link
                             key={p._id || p.id}
-                            to={`/products/${p._id || p.id}`}
+                            to={getProductPath(p)}
                             onClick={() => { setMobileOpen(false); setMobileSearchQuery(''); }}
                             className="flex items-center gap-2.5 px-3 py-2.5 hover:bg-gray-50 transition"
                           >

@@ -15,9 +15,8 @@ export default function AdminUsers() {
   const fetchUsers = async (q = '') => {
     setLoading(true);
     try {
-      const token = localStorage.getItem('admin_token');
-      const url = q ? `/admin/users?search=${q}&limit=1000` : `/admin/users?limit=1000`;
-      const { data } = await api.get(url, { headers: { Authorization: `Bearer ${token}` } });
+      const url = q ? `/admin/users?search=${encodeURIComponent(q)}&limit=1000` : `/admin/users?limit=1000`;
+      const { data } = await api.get(url);
       setUsers(data.users || []);
     } catch { setUsers([]); }
     finally { setLoading(false); }
@@ -44,8 +43,7 @@ export default function AdminUsers() {
       return;
     }
     try {
-      const token = localStorage.getItem('admin_token');
-      await api.delete(`/admin/users/${id}`, { headers: { Authorization: `Bearer ${token}` } });
+      await api.delete(`/admin/users/${id}`);
       fetchUsers(search);
     } catch (err) {
       alert(err.response?.data?.message || 'Failed to delete user');
