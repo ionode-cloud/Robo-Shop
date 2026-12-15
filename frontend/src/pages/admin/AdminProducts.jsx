@@ -116,10 +116,20 @@ function ProductModal({ product, onClose, onSave, defaultFilter }) {
 
   // Price / Discount / OldPrice autofetch logic
   const handleMrpChange = (val) => {
-    const mrp = Number(val) || 0;
-    const discount = Number(form.discount) || 0;
-    const finalPrice = Math.round(mrp - (mrp * discount) / 100);
-    
+    if (val === '') {
+      setForm(prev => ({
+        ...prev,
+        oldPrice: '',
+        price: 0
+      }));
+      return;
+    }
+    const mrp = Math.max(0, Number(val) || 0);
+    const discount = Math.min(100, Math.max(0, Number(form.discount) || 0));
+    const finalPrice = discount > 0
+      ? Math.round((mrp - (mrp * discount) / 100) * 100) / 100
+      : mrp;
+
     setForm(prev => ({
       ...prev,
       oldPrice: mrp,
@@ -128,10 +138,21 @@ function ProductModal({ product, onClose, onSave, defaultFilter }) {
   };
 
   const handleDiscountChange = (val) => {
-    const discount = Number(val) || 0;
-    const mrp = Number(form.oldPrice) || 0;
-    const finalPrice = Math.round(mrp - (mrp * discount) / 100);
-    
+    if (val === '') {
+      const mrp = Math.max(0, Number(form.oldPrice) || 0);
+      setForm(prev => ({
+        ...prev,
+        discount: '',
+        price: mrp
+      }));
+      return;
+    }
+    const discount = Math.min(100, Math.max(0, Number(val) || 0));
+    const mrp = Math.max(0, Number(form.oldPrice) || 0);
+    const finalPrice = discount > 0
+      ? Math.round((mrp - (mrp * discount) / 100) * 100) / 100
+      : mrp;
+
     setForm(prev => ({
       ...prev,
       discount: discount,
@@ -172,13 +193,23 @@ function ProductModal({ product, onClose, onSave, defaultFilter }) {
         form.stockQty !== undefined && form.stockQty !== '' && form.stockQty !== null
           ? Math.max(0, Number(form.stockQty) || 0)
           : 100;
+      const mrpVal =
+        form.oldPrice !== undefined && form.oldPrice !== '' && form.oldPrice !== null
+          ? Math.max(0, Number(form.oldPrice) || 0)
+          : null;
+      const discountVal = Math.min(100, Math.max(0, Number(form.discount) || 0));
+      const computedPrice =
+        form.price !== undefined && form.price !== '' && form.price !== null
+          ? Math.max(0, Number(form.price) || 0)
+          : (mrpVal !== null ? Math.round((mrpVal - (mrpVal * discountVal) / 100) * 100) / 100 : 0);
+
       const updatedForm = {
         ...form,
         name: String(form.name || '').trim() || 'Untitled Product',
         category: String(form.category || '').trim() || categories[0]?.name || 'General',
-        price: Math.max(0, Number(form.price) || 0),
-        oldPrice: form.oldPrice !== undefined && form.oldPrice !== '' && form.oldPrice !== null ? Math.max(0, Number(form.oldPrice) || 0) : null,
-        discount: Math.min(100, Math.max(0, Number(form.discount) || 0)),
+        price: computedPrice,
+        oldPrice: mrpVal,
+        discount: discountVal,
         stockQty: resolvedStockQty,
         stock: resolvedStockQty === 0 ? 'Out of Stock' : resolvedStockQty <= 5 ? 'Limited' : 'In Stock',
         features: validFeatures,
@@ -196,6 +227,7 @@ function ProductModal({ product, onClose, onSave, defaultFilter }) {
       }
       onSave();
     } catch (err) {
+      console.error('Error saving product:', err);
       alert(err.response?.data?.message || 'Error saving product');
     } finally {
       setSaving(false);
@@ -453,7 +485,7 @@ function ProductModal({ product, onClose, onSave, defaultFilter }) {
         className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[92vh] overflow-y-auto">
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 sticky top-0 bg-white z-10">
           <h2 className="font-display font-bold text-base text-gray-900">{product?._id ? 'Edit Product Details' : 'Add New Product'}</h2>
-          <button onClick={onClose} className="w-8 h-8 rounded-lg bg-gray-100 flex items-center justify-center hover:bg-gray-200 transition-colors"><FiX /></button>
+          <button type="button" onClick={onClose} className="w-8 h-8 rounded-lg bg-gray-100 flex items-center justify-center hover:bg-gray-200 transition-colors"><FiX /></button>
         </div>
 
         {loadingConfig ? (
@@ -461,7 +493,7 @@ function ProductModal({ product, onClose, onSave, defaultFilter }) {
             <div className="w-8 h-8 border-2 border-primary-200 border-t-primary-600 rounded-full animate-spin" />
           </div>
         ) : (
-          <form onSubmit={save} className="p-6 space-y-6">
+          <form onSubmit={save} noValidate className="p-6 space-y-6">
             
             {/* General Info */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -488,18 +520,18 @@ function ProductModal({ product, onClose, onSave, defaultFilter }) {
 
               <div>
                 <label className="block text-xs font-semibold text-gray-600 mb-1">Original Price / MRP (₹)</label>
-                <input type="number" className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all font-medium" value={form.oldPrice} onChange={e=>handleMrpChange(e.target.value)} min="0" />
+                <input type="number" step="any" className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all font-medium" value={form.oldPrice} onChange={e=>handleMrpChange(e.target.value)} min="0" />
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-gray-600 mb-1">Discount %</label>
-                <input type="number" className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all font-medium" value={form.discount} onChange={e=>handleDiscountChange(e.target.value)} min="0" max="100" />
+                <input type="number" step="any" className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all font-medium" value={form.discount} onChange={e=>handleDiscountChange(e.target.value)} min="0" max="100" />
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-gray-600 mb-1">Calculated Selling Price (₹)</label>
                 <div className="w-full px-4 py-2.5 bg-gray-100 border border-gray-200 rounded-lg text-sm font-bold text-primary-600 transition-all select-none">
-                  ₹{form.price.toLocaleString('en-IN')}.00
+                  ₹{(Number(form.price) || 0).toLocaleString('en-IN')}.00
                 </div>
               </div>
 
@@ -978,8 +1010,8 @@ export default function AdminProducts({ filter }) {
       return 0;
     })
     .filter(p =>
-      p.name.toLowerCase().includes(search.toLowerCase()) ||
-      p.category.toLowerCase().includes(search.toLowerCase())
+      (p.name || '').toLowerCase().includes(search.toLowerCase()) ||
+      (p.category || '').toLowerCase().includes(search.toLowerCase())
     );
 
   const getPageTitle = () => {

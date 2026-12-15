@@ -264,6 +264,28 @@ async function runTests() {
         body: { image: 'javascript:alert(1)' },
       });
       assert.strictEqual(unsafeRes.status, 400);
+
+      const nameAndPriceRes = await request({
+        method: 'POST',
+        path: '/api/products',
+        cookies: [`${COOKIE_NAMES.adminAccess}=${rootAdminToken}`],
+        headers: { 'X-Auth-Scope': 'admin' },
+        body: { name: 'Quick Sensor', price: 149.5 },
+      });
+      assert.strictEqual(nameAndPriceRes.status, 201);
+      assert.strictEqual(nameAndPriceRes.body.product.name, 'Quick Sensor');
+      assert.strictEqual(nameAndPriceRes.body.product.price, 149.5);
+      assert.strictEqual(nameAndPriceRes.body.product.category, 'General');
+
+      const mrpFallbackRes = await request({
+        method: 'POST',
+        path: '/api/products',
+        cookies: [`${COOKIE_NAMES.adminAccess}=${rootAdminToken}`],
+        headers: { 'X-Auth-Scope': 'admin' },
+        body: { name: 'MRP Sensor', oldPrice: 200, discount: 10 },
+      });
+      assert.strictEqual(mrpFallbackRes.status, 201);
+      assert.strictEqual(mrpFallbackRes.body.product.price, 180);
     });
 
     console.log(`\nALL ${passed} ADMIN ROLE & PRODUCT ADD TESTS PASSED.`);

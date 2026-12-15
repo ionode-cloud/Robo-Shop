@@ -29,7 +29,7 @@ const getProducts = async (req, res) => {
     if (isBestOffer === 'true') filter.isBestOffer = true;
 
     const pageNum = Math.max(1, parseInt(page, 10) || 1);
-    const limitNum = Math.min(Math.max(1, parseInt(limit, 10) || 20), 100);
+    const limitNum = Math.min(Math.max(1, parseInt(limit, 10) || 20), 1000);
     const skip = (pageNum - 1) * limitNum;
 
     if (search && typeof search === 'string' && search.trim()) {
@@ -140,12 +140,18 @@ const createProduct = async (req, res) => {
     // Apply safe defaults so admins can create products even with minimal/partial fields
     payload.name = asCleanString(payload.name, 200) || 'Untitled Product';
     payload.category = asCleanString(payload.category, 80) || 'General';
-    payload.price = Math.max(0, Number(payload.price) || 0);
     payload.oldPrice =
       payload.oldPrice !== undefined && payload.oldPrice !== null && payload.oldPrice !== ''
         ? Math.max(0, Number(payload.oldPrice) || 0)
         : null;
     payload.discount = Math.min(100, Math.max(0, Number(payload.discount) || 0));
+    const hasExplicitPrice =
+      payload.price !== undefined && payload.price !== null && payload.price !== '';
+    payload.price = hasExplicitPrice
+      ? Math.max(0, Number(payload.price) || 0)
+      : payload.oldPrice !== null
+        ? Math.round((payload.oldPrice - (payload.oldPrice * payload.discount) / 100) * 100) / 100
+        : 0;
     payload.stockQty =
       payload.stockQty !== undefined && payload.stockQty !== null && payload.stockQty !== ''
         ? Math.max(0, Number(payload.stockQty) || 0)
