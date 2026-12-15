@@ -1,0 +1,8 @@
+{
+  "ignore": [
+    "bill.json",
+    "bill.json.*",
+    "uploads/*",
+    "tests/*"
+  ]
+}
