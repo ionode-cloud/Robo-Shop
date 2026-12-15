@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FiBell, FiExternalLink, FiLogOut, FiAlertTriangle, FiAlertCircle, FiCheck } from 'react-icons/fi';
-import api from '../../lib/api';
+import api, { waitForAdminSessionReady } from '../../lib/api';
 import { getSocket } from '../../lib/socket';
 
 const NOTIF_CACHE_TTL_MS = 30000;
@@ -26,7 +26,8 @@ export default function AdminHeader({ title, user: userProp, onLogout }) {
 
   const fetchNotifications = async (force = false) => {
     try {
-      if (!localStorage.getItem('admin_user')) return;
+      const sessionOk = await waitForAdminSessionReady();
+      if (!sessionOk || !localStorage.getItem('admin_user')) return;
       const now = Date.now();
       if (!force && notificationsCache.data && now - notificationsCache.fetchedAt < NOTIF_CACHE_TTL_MS) {
         setNotifications(notificationsCache.data.notifications || []);

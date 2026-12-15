@@ -240,6 +240,32 @@ async function runTests() {
       assert.strictEqual(postDemoteRes.status, 401);
     });
 
+    await test('5. Admin createProduct applies safe defaults on empty/minimal body and still rejects unsafe URLs', async () => {
+      const minimalRes = await request({
+        method: 'POST',
+        path: '/api/products',
+        cookies: [`${COOKIE_NAMES.adminAccess}=${rootAdminToken}`],
+        headers: { 'X-Auth-Scope': 'admin' },
+        body: {},
+      });
+      assert.strictEqual(minimalRes.status, 201);
+      assert.strictEqual(minimalRes.body.product.name, 'Untitled Product');
+      assert.strictEqual(minimalRes.body.product.category, 'General');
+      assert.strictEqual(minimalRes.body.product.price, 0);
+      assert.strictEqual(minimalRes.body.product.stockQty, 100);
+      assert.strictEqual(minimalRes.body.product.stock, 'In Stock');
+      assert.strictEqual(minimalRes.body.product.badgeColor, 'blue');
+
+      const unsafeRes = await request({
+        method: 'POST',
+        path: '/api/products',
+        cookies: [`${COOKIE_NAMES.adminAccess}=${rootAdminToken}`],
+        headers: { 'X-Auth-Scope': 'admin' },
+        body: { image: 'javascript:alert(1)' },
+      });
+      assert.strictEqual(unsafeRes.status, 400);
+    });
+
     console.log(`\nALL ${passed} ADMIN ROLE & PRODUCT ADD TESTS PASSED.`);
   } finally {
     server.close();

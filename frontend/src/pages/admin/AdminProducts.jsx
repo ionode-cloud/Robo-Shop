@@ -168,12 +168,19 @@ function ProductModal({ product, onClose, onSave, defaultFilter }) {
         .filter(Boolean);
 
       // Reassemble main image, gallery, videos, sides, features, and specs before submit
+      const resolvedStockQty =
+        form.stockQty !== undefined && form.stockQty !== '' && form.stockQty !== null
+          ? Math.max(0, Number(form.stockQty) || 0)
+          : 100;
       const updatedForm = {
         ...form,
-        price: Number(form.price) || 0,
-        oldPrice: form.oldPrice !== undefined && form.oldPrice !== '' && form.oldPrice !== null ? Number(form.oldPrice) : null,
-        discount: Number(form.discount) || 0,
-        stockQty: form.stockQty !== undefined ? Number(form.stockQty) : 0,
+        name: String(form.name || '').trim() || 'Untitled Product',
+        category: String(form.category || '').trim() || categories[0]?.name || 'General',
+        price: Math.max(0, Number(form.price) || 0),
+        oldPrice: form.oldPrice !== undefined && form.oldPrice !== '' && form.oldPrice !== null ? Math.max(0, Number(form.oldPrice) || 0) : null,
+        discount: Math.min(100, Math.max(0, Number(form.discount) || 0)),
+        stockQty: resolvedStockQty,
+        stock: resolvedStockQty === 0 ? 'Out of Stock' : resolvedStockQty <= 5 ? 'Limited' : 'In Stock',
         features: validFeatures,
         sides: validSides,
         image: images[0] || '',
@@ -460,13 +467,13 @@ function ProductModal({ product, onClose, onSave, defaultFilter }) {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="md:col-span-2">
                 <label className="block text-xs font-semibold text-gray-600 mb-1">Product Name *</label>
-                <input className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all font-medium" value={form.name} onChange={e=>f('name',e.target.value)} placeholder="e.g. Arduino Uno R3 Compatible Board" required />
+                <input className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all font-medium" value={form.name} onChange={e=>f('name',e.target.value)} placeholder="e.g. Arduino Uno R3 Compatible Board" />
               </div>
               
               <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-1">Category *</label>
-                <select className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all font-medium" value={form.category} onChange={e=>handleCategoryChange(e.target.value)} required>
-                  <option value="" disabled>Select Category</option>
+                <label className="block text-xs font-semibold text-gray-600 mb-1">Category</label>
+                <select className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all font-medium" value={form.category} onChange={e=>handleCategoryChange(e.target.value)}>
+                  <option value="">General / Default</option>
                   {categories.map(c=><option key={c._id} value={c.name}>{c.name}</option>)}
                 </select>
               </div>
@@ -480,8 +487,8 @@ function ProductModal({ product, onClose, onSave, defaultFilter }) {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-1">Original Price / MRP (₹) *</label>
-                <input type="number" className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all font-medium" value={form.oldPrice} onChange={e=>handleMrpChange(e.target.value)} required min="0" />
+                <label className="block text-xs font-semibold text-gray-600 mb-1">Original Price / MRP (₹)</label>
+                <input type="number" className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all font-medium" value={form.oldPrice} onChange={e=>handleMrpChange(e.target.value)} min="0" />
               </div>
 
               <div>
@@ -497,8 +504,8 @@ function ProductModal({ product, onClose, onSave, defaultFilter }) {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-1">Quantity *</label>
-                <input type="number" className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all font-medium" value={form.stockQty} onChange={e=>handleQuantityChange(e.target.value)} required min="0" />
+                <label className="block text-xs font-semibold text-gray-600 mb-1">Quantity</label>
+                <input type="number" className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all font-medium" value={form.stockQty} onChange={e=>handleQuantityChange(e.target.value)} min="0" />
               </div>
 
               <div>

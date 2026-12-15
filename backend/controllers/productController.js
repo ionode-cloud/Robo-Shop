@@ -136,6 +136,26 @@ const createProduct = async (req, res) => {
     if (!validateProductUrls(payload)) {
       return res.status(400).json({ success: false, message: 'Invalid media URL provided' });
     }
+
+    // Apply safe defaults so admins can create products even with minimal/partial fields
+    payload.name = asCleanString(payload.name, 200) || 'Untitled Product';
+    payload.category = asCleanString(payload.category, 80) || 'General';
+    payload.price = Math.max(0, Number(payload.price) || 0);
+    payload.oldPrice =
+      payload.oldPrice !== undefined && payload.oldPrice !== null && payload.oldPrice !== ''
+        ? Math.max(0, Number(payload.oldPrice) || 0)
+        : null;
+    payload.discount = Math.min(100, Math.max(0, Number(payload.discount) || 0));
+    payload.stockQty =
+      payload.stockQty !== undefined && payload.stockQty !== null && payload.stockQty !== ''
+        ? Math.max(0, Number(payload.stockQty) || 0)
+        : 100;
+    payload.stock =
+      payload.stockQty === 0 ? 'Out of Stock' : payload.stockQty <= 5 ? 'Limited' : 'In Stock';
+    payload.badgeColor = ['red', 'blue', 'green'].includes(payload.badgeColor)
+      ? payload.badgeColor
+      : 'blue';
+
     const product = await Product.create(payload);
     emitUpdate('products_update', { action: 'create', productId: product._id });
     res.status(201).json({ success: true, product });

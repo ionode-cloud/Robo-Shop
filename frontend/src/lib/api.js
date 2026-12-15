@@ -25,7 +25,41 @@ const api = axios.create({
 const CSRF_MUTATING_METHODS = new Set(['post', 'put', 'patch', 'delete']);
 let cachedCsrfToken = null;
 let csrfFetchPromise = null;
-let refreshPromise = null;
+let refreshPromises = { user: null, admin: null };
+let adminSessionReadyPromise = Promise.resolve(true);
+
+export const setAdminSessionReadyPromise = (promise) => {
+  adminSessionReadyPromise = Promise.resolve(promise).catch(() => false);
+};
+
+export const waitForAdminSessionReady = () => adminSessionReadyPromise;
+
+export const refreshAuthSession = async (scope = 'user') => {
+  const normalizedScope = scope === 'admin' ? 'admin' : 'user';
+  if (!refreshPromises[normalizedScope]) {
+    const csrf = readCsrfCookie() || cachedCsrfToken || (await ensureCsrfToken());
+    refreshPromises[normalizedScope] = axios
+      .post(
+        `${baseURL}/auth/refresh`,
+        { scope: normalizedScope },
+        {
+          withCredentials: true,
+          headers: {
+            'X-Auth-Scope': normalizedScope,
+            ...(csrf ? { 'X-CSRF-Token': csrf } : {}),
+          },
+        }
+      )
+      .then((res) => {
+        if (res?.data?.csrfToken) setCsrfToken(res.data.csrfToken);
+        return res.data;
+      })
+      .finally(() => {
+        refreshPromises[normalizedScope] = null;
+      });
+  }
+  return refreshPromises[normalizedScope];
+};
 
 export const setCsrfToken = (token) => {
   if (typeof token === 'string' && token.length >= 32) {
@@ -143,30 +177,7 @@ api.interceptors.response.use(
           : 'user';
 
       try {
-        if (!refreshPromise) {
-          const csrf = readCsrfCookie() || cachedCsrfToken || (await ensureCsrfToken());
-          refreshPromise = axios
-            .post(
-              `${baseURL}/auth/refresh`,
-              { scope },
-              {
-                withCredentials: true,
-                headers: {
-                  'X-Auth-Scope': scope,
-                  ...(csrf ? { 'X-CSRF-Token': csrf } : {}),
-                },
-              }
-            )
-            .then((res) => {
-              if (res?.data?.csrfToken) setCsrfToken(res.data.csrfToken);
-              return true;
-            })
-            .finally(() => {
-              refreshPromise = null;
-            });
-        }
-
-        await refreshPromise;
+        await refreshAuthSession(scope);
         const freshCsrf = readCsrfCookie() || cachedCsrfToken;
         if (freshCsrf && originalRequest.headers) {
           originalRequest.headers['X-CSRF-Token'] = freshCsrf;

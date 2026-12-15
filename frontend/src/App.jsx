@@ -4,7 +4,7 @@ import { store } from './store/index';
 import React, { useState, Suspense, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FiCheck, FiAlertTriangle } from 'react-icons/fi';
-import api, { setCsrfToken } from './lib/api';
+import api, { setCsrfToken, refreshAuthSession, setAdminSessionReadyPromise } from './lib/api';
 import { loadUserSessionOnAppInit } from './lib/authSession';
 
 /* ── Scroll To Top On Navigation ── */
@@ -219,12 +219,8 @@ function App() {
             }
             if (data?.canRefresh) {
               if (data.csrfToken) setCsrfToken(data.csrfToken);
-              const refreshRes = await api.post(
-                '/auth/refresh',
-                { scope: 'admin' },
-                { headers: { 'X-Auth-Scope': 'admin' } }
-              );
-              return refreshRes?.data?.user?.role === 'admin' ? refreshRes.data.user : null;
+              const refreshData = await refreshAuthSession('admin');
+              return refreshData?.user?.role === 'admin' ? refreshData.user : null;
             }
             return null;
           })
@@ -234,15 +230,18 @@ function App() {
           });
       }
 
-      startupAdminVerifyPromise.then((verifiedAdmin) => {
+      const verifiedCheckPromise = startupAdminVerifyPromise.then((verifiedAdmin) => {
         if (verifiedAdmin) {
           localStorage.setItem('admin_user', JSON.stringify(verifiedAdmin));
           setAdminAuth({ user: verifiedAdmin });
+          return true;
         } else {
           localStorage.removeItem('admin_user');
           setAdminAuth(null);
+          return false;
         }
       });
+      setAdminSessionReadyPromise(verifiedCheckPromise);
     }
 
     const userCached = localStorage.getItem('user_profile');
@@ -256,12 +255,8 @@ function App() {
             }
             if (data?.canRefresh) {
               if (data.csrfToken) setCsrfToken(data.csrfToken);
-              const refreshRes = await api.post(
-                '/auth/refresh',
-                { scope: 'user' },
-                { headers: { 'X-Auth-Scope': 'user' } }
-              );
-              return refreshRes?.data?.user || null;
+              const refreshData = await refreshAuthSession('user');
+              return refreshData?.user || null;
             }
             return null;
           })
