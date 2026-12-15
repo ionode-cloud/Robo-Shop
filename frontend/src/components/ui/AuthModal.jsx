@@ -55,6 +55,39 @@ function InputField({ id, label, icon: Icon, type = 'text', placeholder, value, 
 
 let gsiInitializedClientId = null;
 let latestGsiCredentialHandler = null;
+let gsiScriptPromise = null;
+
+const ensureGoogleGsiScript = () => {
+  if (typeof window === 'undefined') return Promise.resolve(false);
+  if (window.google?.accounts?.id) return Promise.resolve(true);
+  if (gsiScriptPromise) return gsiScriptPromise;
+
+  gsiScriptPromise = new Promise((resolve) => {
+    const existing = document.querySelector('script[src="https://accounts.google.com/gsi/client"]');
+    if (existing) {
+      existing.addEventListener('load', () => resolve(Boolean(window.google?.accounts?.id)), { once: true });
+      existing.addEventListener('error', () => {
+        gsiScriptPromise = null;
+        resolve(false);
+      }, { once: true });
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.defer = true;
+    script.onload = () => resolve(Boolean(window.google?.accounts?.id));
+    script.onerror = () => {
+      script.remove();
+      gsiScriptPromise = null;
+      resolve(false);
+    };
+    document.head.appendChild(script);
+  });
+
+  return gsiScriptPromise;
+};
 
 /* ── Google Button (uses Google Identity Services button with single-init guard) ── */
 function GoogleButton({ onCredential, onError, disabled }) {
@@ -76,6 +109,7 @@ function GoogleButton({ onCredential, onError, disabled }) {
     let cancelled = false;
     let attempts = 0;
     let intervalId = null;
+    let rafId = null;
 
     const initGsiButton = () => {
       if (cancelled || !containerRef.current) return false;
@@ -116,22 +150,25 @@ function GoogleButton({ onCredential, onError, disabled }) {
       }
     };
 
-    const rafId = window.requestAnimationFrame(() => {
-      if (cancelled) return;
-      if (!initGsiButton()) {
-        intervalId = setInterval(() => {
-          attempts += 1;
-          if (initGsiButton() || attempts >= 40) {
-            clearInterval(intervalId);
-            intervalId = null;
-          }
-        }, 150);
-      }
+    ensureGoogleGsiScript().then((loaded) => {
+      if (cancelled || !loaded) return;
+      rafId = window.requestAnimationFrame(() => {
+        if (cancelled) return;
+        if (!initGsiButton()) {
+          intervalId = setInterval(() => {
+            attempts += 1;
+            if (initGsiButton() || attempts >= 40) {
+              clearInterval(intervalId);
+              intervalId = null;
+            }
+          }, 150);
+        }
+      });
     });
 
     return () => {
       cancelled = true;
-      window.cancelAnimationFrame(rafId);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
       if (intervalId) clearInterval(intervalId);
     };
   }, []);

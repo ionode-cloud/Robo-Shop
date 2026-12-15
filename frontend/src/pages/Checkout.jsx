@@ -8,7 +8,7 @@ import {
   FiLoader, FiShield, FiTruck, FiPackage, FiAlertCircle, FiClock
 } from 'react-icons/fi';
 import { selectCartItems, selectCartSubtotal, selectCartDiscount, selectCoupon, clearCart } from '../store/cartSlice';
-import api, { getMediaUrl } from '../lib/api';
+import api, { getMediaUrl, ensureCsrfToken } from '../lib/api';
 import { getSocket } from '../lib/socket';
 import { computeExtraFees } from '../utils/extraFees';
 
@@ -930,8 +930,14 @@ export default function Checkout() {
           return;
         }
 
-        // 1. Create Razorpay order on backend
-        const { data: orderRes } = await api.post('/payment/razorpay-order', { amount: total });
+        // Ensure fresh CSRF token is synced before payment verification POST
+        await ensureCsrfToken();
+
+        // 1. Create Razorpay order on backend (server calculates authoritative total)
+        const { data: orderRes } = await api.post('/payment/create-order', {
+          ...payloadBase,
+          upiMode: 'standard',
+        });
         if (!orderRes.success) {
           setPaymentNotice({
             type: 'error',
@@ -952,41 +958,71 @@ export default function Checkout() {
           return;
         }
 
-        const sanitizedPhone = String(selectedAddress.phone || '').replace(/\D/g, '').slice(-10);
+        const sanitizedPhone = String(resolvedMobile).replace(/\D/g, '').slice(-10);
 
-        // 3. Open Razorpay Popup with 3-minute timeout
+        // Prioritize native UPI first (Razorpay shows UPI QR on desktop and UPI Intent apps on mobile)
+        // while keeping Cards, Netbanking, Wallet & Pay Later intact. If Dashboard Custom Config ID is set, defer to it cleanly.
+        const checkoutDisplayConfig = {
+          display: {
+            sequence: ['upi', 'card', 'netbanking', 'wallet', 'paylater'],
+            preferences: {
+              show_default_blocks: true,
+            },
+          },
+        };
+
+        // 3. Open Official Razorpay Standard Checkout Modal
         const options = {
           key: orderRes.key_id,
           amount: orderRes.amount,
           currency: orderRes.currency,
           name: 'ComponentsDukan',
-          description: 'Autonomous Store Order Payment',
+          description: 'ComponentsDukan Order Payment',
           order_id: orderRes.orderId,
           timeout: PAYMENT_TIMEOUT_SECONDS,
+          ...(orderRes.checkoutConfigId
+            ? { checkout_config_id: orderRes.checkoutConfigId }
+            : { config: checkoutDisplayConfig }),
+          retry: {
+            enabled: true,
+            max_count: 3,
+          },
           handler: async function (response) {
             paymentSettledRef.current = true;
             clearPaymentTimer();
-            closeRazorpayModal();
+            rzpInstanceRef.current = null;
+            if (typeof document !== 'undefined') {
+              document.body.style.overflow = '';
+            }
             try {
-              // Verify Signature
-              await api.post('/payment/verify-payment', response);
-
-              // Place order on backend as Paid
-              const finalPayload = {
+              // Verify HMAC SHA256 signature + CAPTURED status & idempotently create Order
+              const { data: verifyRes } = await api.post('/payment/verify', {
+                ...response,
                 ...payloadBase,
-                paymentMethod: 'Razorpay',
-                paymentStatus: 'Paid',
-                razorpayOrderId: response.razorpay_order_id,
-                razorpayPaymentId: response.razorpay_payment_id,
-                razorpaySignature: response.razorpay_signature,
-              };
+              });
 
-              const { data } = await api.post('/orders', finalPayload);
-              const resOrder = data.order;
+              if (verifyRes?.status === 'CAPTURED' && verifyRes?.order) {
+                const resOrder = verifyRes.order;
+                setOrderId(resOrder?.orderNumber || `RoBo-IND-${resOrder?._id?.slice(-6).toUpperCase()}`);
+                dispatch(clearCart());
+                setOrderDone(true);
+                return;
+              }
 
-              setOrderId(resOrder?.orderNumber || `RoBo-IND-${resOrder?._id?.slice(-6).toUpperCase()}`);
-              dispatch(clearCart());
-              setOrderDone(true);
+              // Fallback status reconciliation if gateway is awaiting capture confirmation
+              const { data: statusRes } = await api.get(`/payment/status/${encodeURIComponent(orderRes.orderId)}`);
+              if (statusRes?.paid && statusRes?.order) {
+                const resOrder = statusRes.order;
+                setOrderId(resOrder?.orderNumber || `RoBo-IND-${resOrder?._id?.slice(-6).toUpperCase()}`);
+                dispatch(clearCart());
+                setOrderDone(true);
+              } else {
+                setPaymentNotice({
+                  type: 'warning',
+                  text: verifyRes?.message || 'Payment is awaiting bank capture confirmation. Please check My Orders shortly.'
+                });
+                scrollToPaymentSection();
+              }
             } catch (vErr) {
               setPaymentNotice({
                 type: 'error',
@@ -998,8 +1034,8 @@ export default function Checkout() {
             }
           },
           prefill: {
-            name: selectedAddress.name,
-            contact: sanitizedPhone || selectedAddress.phone,
+            name: resolvedFullName,
+            contact: sanitizedPhone.length === 10 ? `+91${sanitizedPhone}` : resolvedMobile,
             email: (user && user.email) ? user.email : 'customer@componentsdukan.com'
           },
           theme: {
@@ -1445,7 +1481,7 @@ export default function Checkout() {
 
                   <div className="hidden lg:flex items-center">
                     <button
-                      onClick={handlePlaceOrder}
+                      onClick={() => handlePlaceOrder()}
                       disabled={placing || !isAddressReady}
                       className="flex items-center justify-center gap-2 bg-[#005274] hover:bg-[#00415c] disabled:bg-[#005274]/40 disabled:cursor-not-allowed text-white font-bold text-sm px-10 py-3.5 rounded-lg transition uppercase tracking-wide w-full sm:w-auto"
                     >
@@ -1566,7 +1602,7 @@ export default function Checkout() {
                     </span>
                     <div className="min-w-0">
                       <p className="text-xs font-bold text-gray-900 truncate">Razorpay Online Payment</p>
-                      <p className="text-[10px] text-gray-500 truncate">UPI, Cards, NetBanking &amp; Wallets</p>
+                      <p className="text-[10px] text-gray-500 truncate">UPI, QR, Cards, NetBanking &amp; Wallets</p>
                     </div>
                   </div>
                   {paymentMode === 'Razorpay' && (
@@ -1640,7 +1676,7 @@ export default function Checkout() {
               </span>
               <span className="text-[10px] text-gray-500 truncate leading-tight">
                 {paymentMode === 'Razorpay'
-                  ? 'UPI, Cards, NetBanking'
+                  ? 'UPI, QR, Cards, NetBanking'
                   : codOnlyFeeTotal > 0
                     ? `Cash (+₹${codOnlyFeeTotal} COD Fee)`
                     : 'Use cash on delivery'}

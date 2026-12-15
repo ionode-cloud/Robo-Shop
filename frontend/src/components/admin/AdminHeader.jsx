@@ -93,9 +93,11 @@ export default function AdminHeader({ title, user: userProp, onLogout }) {
     api.post('/auth/logout', { scope: 'admin' }).catch(() => {});
     localStorage.removeItem('admin_token');
     localStorage.removeItem('admin_user');
-    window.dispatchEvent(new Event('adminLogin'));
-    if (onLogout) onLogout();
-    navigate('/admin/login');
+    navigate('/', { replace: true });
+    setTimeout(() => {
+      window.dispatchEvent(new Event('adminLogin'));
+      if (onLogout) onLogout();
+    }, 0);
   };
 
   const initial = user?.fullName?.[0]?.toUpperCase() || 'C';

@@ -1,7 +1,7 @@
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Provider } from 'react-redux';
 import { store } from './store/index';
-import React, { useState, Suspense, useEffect } from 'react';
+import React, { useState, Suspense, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FiCheck, FiAlertTriangle } from 'react-icons/fi';
 import api, { setCsrfToken } from './lib/api';
@@ -99,11 +99,41 @@ function LoadingFallback() {
 }
 
 /* ════════════════════════════════════
-   Auto-open login modal for /admin/login
+   Auto-open login modal once for /admin/login
 ════════════════════════════════════ */
 function AdminLoginRedirect({ onAuthOpen, children }) {
-  useEffect(() => { onAuthOpen('login'); }, [onAuthOpen]);
+  const hasOpenedRef = useRef(false);
+  useEffect(() => {
+    if (!hasOpenedRef.current) {
+      hasOpenedRef.current = true;
+      onAuthOpen('login');
+    }
+  }, [onAuthOpen]);
   return children;
+}
+
+/* ════════════════════════════════════
+   Store Auth Modal wrapper (navigates home if closed on /admin/login)
+════════════════════════════════════ */
+function StoreAuthModal({ authModal, onClose }) {
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  const handleClose = () => {
+    onClose();
+    if (location.pathname === '/admin/login') {
+      navigate('/', { replace: true });
+    }
+  };
+
+  return (
+    <AuthModal
+      isOpen={authModal.open}
+      onClose={handleClose}
+      defaultTab={authModal.tab}
+      redirectTo={authModal.redirectTo}
+    />
+  );
 }
 
 /* ════════════════════════════════════
@@ -120,8 +150,8 @@ function App() {
 
   /* — Store auth modal — */
   const [authModal, setAuthModal] = useState({ open: false, tab: 'login', redirectTo: null });
-  const openAuth  = (tab = 'login', redirectTo = null) => setAuthModal({ open: true, tab, redirectTo });
-  const closeAuth = () => setAuthModal(prev => ({ ...prev, open: false, redirectTo: null }));
+  const openAuth  = useCallback((tab = 'login', redirectTo = null) => setAuthModal({ open: true, tab, redirectTo }), []);
+  const closeAuth = useCallback(() => setAuthModal(prev => ({ ...prev, open: false, redirectTo: null })), []);
 
   const [globalAlert, setGlobalAlert] = useState({ open: false, type: 'success', message: '' });
 
@@ -156,7 +186,7 @@ function App() {
     return () => {
       window.removeEventListener('openAuthModal', handleTriggerAuth);
     };
-  }, []);
+  }, [openAuth]);
 
   /* — Admin session (UI metadata verified via HttpOnly cookie with backend) — */
   const [adminAuth, setAdminAuth] = useState(() => {
@@ -315,12 +345,7 @@ function App() {
           </AnimatePresence>
 
           {/* ── Global Store Auth Modal ── */}
-          <AuthModal
-            isOpen={authModal.open}
-            onClose={closeAuth}
-            defaultTab={authModal.tab}
-            redirectTo={authModal.redirectTo}
-          />
+          <StoreAuthModal authModal={authModal} onClose={closeAuth} />
 
           {/* ── Back to Top Button ── */}
           <BackToTop />

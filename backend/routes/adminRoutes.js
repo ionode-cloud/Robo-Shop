@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const {
   getAllUsers, getUser, toggleUser, getDashboardStats, getRevenueStats,
-  getAllAdmins, createAdmin, updateAdmin, deleteAdmin, deleteUser
+  getBillsFromFile, getAllAdmins, createAdmin, updateAdmin, deleteAdmin, deleteUser
 } = require('../controllers/userController');
 const { protect } = require('../middleware/authMiddleware');
 const { adminOnly } = require('../middleware/adminMiddleware');
@@ -11,6 +11,7 @@ router.use(protect, adminOnly); // All routes below require admin
 
 router.get('/stats', getDashboardStats);
 router.get('/revenue', getRevenueStats);
+router.get('/bills', getBillsFromFile);
 router.get('/users', getAllUsers);
 router.get('/users/:id', getUser);
 router.patch('/users/:id/toggle', toggleUser);

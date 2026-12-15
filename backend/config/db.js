@@ -12,6 +12,18 @@ const connectDB = async () => {
       socketTimeoutMS: 45000,
     });
     console.log(`✅ MongoDB Connected: ${conn.connection.host}`);
+    try {
+      const Payment = require('../models/Payment');
+      await Payment.migrateIndexes();
+    } catch (migrationErr) {
+      console.error('⚠️ Payment index migration warning:', migrationErr.message);
+    }
+    try {
+      const { syncAllBillsFromDatabase } = require('../utils/billStore');
+      await syncAllBillsFromDatabase();
+    } catch (billSyncErr) {
+      console.warn('⚠️ Initial bill.json sync warning:', billSyncErr.message);
+    }
   } catch (error) {
     console.error('❌ MongoDB Connection Error: Unable to connect to configured database.');
     if (process.env.NODE_ENV !== 'production') {

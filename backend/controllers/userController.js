@@ -425,12 +425,29 @@ const getRevenueStats = async (req, res) => {
   }
 };
 
+/* ── GET /api/admin/bills (Admin — Read bills from backend/bill.json) ── */
+const getBillsFromFile = async (req, res) => {
+  try {
+    const { readBillsStore } = require('../utils/billStore');
+    const store = await readBillsStore();
+    res.status(200).json({
+      success: true,
+      updatedAt: store.updatedAt,
+      totalBills: store.totalBills,
+      bills: store.bills,
+    });
+  } catch {
+    res.status(500).json({ success: false, message: 'Failed to read bills store.' });
+  }
+};
+
 module.exports = {
   getAllUsers,
   getUser,
   toggleUser,
   getDashboardStats,
   getRevenueStats,
+  getBillsFromFile,
   getAllAdmins,
   createAdmin,
   updateAdmin,
