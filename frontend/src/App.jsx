@@ -275,6 +275,10 @@ function App() {
         if (verifiedUser) {
           localStorage.setItem('user_profile', JSON.stringify(verifiedUser));
           window.dispatchEvent(new Event('userProfileUpdate'));
+          if (verifiedUser.role === 'admin') {
+            localStorage.setItem('admin_user', JSON.stringify(verifiedUser));
+            setAdminAuth({ user: verifiedUser });
+          }
         } else {
           localStorage.removeItem('user_profile');
           window.dispatchEvent(new Event('userLogin'));

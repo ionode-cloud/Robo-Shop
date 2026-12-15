@@ -20,8 +20,10 @@ const extractAuthToken = (req) => {
     String(req.originalUrl || '').startsWith('/api/auth/admin');
 
   if (isAdminRoute) {
-    if (cookies[COOKIE_NAMES.adminAccess]) {
-      return { token: cookies[COOKIE_NAMES.adminAccess], source: 'cookie' };
+    // Prefer dedicated admin access cookie, or allow user cookie only if live DB check in adminOnly confirms role === 'admin'
+    const adminCandidate = cookies[COOKIE_NAMES.adminAccess] || cookies[COOKIE_NAMES.userAccess] || null;
+    if (adminCandidate) {
+      return { token: adminCandidate, source: 'cookie' };
     }
     return { token: null, source: null };
   }

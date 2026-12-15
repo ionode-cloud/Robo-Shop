@@ -250,7 +250,13 @@ const createAdmin = async (req, res) => {
 
     const existing = await User.findOne({ email: cleanEmail });
     if (existing) {
-      return res.status(400).json({ success: false, message: 'Email already in use' });
+      return res.status(400).json({
+        success: false,
+        message:
+          existing.role === 'admin'
+            ? 'An admin account with this email already exists'
+            : 'Email already registered as a user. Promote them to Admin from the Users tab.',
+      });
     }
 
     const admin = await User.create({
@@ -334,6 +340,49 @@ const deleteAdmin = async (req, res) => {
     await User.findByIdAndDelete(req.params.id);
     emitUpdate('admins_update', { action: 'delete', adminId: req.params.id });
     res.status(200).json({ success: true, message: 'Admin deleted successfully' });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/* ── PATCH /api/admin/users/:id/role (Admin — Promote or Demote Registered User) ── */
+const updateUserRole = async (req, res) => {
+  try {
+    if (!isValidObjectId(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid user ID' });
+    }
+    const nextRole = req.body?.role === 'admin' ? 'admin' : req.body?.role === 'user' ? 'user' : null;
+    if (!nextRole) {
+      return res.status(400).json({ success: false, message: 'Role must be either "admin" or "user"' });
+    }
+
+    const user = await User.findById(req.params.id);
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+
+    if (user._id.toString() === req.user._id.toString()) {
+      return res.status(400).json({ success: false, message: 'You cannot change your own role' });
+    }
+
+    user.role = nextRole;
+    if (nextRole === 'admin') {
+      user.isActive = true;
+    } else {
+      // Immediately revoke existing admin sessions when demoting back to normal user
+      user.tokenVersion = (user.tokenVersion || 0) + 1;
+      user.refreshTokens = [];
+    }
+
+    await user.save();
+    emitUpdate('users_update', { action: 'role_change', userId: user._id, role: user.role });
+    emitUpdate('admins_update', { action: 'role_change', userId: user._id, role: user.role });
+
+    res.status(200).json({
+      success: true,
+      user: sanitizeUserPayload(user),
+      message: nextRole === 'admin' ? `${user.fullName} is now an Admin with full panel access.` : `${user.fullName} changed back to User.`,
+    });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
@@ -445,6 +494,7 @@ module.exports = {
   getAllUsers,
   getUser,
   toggleUser,
+  updateUserRole,
   getDashboardStats,
   getRevenueStats,
   getBillsFromFile,

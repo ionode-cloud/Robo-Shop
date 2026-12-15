@@ -89,7 +89,7 @@ const ensureGoogleGsiScript = () => {
   return gsiScriptPromise;
 };
 
-/* ── Google Button (uses Google Identity Services button with single-init guard) ── */
+/* ── Google Button (supports GSI button + cross-browser OAuth2 popup fallback) ── */
 function GoogleButton({ onCredential, onError, disabled }) {
   const containerRef = useRef(null);
   const onCredentialRef = useRef(onCredential);
@@ -102,6 +102,52 @@ function GoogleButton({ onCredential, onError, disabled }) {
     latestGsiCredentialHandler = (response) => onCredentialRef.current?.(response);
   }, [onCredential, onError]);
 
+  const startOAuth2PopupLogin = () => {
+    const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+    if (!clientId || clientId === 'YOUR_GOOGLE_CLIENT_ID') {
+      onErrorRef.current?.('Google Client ID is not configured.');
+      return;
+    }
+
+    const oauth2 = window.google?.accounts?.oauth2;
+    if (!oauth2 || typeof oauth2.initTokenClient !== 'function') {
+      onErrorRef.current?.(
+        'Google Sign-In could not load in this browser. Please allow accounts.google.com or sign in with email & password.'
+      );
+      return;
+    }
+
+    try {
+      const tokenClient = oauth2.initTokenClient({
+        client_id: clientId,
+        scope: 'openid email profile',
+        callback: (tokenResponse) => {
+          if (tokenResponse?.error) {
+            onErrorRef.current?.(tokenResponse.error_description || 'Google login was cancelled or blocked.');
+            return;
+          }
+          if (tokenResponse?.access_token) {
+            onCredentialRef.current?.({ accessToken: tokenResponse.access_token });
+          } else {
+            onErrorRef.current?.('Failed to retrieve Google access token.');
+          }
+        },
+        error_callback: (err) => {
+          const type = err?.type || '';
+          if (type === 'popup_closed') return;
+          onErrorRef.current?.(
+            type === 'popup_failed_to_open'
+              ? 'Popup was blocked by your browser. Please allow popups for this site and try again.'
+              : 'Google Sign-In failed in this browser. Please try again or use email login.'
+          );
+        },
+      });
+      tokenClient.requestAccessToken({ prompt: 'select_account' });
+    } catch {
+      onErrorRef.current?.('Google popup login failed to start.');
+    }
+  };
+
   useEffect(() => {
     const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
     if (!clientId || clientId === 'YOUR_GOOGLE_CLIENT_ID') return undefined;
@@ -110,6 +156,7 @@ function GoogleButton({ onCredential, onError, disabled }) {
     let attempts = 0;
     let intervalId = null;
     let rafId = null;
+    let healthCheckId = null;
 
     const initGsiButton = () => {
       if (cancelled || !containerRef.current) return false;
@@ -123,8 +170,9 @@ function GoogleButton({ onCredential, onError, disabled }) {
           googleId.initialize({
             client_id: clientId,
             callback: (response) => latestGsiCredentialHandler?.(response),
-            use_fedcm_for_prompt: false,
-            use_fedcm_for_button: false,
+            ux_mode: 'popup',
+            use_fedcm_for_prompt: true,
+            use_fedcm_for_button: true,
           });
           gsiInitializedClientId = clientId;
         }
@@ -141,11 +189,20 @@ function GoogleButton({ onCredential, onError, disabled }) {
           logo_alignment: 'left',
           width: btnWidth,
         });
+
+        // Verify the iframe actually rendered (privacy blockers / 403 origin collapse it)
+        healthCheckId = setTimeout(() => {
+          if (cancelled || !containerRef.current) return;
+          const iframe = containerRef.current.querySelector('iframe');
+          const renderedOk = Boolean(iframe && iframe.offsetHeight > 0);
+          setGsiReady(renderedOk);
+        }, 450);
+
         setGsiReady(true);
         return true;
       } catch (err) {
         console.error('Failed to render Google Sign-In button:', err);
-        onErrorRef.current?.('Failed to initialize Google Sign-In.');
+        setGsiReady(false);
         return true;
       }
     };
@@ -170,25 +227,26 @@ function GoogleButton({ onCredential, onError, disabled }) {
       cancelled = true;
       if (rafId !== null) window.cancelAnimationFrame(rafId);
       if (intervalId) clearInterval(intervalId);
+      if (healthCheckId) clearTimeout(healthCheckId);
     };
   }, []);
 
-  const handleFallbackClick = () => {
-    const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
-    if (!clientId || clientId === 'YOUR_GOOGLE_CLIENT_ID') {
-      onErrorRef.current?.('Google Client ID is not configured.');
+  const handleFallbackClick = async () => {
+    const loaded = await ensureGoogleGsiScript();
+    if (!loaded) {
+      onErrorRef.current?.(
+        'Google Sign-In script was blocked by your browser. Please disable tracker blocking for accounts.google.com or sign in with email.'
+      );
       return;
     }
-    if (!window.google?.accounts?.id) {
-      onErrorRef.current?.('Google Sign-In is still loading, please try again.');
-    }
+    startOAuth2PopupLogin();
   };
 
   return (
-    <div className="relative w-full">
+    <div className="relative w-full space-y-1.5">
       <div
         ref={containerRef}
-        className={`w-full flex justify-center min-h-[42px] ${disabled ? 'opacity-60 pointer-events-none' : ''}`}
+        className={`w-full flex justify-center ${gsiReady ? 'min-h-[42px]' : 'hidden'} ${disabled ? 'opacity-60 pointer-events-none' : ''}`}
       />
       {!gsiReady && (
         <button
@@ -685,14 +743,18 @@ export default function AuthModal({ isOpen, onClose, defaultTab = 'login', redir
   const handleGoogleCredential = async (credentialResponse) => {
     setGoogleError('');
     const credential = credentialResponse?.credential;
-    if (!credential) {
+    const accessToken = credentialResponse?.accessToken;
+    if (!credential && !accessToken) {
       setGoogleError('Failed to get Google credentials.');
       return;
     }
 
     setGoogleLoading(true);
     try {
-      const { data } = await api.post('/auth/google-login', { credential });
+      const { data } = await api.post('/auth/google-login', {
+        ...(credential ? { credential } : {}),
+        ...(accessToken ? { accessToken } : {}),
+      });
 
       if (data.mfaRequired) {
         setGoogleError('This account has two-factor authentication enabled. Please sign in with email/password to enter your 2FA code.');

@@ -41,6 +41,10 @@ const isOriginAllowed = (origin, allowedOrigins = buildAllowedOrigins()) => {
     return true;
   }
 
+  if (process.env.NODE_ENV !== 'production' && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(normalizedOrigin)) {
+    return true;
+  }
+
   return (
     /^https:\/\/([a-z0-9-]+\.)?ionode\.cloud$/.test(normalizedOrigin) ||
     /^https:\/\/([a-z0-9-]+\.)?componentsdukan\.com$/.test(normalizedOrigin)

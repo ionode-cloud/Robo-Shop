@@ -170,6 +170,10 @@ function ProductModal({ product, onClose, onSave, defaultFilter }) {
       // Reassemble main image, gallery, videos, sides, features, and specs before submit
       const updatedForm = {
         ...form,
+        price: Number(form.price) || 0,
+        oldPrice: form.oldPrice !== undefined && form.oldPrice !== '' && form.oldPrice !== null ? Number(form.oldPrice) : null,
+        discount: Number(form.discount) || 0,
+        stockQty: form.stockQty !== undefined ? Number(form.stockQty) : 0,
         features: validFeatures,
         sides: validSides,
         image: images[0] || '',
@@ -307,11 +311,7 @@ function ProductModal({ product, onClose, onSave, defaultFilter }) {
       if (type === 'image') setUploadingImg(true);
       else setUploadingVid(true);
 
-      const { data } = await api.post('/upload', formData, {
-        headers: {
-          'Content-Type': 'multipart/form-data',
-        }
-      });
+      const { data } = await api.post('/upload', formData);
       if (data.success) {
         if (type === 'image') {
           setImages(prev => [...prev, data.url]);

@@ -1,29 +1,43 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { FiSearch, FiPlus, FiEdit2, FiTrash2, FiCheck, FiX, FiLock } from 'react-icons/fi';
+import { FiSearch, FiPlus, FiEdit2, FiTrash2, FiCheck, FiX, FiLock, FiEye, FiEyeOff } from 'react-icons/fi';
 import api from '../../lib/api';
 import { getSocket } from '../../lib/socket';
 import AdminHeader from '../../components/admin/AdminHeader';
 
+// Transient in-memory cache for passwords newly created/updated in this SPA tab only.
+// Never persisted to MongoDB, localStorage, sessionStorage, or returned by any API.
+const sessionPasswordsMap = new Map();
+
 /* ── Add/Edit Admin Modal ── */
 function CredentialsModal({ admin, onClose, onSave }) {
-  const [form, setForm] = useState(admin || { fullName: '', email: '', password: '', mobile: '' });
+  const [form, setForm] = useState(
+    admin ? { ...admin, password: '' } : { fullName: '', email: '', password: '', mobile: '' }
+  );
+  const [showPassword, setShowPassword] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   const save = async (e) => {
     e.preventDefault();
-    setSaving(false);
+    setSaving(true);
     setError('');
     try {
+      let savedAdminId = admin?._id || null;
       if (admin?._id) {
         // Edit
-        await api.put(`/admin/credentials/${admin._id}`, form);
+        const { data } = await api.put(`/admin/credentials/${admin._id}`, form);
+        savedAdminId = data?.admin?._id || admin._id;
       } else {
         // Create new
-        await api.post(`/admin/credentials`, form);
+        const { data } = await api.post(`/admin/credentials`, form);
+        savedAdminId = data?.admin?._id || null;
       }
-      onSave();
+      onSave(
+        savedAdminId && form.password
+          ? { adminId: String(savedAdminId), password: form.password }
+          : null
+      );
     } catch (err) {
       setError(err.response?.data?.message || 'Error saving admin credentials');
     } finally { setSaving(false); }
@@ -91,14 +105,22 @@ function CredentialsModal({ admin, onClose, onSave }) {
             <div className="relative">
               <FiLock className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm" />
               <input
-                className="w-full pl-9 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all"
-                type="password"
-                value={form.password}
+                className="w-full pl-9 pr-10 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all"
+                type={showPassword ? 'text' : 'password'}
+                value={form.password || ''}
                 onChange={e => f('password', e.target.value)}
                 placeholder={admin?._id ? '••••••••' : 'Enter admin password'}
                 required={!admin?._id}
                 minLength="6"
               />
+              <button
+                type="button"
+                onClick={() => setShowPassword(prev => !prev)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-blue-600 transition-colors"
+              >
+                {showPassword ? <FiEyeOff className="text-sm" /> : <FiEye className="text-sm" />}
+              </button>
             </div>
           </div>
 
@@ -123,8 +145,20 @@ export default function AdminCredentials() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [modal, setModal] = useState(null);
+  const [revealedIds, setRevealedIds] = useState({});
+  const [, setCacheVersion] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 50;
+
+  const toggleRowPasswordInfo = (adminRow) => {
+    const id = String(adminRow._id);
+    if (!sessionPasswordsMap.has(id)) {
+      // Existing account password is one-way bcrypt hashed; open Edit modal directly so admin can set & view a new one
+      setModal(adminRow);
+      return;
+    }
+    setRevealedIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
 
   const fetchAdmins = async () => {
     setLoading(true);
@@ -138,14 +172,22 @@ export default function AdminCredentials() {
   useEffect(() => {
     fetchAdmins();
 
+    const clearOnAuthChange = () => {
+      sessionPasswordsMap.clear();
+      setRevealedIds({});
+      setCacheVersion((v) => v + 1);
+    };
+
     // Connect socket and listen for live updates
     const socket = getSocket();
     socket.on('admins_update', () => {
       fetchAdmins();
     });
+    window.addEventListener('adminLogin', clearOnAuthChange);
 
     return () => {
       socket.off('admins_update');
+      window.removeEventListener('adminLogin', clearOnAuthChange);
     };
   }, []);
 
@@ -227,8 +269,37 @@ export default function AdminCredentials() {
                           {a.role}
                         </span>
                       </td>
-                      <td className="px-5 py-3 font-mono text-sm text-gray-600 font-semibold">
-                        ••••••••
+                      <td className="px-5 py-3">
+                        <div className="flex items-center gap-2">
+                          {revealedIds[a._id] && sessionPasswordsMap.has(String(a._id)) ? (
+                            <span className="font-mono text-xs text-gray-800 font-semibold select-all">
+                              {sessionPasswordsMap.get(String(a._id))}
+                            </span>
+                          ) : (
+                            <span className="font-mono text-sm text-gray-600 font-semibold">••••••••</span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => toggleRowPasswordInfo(a)}
+                            aria-label={
+                              revealedIds[a._id] && sessionPasswordsMap.has(String(a._id))
+                                ? 'Hide password'
+                                : 'Show or set password'
+                            }
+                            title={
+                              sessionPasswordsMap.has(String(a._id))
+                                ? (revealedIds[a._id] ? 'Hide password' : 'Show password')
+                                : 'Existing password is hashed — click to set a new password'
+                            }
+                            className="w-7 h-7 rounded-lg bg-gray-100 text-gray-500 flex items-center justify-center hover:bg-gray-200 hover:text-gray-700 transition-colors shrink-0"
+                          >
+                            {revealedIds[a._id] && sessionPasswordsMap.has(String(a._id)) ? (
+                              <FiEyeOff className="text-xs" />
+                            ) : (
+                              <FiEye className="text-xs" />
+                            )}
+                          </button>
+                        </div>
                       </td>
                       <td className="px-5 py-3 text-gray-400 text-xs">
                         {new Date(a.createdAt).toLocaleDateString('en-IN')}
@@ -318,7 +389,15 @@ export default function AdminCredentials() {
         <CredentialsModal
           admin={modal === 'add' ? null : modal}
           onClose={() => setModal(null)}
-          onSave={() => { setModal(null); fetchAdmins(); }}
+          onSave={(savedInfo) => {
+            if (savedInfo?.adminId && savedInfo?.password) {
+              sessionPasswordsMap.set(String(savedInfo.adminId), savedInfo.password);
+              setRevealedIds((prev) => ({ ...prev, [savedInfo.adminId]: true }));
+              setCacheVersion((v) => v + 1);
+            }
+            setModal(null);
+            fetchAdmins();
+          }}
         />
       )}
     </div>

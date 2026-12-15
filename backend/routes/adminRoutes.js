@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const {
-  getAllUsers, getUser, toggleUser, getDashboardStats, getRevenueStats,
+  getAllUsers, getUser, toggleUser, updateUserRole, getDashboardStats, getRevenueStats,
   getBillsFromFile, getAllAdmins, createAdmin, updateAdmin, deleteAdmin, deleteUser
 } = require('../controllers/userController');
 const { protect } = require('../middleware/authMiddleware');
@@ -15,6 +15,7 @@ router.get('/bills', getBillsFromFile);
 router.get('/users', getAllUsers);
 router.get('/users/:id', getUser);
 router.patch('/users/:id/toggle', toggleUser);
+router.patch('/users/:id/role', updateUserRole);
 router.delete('/users/:id', deleteUser);
 
 // Admin Credentials management

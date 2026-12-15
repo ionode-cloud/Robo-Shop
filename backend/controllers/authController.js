@@ -385,7 +385,9 @@ const refreshSession = async (req, res) => {
     const cookies = req.cookies || {};
     const useAdmin = scopeHint === 'admin' || (!cookies[COOKIE_NAMES.userRefresh] && Boolean(cookies[COOKIE_NAMES.adminRefresh]));
     const scope = useAdmin ? 'admin' : 'user';
-    const rawRefresh = useAdmin ? cookies[COOKIE_NAMES.adminRefresh] : cookies[COOKIE_NAMES.userRefresh];
+    const rawRefresh = useAdmin
+      ? (cookies[COOKIE_NAMES.adminRefresh] || cookies[COOKIE_NAMES.userRefresh])
+      : cookies[COOKIE_NAMES.userRefresh];
 
     if (!rawRefresh) {
       return res.status(401).json({ success: false, message: 'No refresh token provided' });
@@ -510,7 +512,10 @@ const getSessionStatus = async (req, res) => {
     }
 
     const cookies = req.cookies || {};
-    const rawRefresh = scope === 'admin' ? cookies[COOKIE_NAMES.adminRefresh] : cookies[COOKIE_NAMES.userRefresh];
+    const rawRefresh =
+      scope === 'admin'
+        ? (cookies[COOKIE_NAMES.adminRefresh] || cookies[COOKIE_NAMES.userRefresh])
+        : cookies[COOKIE_NAMES.userRefresh];
     if (rawRefresh) {
       try {
         const decoded = jwt.verify(rawRefresh, process.env.JWT_REFRESH_SECRET || process.env.JWT_SECRET);

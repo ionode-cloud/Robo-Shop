@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { FiSearch, FiTrash2 } from 'react-icons/fi';
+import { FiSearch, FiTrash2, FiShield } from 'react-icons/fi';
 import api from '../../lib/api';
 import { getSocket } from '../../lib/socket';
 import AdminHeader from '../../components/admin/AdminHeader';
@@ -10,7 +10,18 @@ export default function AdminUsers() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
+  const [roleBusyId, setRoleBusyId] = useState(null);
   const itemsPerPage = 50;
+
+  const currentAdminId = (() => {
+    try {
+      const raw = localStorage.getItem('admin_user');
+      const parsed = raw ? JSON.parse(raw) : null;
+      return parsed?._id || parsed?.id || null;
+    } catch {
+      return null;
+    }
+  })();
 
   const fetchUsers = async (q = '') => {
     setLoading(true);
@@ -37,6 +48,25 @@ export default function AdminUsers() {
   }, [search]);
 
   useEffect(() => { setCurrentPage(1); }, [search]);
+
+  const toggleRole = async (targetUser) => {
+    const nextRole = targetUser.role === 'admin' ? 'user' : 'admin';
+    const actionText =
+      nextRole === 'admin'
+        ? `Promote "${targetUser.fullName}" (${targetUser.email}) to Admin with full Admin Panel & product management access?`
+        : `Remove Admin access for "${targetUser.fullName}" (${targetUser.email})?`;
+    if (!window.confirm(actionText)) return;
+
+    setRoleBusyId(targetUser._id);
+    try {
+      await api.patch(`/admin/users/${targetUser._id}/role`, { role: nextRole });
+      await fetchUsers(search);
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to update user role');
+    } finally {
+      setRoleBusyId(null);
+    }
+  };
 
   const removeUser = async (id) => {
     if (!window.confirm('Are you sure you want to permanently delete this user? This action cannot be undone.')) {
@@ -114,10 +144,29 @@ export default function AdminUsers() {
                       </td>
                       <td className="px-4 py-3 text-gray-400 text-xs">{new Date(u.createdAt).toLocaleDateString('en-IN')}</td>
                       <td className="px-4 py-3">
-                        <button onClick={()=>removeUser(u._id)} title="Delete User"
-                          className="w-8 h-8 rounded-lg flex items-center justify-center bg-red-50 text-red-500 hover:bg-red-100 transition-colors">
-                          <FiTrash2 className="text-sm"/>
-                        </button>
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={() => toggleRole(u)}
+                            disabled={roleBusyId === u._id || (currentAdminId && String(currentAdminId) === String(u._id))}
+                            title={u.role === 'admin' ? 'Remove Admin access' : 'Make Admin (full panel access)'}
+                            className={`px-2.5 h-8 rounded-lg flex items-center gap-1 text-xs font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+                              u.role === 'admin'
+                                ? 'bg-amber-50 text-amber-700 hover:bg-amber-100'
+                                : 'bg-blue-50 text-blue-700 hover:bg-blue-100'
+                            }`}
+                          >
+                            <FiShield className="text-xs" />
+                            <span>{u.role === 'admin' ? 'Admin' : 'Make Admin'}</span>
+                          </button>
+                          <button
+                            onClick={() => removeUser(u._id)}
+                            disabled={u.role === 'admin'}
+                            title={u.role === 'admin' ? 'Remove Admin role first before deleting' : 'Delete User'}
+                            className="w-8 h-8 rounded-lg flex items-center justify-center bg-red-50 text-red-500 hover:bg-red-100 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                          >
+                            <FiTrash2 className="text-sm"/>
+                          </button>
+                        </div>
                       </td>
                     </motion.tr>
                   ))}

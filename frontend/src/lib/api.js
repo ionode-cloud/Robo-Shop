@@ -39,13 +39,15 @@ const readCsrfCookie = () => {
   return match ? decodeURIComponent(match[1]) : null;
 };
 
-export const ensureCsrfToken = async () => {
-  const fromCookie = readCsrfCookie();
-  if (fromCookie) {
-    cachedCsrfToken = fromCookie;
-    return fromCookie;
+export const ensureCsrfToken = async (forceRefresh = false) => {
+  if (!forceRefresh) {
+    const fromCookie = readCsrfCookie();
+    if (fromCookie) {
+      cachedCsrfToken = fromCookie;
+      return fromCookie;
+    }
+    if (cachedCsrfToken) return cachedCsrfToken;
   }
-  if (cachedCsrfToken) return cachedCsrfToken;
 
   if (!csrfFetchPromise) {
     csrfFetchPromise = axios
@@ -113,6 +115,20 @@ api.interceptors.response.use(
     const originalRequest = error?.config;
     const status = error?.response?.status;
     const reqUrl = String(originalRequest?.url || '');
+
+    if (
+      status === 403 &&
+      originalRequest &&
+      !originalRequest._csrfRetry &&
+      /csrf/i.test(String(error?.response?.data?.message || ''))
+    ) {
+      originalRequest._csrfRetry = true;
+      const freshCsrf = await ensureCsrfToken(true);
+      if (freshCsrf && originalRequest.headers) {
+        originalRequest.headers['X-CSRF-Token'] = freshCsrf;
+        return api(originalRequest);
+      }
+    }
 
     if (
       status === 401 &&
