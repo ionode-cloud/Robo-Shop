@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
-import { motion } from 'framer-motion';
 import {
   FiArrowRight, FiZap, FiTrendingUp,
   FiShield, FiTruck, FiHeadphones, FiRefreshCw, FiStar, FiMail, FiCheck,
@@ -13,6 +12,8 @@ import { addToCart, openDrawer } from '../store/cartSlice';
 import ProductCard from '../components/ui/ProductCard';
 import ProductSlider from '../components/ui/ProductSlider';
 import CountdownTimer from '../components/ui/CountdownTimer';
+import RoboLoader from '../components/ui/RoboLoader';
+import DealOfTheDayCard from '../components/ui/DealOfTheDayCard';
 import api, { getMediaUrl } from '../lib/api';
 import { getProductPath } from '../utils/productUrl';
 import { getSocket } from '../lib/socket';
@@ -307,9 +308,9 @@ export default function Home() {
   return (
     <div className="bg-white min-h-screen w-full">
       {/* ════ 1. SPLIT BLUEPRINT-GRID HERO BANNER ════ */}
-      <section className="py-4 sm:py-6 md:py-8 relative w-full blueprint-grid border-b border-sky-100/50">
+      <section className="py-4 sm:py-5 md:py-6 relative w-full blueprint-grid border-b border-sky-100/50">
         <div className="w-full px-4 sm:px-6 lg:px-8 xl:px-12">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start">
             
             {/* Left Column: Hero Text, Search, Badges */}
             <div className="lg:col-span-7 space-y-4 sm:space-y-5">
@@ -382,9 +383,8 @@ export default function Home() {
                         </div>
                       </div>
                     ) : heroSuggestionsLoading && heroSuggestions.length === 0 ? (
-                      <div className="p-5 text-center text-xs text-gray-400 font-semibold flex items-center justify-center gap-2">
-                        <div className="w-4 h-4 border-2 border-[#005274]/20 border-t-[#005274] rounded-full animate-spin" />
-                        Searching catalog...
+                      <div className="p-4 flex items-center justify-center">
+                        <RoboLoader size="sm" label="Searching catalog..." />
                       </div>
                     ) : heroSuggestions.length === 0 ? (
                       <div className="p-5 text-center text-xs text-gray-400 italic">
@@ -402,7 +402,7 @@ export default function Home() {
                             >
                               <div className="w-11 h-11 rounded-xl border border-gray-100 bg-gray-50 flex items-center justify-center shrink-0 overflow-hidden">
                                 <img
-                                  src={getMediaUrl(prod.image)}
+                                  src={getMediaUrl(prod.image) || '/favicon.svg'}
                                   alt={prod.name}
                                   className="w-10 h-10 object-contain"
                                   onError={(e) => { e.target.src = '/favicon.svg'; }}
@@ -457,16 +457,10 @@ export default function Home() {
 
             {/* Right Column: Deal of the Day Box — hidden on mobile, shown lg+ */}
             <div className="hidden lg:flex lg:col-span-5 justify-center lg:justify-end">
-              {(() => {
-                const dealItem = {
-                  name: dealOfDay.name || 'MPU6050 6-axis IMU Sensor',
-                  price: dealOfDay.price !== undefined ? dealOfDay.price : 99,
-                  oldPrice: dealOfDay.oldPrice !== undefined ? dealOfDay.oldPrice : 179,
-                  image: dealOfDay.image || '/favicon.svg'
-                };
-                const dealDiscountText = dealOfDay.discount || `${dealItem.oldPrice ? Math.round(((dealItem.oldPrice - dealItem.price) / dealItem.oldPrice) * 100) : 45}% OFF`;
-
-                const handleAddDealToCart = (e) => {
+              <DealOfTheDayCard
+                dealOfDay={dealOfDay}
+                timeLeft={timeLeft}
+                onAddToCart={(e, dealItem) => {
                   e.preventDefault();
                   e.stopPropagation();
                   dispatch(addToCart({ ...dealItem, quantity: 1 }));
@@ -474,83 +468,8 @@ export default function Home() {
                   window.dispatchEvent(new CustomEvent('showToast', {
                     detail: { type: 'success', message: `Added '${dealItem.name}' to cart.` }
                   }));
-                };
-
-                return (
-                  <div className="w-full max-w-[380px] bg-[#0a5875] text-white rounded-3xl p-5 shadow-2xl relative flex flex-col justify-between overflow-hidden group">
-                    {/* Background decorative pattern */}
-                    <div className="absolute inset-0 opacity-5 pointer-events-none bg-[radial-gradient(#fff_1px,transparent_1px)] [background-size:16px_16px]" />
-                    
-                    <div>
-                      {/* Top Header Row */}
-                      <div className="flex items-center justify-between mb-4">
-                        <span className="inline-flex items-center gap-1 text-[9px] font-mono font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-white/10 text-white border border-white/5">
-                          {dealOfDay.badge || '⚡ Deal of the day'}
-                        </span>
-                      </div>
-
-                      {/* Centered Circle Product Image Frame */}
-                      <div className="relative w-36 h-36 mx-auto rounded-full bg-white/10 flex items-center justify-center p-3 mb-4 shadow-inner border border-white/10 overflow-hidden">
-                        <Link to={dealOfDay.buttonLink || '/products'} className="w-full h-full flex items-center justify-center">
-                          <img
-                            src={getMediaUrl(dealItem.image)}
-                            alt={dealItem.name}
-                            className="max-h-full max-w-full object-contain drop-shadow-md group-hover:scale-105 transition-transform duration-300"
-                            onError={(e) => { e.target.src = '/favicon.svg'; }}
-                          />
-                        </Link>
-                      </div>
-
-                      {/* Product Name */}
-                      <Link to={dealOfDay.buttonLink || '/products'} className="block text-center hover:underline mb-2 shrink-0">
-                        <h3 className="font-sans font-bold text-white text-base leading-snug line-clamp-1">
-                          {dealItem.name}
-                        </h3>
-                      </Link>
-
-                      {/* Price display row */}
-                      <div className="flex items-baseline justify-center gap-2 mb-4">
-                        <span className="font-extrabold text-2xl text-white">
-                          ₹{dealItem.price}
-                        </span>
-                        {dealItem.oldPrice > 0 && (
-                          <span className="text-white/60 text-sm line-through font-mono">
-                            ₹{dealItem.oldPrice}
-                          </span>
-                        )}
-                        <span className="bg-[#ffd54f] text-[#332200] font-mono font-black text-[9px] px-2 py-0.5 rounded-md uppercase tracking-wider">
-                          {dealDiscountText}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Timer controls row */}
-                    <div className="flex items-center justify-center gap-3 mb-5">
-                      <div className="bg-white/10 border border-white/5 text-white w-14 py-1.5 flex flex-col items-center justify-center rounded-2xl shadow-sm">
-                        <span className="font-mono font-black text-lg leading-none">{timeLeft.hrs}</span>
-                        <span className="text-[8px] font-bold text-white/50 tracking-wider mt-0.5">HRS</span>
-                      </div>
-                      <div className="bg-white/10 border border-white/5 text-white w-14 py-1.5 flex flex-col items-center justify-center rounded-2xl shadow-sm">
-                        <span className="font-mono font-black text-lg leading-none">{timeLeft.min}</span>
-                        <span className="text-[8px] font-bold text-white/50 tracking-wider mt-0.5">MIN</span>
-                      </div>
-                      <div className="bg-white/10 border border-white/5 text-white w-14 py-1.5 flex flex-col items-center justify-center rounded-2xl shadow-sm">
-                        <span className="font-mono font-black text-lg leading-none">{timeLeft.sec}</span>
-                        <span className="text-[8px] font-bold text-white/50 tracking-wider mt-0.5">SEC</span>
-                      </div>
-                    </div>
-
-                    {/* Add to Cart button */}
-                    <button
-                      type="button"
-                      onClick={handleAddDealToCart}
-                      className="w-full bg-white hover:bg-gray-100 text-[#0a5875] font-black text-xs uppercase tracking-wider py-3 rounded-2xl shadow-lg transition-all duration-200 active:scale-98 flex items-center justify-center"
-                    >
-                      {dealOfDay.buttonText || 'Add deal to cart'}
-                    </button>
-                  </div>
-                );
-              })()}
+                }}
+              />
             </div>
 
           </div>
@@ -586,7 +505,7 @@ export default function Home() {
 
           {loading ? (
             <div className="flex items-center justify-center py-6">
-              <div className="w-8 h-8 border-2 border-primary-200 border-t-primary-600 rounded-full animate-spin" />
+              <RoboLoader size="md" label="Loading categories..." />
             </div>
           ) : (
             <div className="grid grid-cols-4 sm:grid-cols-5 md:grid-cols-7 lg:grid-cols-10 gap-2 sm:gap-3">

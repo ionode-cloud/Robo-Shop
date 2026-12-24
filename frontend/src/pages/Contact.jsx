@@ -3,6 +3,7 @@ import { FiMail, FiPhone, FiMapPin, FiClock, FiSend } from 'react-icons/fi';
 import { MdElectricBolt } from 'react-icons/md';
 import { useState, useEffect } from 'react';
 import api from '../lib/api';
+import RoboLoader from '../components/ui/RoboLoader';
 
 export default function Contact() {
   const [heroTag, setHeroTag] = useState('📦 BULK ORDER INQUIRY');
@@ -11,7 +12,7 @@ export default function Contact() {
 
   const [phone, setPhone] = useState('+91 9853583228');
   const [phoneSub, setPhoneSub] = useState('Mon–Sat, 9AM – 6PM IST');
-  const [email, setEmail] = useState('info@robogenesis.in');
+  const [email, setEmail] = useState('componentsdukan@gmail.com');
   const [emailSub, setEmailSub] = useState('We reply within 24 hours');
   const [address, setAddress] = useState('2nd Floor, Plot No 282/1998, Patrapada');
   const [addressSub, setAddressSub] = useState('Bhubaneswar, Patrapada, Odisha 751019');
@@ -43,7 +44,10 @@ export default function Contact() {
         if (info.heroDescription) setHeroDescription(info.heroDescription);
         if (info.phone) setPhone(info.phone);
         if (info.phoneSubtitle) setPhoneSub(info.phoneSubtitle);
-        if (info.email) setEmail(info.email);
+        if (info.email) {
+          const cleanEmail = String(info.email).trim();
+          setEmail(['info@robogenesis.in', 'support@robogenesis.in', 'support@robo-shop.in'].includes(cleanEmail.toLowerCase()) ? 'componentsdukan@gmail.com' : cleanEmail);
+        }
         if (info.emailSubtitle) setEmailSub(info.emailSubtitle);
         if (info.address) setAddress(info.address);
         if (info.addressSubtitle) setAddressSub(info.addressSubtitle);
@@ -133,41 +137,8 @@ export default function Contact() {
 
   if (loadingConfig) {
     return (
-      <div className="min-h-screen bg-gray-50 animate-pulse">
-        {/* Hero Banner Skeleton */}
-        <div className="bg-gradient-to-r from-gray-200 to-gray-300 py-4 sm:py-5 px-4">
-          <div className="max-w-4xl mx-auto space-y-4">
-            <div className="h-4 bg-gray-300 rounded w-28" />
-            <div className="h-8 bg-gray-300 rounded w-3/4" />
-            <div className="h-4 bg-gray-300 rounded w-5/6" />
-          </div>
-        </div>
-
-        {/* Info Cards Row Skeleton */}
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-6">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {[1, 2, 3, 4].map(x => (
-              <div key={x} className="bg-white rounded-3xl p-6 shadow-sm border border-gray-105 h-32 flex gap-4 items-center">
-                <div className="w-12 h-12 bg-gray-200 rounded-full shrink-0" />
-                <div className="space-y-2 flex-grow">
-                  <div className="h-4 bg-gray-200 rounded w-1/3" />
-                  <div className="h-4 bg-gray-200 rounded w-full" />
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Form and Map Skeleton */}
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-            <div className="lg:col-span-7 bg-white rounded-3xl p-6 shadow-sm border border-gray-100 h-[480px]" />
-            <div className="lg:col-span-5 space-y-6">
-              <div className="bg-white rounded-3xl p-6 shadow-sm border border-gray-100 h-64" />
-              <div className="bg-white rounded-3xl p-6 shadow-sm border border-gray-100 h-44" />
-            </div>
-          </div>
-        </div>
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <RoboLoader size="xl" label="Loading contact details..." />
       </div>
     );
   }

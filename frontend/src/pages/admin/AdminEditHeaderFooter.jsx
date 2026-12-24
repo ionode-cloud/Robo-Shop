@@ -4,6 +4,7 @@ import { FiSave, FiInfo, FiSliders, FiRefreshCw, FiFacebook, FiTwitter, FiGithub
 import AdminHeader from '../../components/admin/AdminHeader';
 import PagesManagementTabs from '../../components/admin/PagesManagementTabs';
 import api from '../../lib/api';
+import RoboLoader from '../../components/ui/RoboLoader';
 
 const AUTH = () => ({ 'X-Auth-Scope': 'admin' });
 
@@ -65,7 +66,8 @@ export default function AdminEditHeaderFooter() {
       const headerInfo = headerRes?.data?.data || {};
       setAnnouncement(headerInfo.announcement || '⚡ Welcome to ComponentsDukan! Free shipping on orders above ₹999 • COD available • 1-year replacement warranty');
       setMarqueeSpeed(headerInfo.marqueeSpeed || 25);
-      setEmail(headerInfo.email || 'support@robo-shop.in');
+      const rawHeaderEmail = String(headerInfo.email || '').trim();
+      setEmail(!rawHeaderEmail || ['info@robogenesis.in', 'support@robogenesis.in', 'support@robo-shop.in'].includes(rawHeaderEmail.toLowerCase()) ? 'componentsdukan@gmail.com' : rawHeaderEmail);
       setPhone(headerInfo.phone || '+91 98765 43210');
 
       const footerInfo = footerRes?.data?.data || {};
@@ -73,7 +75,8 @@ export default function AdminEditHeaderFooter() {
       setDescription(footerInfo.description || "India's premier online store for IoT components, microcontrollers, sensors, and robotics. Quality products delivered fast.");
       setAddress(footerInfo.address || 'Plot 282/1998, 2nd Floor, Side of NH16, Near Aradhya Medicine Store, Patrapada, Bhubaneswar, Odisha 751019');
       setFooterPhone(footerInfo.phone || '+91 98765 43210');
-      setFooterEmail(footerInfo.email || 'support@robo-shop.in');
+      const rawFooterEmail = String(footerInfo.email || '').trim();
+      setFooterEmail(!rawFooterEmail || ['info@robogenesis.in', 'support@robogenesis.in', 'support@robo-shop.in'].includes(rawFooterEmail.toLowerCase()) ? 'componentsdukan@gmail.com' : rawFooterEmail);
       setFacebook(footerInfo.facebook || '');
       setTwitter(footerInfo.twitter || '');
       setInstagram(footerInfo.instagram || '');
@@ -97,16 +100,16 @@ export default function AdminEditHeaderFooter() {
         { label: 'Blog', path: '/#blog' }
       ]);
       setCustomerServiceLinks(footerInfo.customerServiceLinks || [
-        { label: 'Shipping Policy', path: '/shipping' },
-        { label: 'Returns & Refunds', path: '/returns' },
-        { label: 'Privacy Policy', path: '/privacy' },
-        { label: 'Terms of Service', path: '/terms' },
-        { label: 'Track Order', path: '/track' }
+        { label: 'Terms and Conditions', path: '/terms-and-conditions' },
+        { label: 'Privacy Policy', path: '/privacy-policy' },
+        { label: 'Refund Policy', path: '/refund-policy' },
+        { label: 'Cancellation Policy', path: '/cancellation-policy' }
       ]);
       setBottomLinks(footerInfo.bottomLinks || [
-        { label: 'Privacy', path: '/privacy' },
-        { label: 'Terms', path: '/terms' },
-        { label: 'Sitemap', path: '/sitemap' }
+        { label: 'Terms and Conditions', path: '/terms-and-conditions' },
+        { label: 'Privacy Policy', path: '/privacy-policy' },
+        { label: 'Refund Policy', path: '/refund-policy' },
+        { label: 'Cancellation Policy', path: '/cancellation-policy' }
       ]);
     } catch (err) {
       console.error('Failed to fetch header & footer configurations:', err);
@@ -246,8 +249,8 @@ export default function AdminEditHeaderFooter() {
         <PagesManagementTabs />
         
         {loading ? (
-          <div className="flex items-center justify-center py-32">
-            <div className="w-10 h-10 border-2 border-blue-200 border-t-blue-500 rounded-full animate-spin" />
+          <div className="flex items-center justify-center py-24">
+            <RoboLoader size="lg" label="Loading header & footer configuration..." />
           </div>
         ) : (
           <form onSubmit={handleSave} className="space-y-6">
@@ -310,7 +313,7 @@ export default function AdminEditHeaderFooter() {
                         onChange={e => setEmail(e.target.value)}
                         required
                         className="w-full pl-3 pr-3 py-2 bg-gray-50/50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 mt-1 transition-all"
-                        placeholder="support@robo-shop.in"
+                        placeholder="componentsdukan@gmail.com"
                       />
                     </div>
                     <div>
@@ -445,7 +448,7 @@ export default function AdminEditHeaderFooter() {
                           onChange={e => setFooterEmail(e.target.value)}
                           required
                           className="w-full pl-3 pr-3 py-2 bg-gray-50/50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 mt-1"
-                          placeholder="support@robo-shop.in"
+                          placeholder="componentsdukan@gmail.com"
                         />
                       </div>
                     </div>

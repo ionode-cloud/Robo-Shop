@@ -2,11 +2,12 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { motion } from 'framer-motion';
-import { FiHeart, FiMinus, FiPlus } from 'react-icons/fi';
+import { FiHeart, FiMinus, FiPlus, FiBell, FiCheck } from 'react-icons/fi';
 import { addToCart, updateQuantity, removeFromCart, openDrawer } from '../../store/cartSlice';
 import { toggleWishlist, selectIsWishlisted } from '../../store/wishlistSlice';
 import { getMediaUrl } from '../../lib/api';
 import { getProductPath } from '../../utils/productUrl';
+import { useRestockSubscription } from '../../lib/restockNotifications';
 
 export default function ProductCard({ product }) {
   const dispatch = useDispatch();
@@ -27,6 +28,7 @@ export default function ProductCard({ product }) {
 
   const maxStock = product.stockQty !== undefined ? Number(product.stockQty) : (product.stock === 'Out of Stock' ? 0 : 9999);
   const isOutOfStock = product.stock === 'Out of Stock' || maxStock <= 0;
+  const { subscribed: isNotifySubscribed, submitting: notifySubmitting, requestNotify } = useRestockSubscription(prodId, isOutOfStock);
 
   const sku = product.sku || (product._id ? `DIS-${product._id.slice(-6).toUpperCase()}` : 'DIS-TFT28');
   
@@ -108,7 +110,7 @@ export default function ProductCard({ product }) {
           {/* Product Image */}
           <Link to={productUrl} className="w-full h-full flex items-center justify-center">
             <img
-              src={getMediaUrl(product.image)}
+              src={getMediaUrl(product.image) || '/favicon.svg'}
               alt={product.name}
               loading="lazy"
               className="w-full h-full object-cover"
@@ -116,10 +118,12 @@ export default function ProductCard({ product }) {
             />
           </Link>
 
-          {/* Out of Stock Ribbon Tag */}
+          {/* Out of Stock Centered Image Overlay */}
           {isOutOfStock && (
-            <div className="absolute top-3 right-[-35px] bg-rose-500 text-white font-extrabold text-[8px] sm:text-[9px] uppercase tracking-wider py-1 w-32 text-center rotate-45 shadow-sm z-10">
-              Out of Stock
+            <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-[1px] flex items-center justify-center z-10 pointer-events-none px-2">
+              <span className="bg-rose-600/95 text-white font-extrabold text-[10px] sm:text-xs uppercase tracking-wider px-2.5 sm:px-3 py-1.5 rounded-lg shadow-md border border-white/20 text-center">
+                Out of Stock
+              </span>
             </div>
           )}
         </div>
@@ -198,21 +202,47 @@ export default function ProductCard({ product }) {
           </div>
         </div>
 
-        {/* Full-Width Add to Cart Button */}
-        <button
-          type="button"
-          onClick={handleAddToCartDirect}
-          disabled={isOutOfStock}
-          className={`w-full py-1.5 sm:py-2 px-2 sm:px-3 rounded-lg font-bold text-[10px] sm:text-xs transition-all duration-200 active:scale-98 disabled:opacity-50 disabled:cursor-not-allowed shadow-xs flex items-center justify-center ${
-            addedToCart
-              ? 'bg-emerald-600 text-white'
-              : isOutOfStock
-              ? 'bg-gray-200 text-gray-400'
-              : 'bg-[#005274] hover:bg-[#00415c] text-white'
-          }`}
-        >
-          {addedToCart ? 'Added ✓' : isOutOfStock ? 'Out of Stock' : 'Add to cart'}
-        </button>
+        {/* Full-Width Add to Cart or Notify Me Button */}
+        {isOutOfStock ? (
+          <button
+            type="button"
+            disabled={notifySubmitting}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              requestNotify(product);
+            }}
+            className={`w-full py-1.5 sm:py-2 px-2 sm:px-3 rounded-lg font-bold text-[10px] sm:text-xs transition-all duration-200 active:scale-98 shadow-xs flex items-center justify-center gap-1.5 ${
+              isNotifySubscribed
+                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
+                : 'bg-amber-500 hover:bg-amber-600 text-white'
+            }`}
+          >
+            {isNotifySubscribed ? (
+              <>
+                <FiCheck className="text-xs shrink-0" />
+                <span>Notified</span>
+              </>
+            ) : (
+              <>
+                <FiBell className="text-xs shrink-0" />
+                <span>{notifySubmitting ? 'Saving...' : 'Notify'}</span>
+              </>
+            )}
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={handleAddToCartDirect}
+            className={`w-full py-1.5 sm:py-2 px-2 sm:px-3 rounded-lg font-bold text-[10px] sm:text-xs transition-all duration-200 active:scale-98 shadow-xs flex items-center justify-center ${
+              addedToCart
+                ? 'bg-emerald-600 text-white'
+                : 'bg-[#005274] hover:bg-[#00415c] text-white'
+            }`}
+          >
+            {addedToCart ? 'Added ✓' : 'Add to cart'}
+          </button>
+        )}
       </div>
     </motion.div>
   );

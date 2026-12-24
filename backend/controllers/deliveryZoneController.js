@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 const DeliveryZone = require('../models/DeliveryZone');
 const { emitUpdate } = require('../config/socket');
-const { escapeRegex, pickFields, isValidObjectId, asCleanString } = require('../utils/securityHelpers');
+const { escapeRegex, pickFields, isValidObjectId, asCleanString, sendServerError } = require('../utils/securityHelpers');
 
 const ALLOWED_ZONE_FIELDS = [
   'country',
@@ -30,7 +30,7 @@ exports.getAllZones = async (req, res) => {
     const zones = await DeliveryZone.find(filter).sort({ state: 1, city: 1 });
     res.json({ success: true, zones });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    return sendServerError(res, err, 'Delivery zone operation failed');
   }
 };
 
@@ -83,7 +83,7 @@ exports.deleteZone = async (req, res) => {
     emitUpdate('delivery_zones_update', { action: 'delete', zoneId: req.params.id });
     res.json({ success: true, message: 'Delivery zone deleted successfully' });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    return sendServerError(res, err, 'Delivery zone operation failed');
   }
 };
 
@@ -100,6 +100,6 @@ exports.matchPincode = async (req, res) => {
     }
     res.json({ success: true, zone });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    return sendServerError(res, err, 'Delivery zone operation failed');
   }
 };

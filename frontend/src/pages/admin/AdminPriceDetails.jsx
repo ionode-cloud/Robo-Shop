@@ -10,6 +10,7 @@ import { getSocket } from '../../lib/socket';
 import AdminHeader from '../../components/admin/AdminHeader';
 import AdminDeliveryZones from './AdminDeliveryZones';
 import { computeExtraFees } from '../../utils/extraFees';
+import RoboLoader from '../../components/ui/RoboLoader';
 
 const EMPTY_FORM = {
   name: '',
@@ -336,7 +337,9 @@ export default function AdminPriceDetails() {
         {/* Table */}
         <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
           {loading ? (
-            <div className="p-10 text-center text-gray-400 text-sm">Loading {isCodTab ? 'COD fees' : 'extra fees'}...</div>
+            <div className="py-12 flex items-center justify-center">
+              <RoboLoader size="lg" label={`Loading ${isCodTab ? 'COD fees' : 'extra fees'}...`} />
+            </div>
           ) : filtered.length === 0 ? (
             <div className="p-10 text-center text-gray-400 text-sm">
               {search

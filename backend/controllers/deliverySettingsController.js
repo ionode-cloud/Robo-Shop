@@ -1,6 +1,6 @@
 const DeliverySettings = require('../models/DeliverySettings');
 const { emitUpdate } = require('../config/socket');
-const { pickFields } = require('../utils/securityHelpers');
+const { pickFields, sendServerError } = require('../utils/securityHelpers');
 
 const ALLOWED_SETTINGS_FIELDS = [
   'standardDeliveryDays',
@@ -21,7 +21,7 @@ exports.getSettings = async (req, res) => {
     }
     res.json({ success: true, settings });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    return sendServerError(res, err, 'Failed to load delivery settings');
   }
 };
 

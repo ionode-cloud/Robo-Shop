@@ -4,6 +4,7 @@ import { FiSave, FiInfo, FiSliders, FiTag, FiRefreshCw, FiImage, FiUploadCloud, 
 import AdminHeader from '../../components/admin/AdminHeader';
 import PagesManagementTabs from '../../components/admin/PagesManagementTabs';
 import api, { getMediaUrl } from '../../lib/api';
+import RoboLoader from '../../components/ui/RoboLoader';
 
 const AUTH = () => ({ 'X-Auth-Scope': 'admin' });
 
@@ -179,8 +180,8 @@ export default function AdminEditHome() {
         <PagesManagementTabs />
         
         {loading ? (
-          <div className="flex items-center justify-center py-32">
-            <div className="w-10 h-10 border-2 border-blue-200 border-t-blue-500 rounded-full animate-spin" />
+          <div className="flex items-center justify-center py-24">
+            <RoboLoader size="lg" label="Loading home configuration..." />
           </div>
         ) : (
           <form onSubmit={handleSave} className="space-y-6">

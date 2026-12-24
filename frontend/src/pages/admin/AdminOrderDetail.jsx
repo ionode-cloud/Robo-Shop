@@ -7,6 +7,7 @@ import {
 } from 'react-icons/fi';
 import api, { getMediaUrl } from '../../lib/api';
 import AdminHeader from '../../components/admin/AdminHeader';
+import RoboLoader from '../../components/ui/RoboLoader';
 
 export default function AdminOrderDetail() {
   const { id } = useParams();
@@ -150,6 +151,14 @@ export default function AdminOrderDetail() {
 
   const printInvoice = () => {
     if (!invoiceRef.current) return;
+    const escapeHtml = (val) =>
+      String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    const safeOrderTitle = escapeHtml(order?.orderNumber || 'ComponentsDukan');
     const printContent = invoiceRef.current.innerHTML;
     const printWindow = window.open('', '_blank', 'width=850,height=900');
     if (printWindow) {
@@ -158,7 +167,7 @@ export default function AdminOrderDetail() {
         <!DOCTYPE html>
         <html>
           <head>
-            <title>Invoice - ${order?.orderNumber || 'ComponentsDukan'}</title>
+            <title>Invoice - ${safeOrderTitle}</title>
             <style>
               body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 24px; color: #111; }
               table { width: 100%; border-collapse: collapse; margin-top: 16px; margin-bottom: 16px; }
@@ -202,7 +211,7 @@ export default function AdminOrderDetail() {
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50/50">
-        <div className="w-8 h-8 border-2 border-primary-200 border-t-primary-600 rounded-full animate-spin" />
+        <RoboLoader size="xl" label="Loading order details..." />
       </div>
     );
   }
@@ -871,7 +880,7 @@ export default function AdminOrderDetail() {
                       </span>
                     </div>
                     <p className="text-xs text-gray-500 mt-1 font-medium">India's Trusted IoT & Robotics Component Store</p>
-                    <p className="text-[11px] text-gray-400">Email: support@robo-shop.in | GSTIN: 29AAAAA0000A1Z5</p>
+                    <p className="text-[11px] text-gray-400">Email: componentsdukan@gmail.com | GSTIN: 29AAAAA0000A1Z5</p>
                   </div>
                   <div className="text-left sm:text-right bg-blue-50/60 p-3 rounded-xl border border-blue-100 min-w-[180px]">
                     <span className="text-[10px] font-bold text-blue-600 uppercase tracking-widest block">Tax Invoice</span>

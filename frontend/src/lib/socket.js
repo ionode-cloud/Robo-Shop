@@ -5,7 +5,7 @@ import api from './api';
 const getSocketUrl = () => {
   const apiBase =
     api.defaults.baseURL ||
-    'https://robo-shop.api.ionode.cloud/api';
+    'https://api.componentsdukan.com/api';
 
   return apiBase.replace(/\/api\/?$/, '').replace(/\/+$/, '');
 };

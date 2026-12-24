@@ -7,6 +7,8 @@ import {
 import api, { getMediaUrl } from '../../lib/api';
 import { getSocket } from '../../lib/socket';
 import AdminHeader from '../../components/admin/AdminHeader';
+import RoboLoader from '../../components/ui/RoboLoader';
+import { matchesFlexibleSearch } from '../../utils/searchMatch';
 
 /* ── Add/Edit Modal ── */
 function ProductModal({ product, onClose, onSave, defaultFilter }) {
@@ -489,8 +491,8 @@ function ProductModal({ product, onClose, onSave, defaultFilter }) {
         </div>
 
         {loadingConfig ? (
-          <div className="flex items-center justify-center py-20">
-            <div className="w-8 h-8 border-2 border-primary-200 border-t-primary-600 rounded-full animate-spin" />
+          <div className="flex items-center justify-center py-16">
+            <RoboLoader size="lg" label="Loading product form..." />
           </div>
         ) : (
           <form onSubmit={save} noValidate className="p-6 space-y-6">
@@ -778,9 +780,8 @@ function ProductModal({ product, onClose, onSave, defaultFilter }) {
                   className="hidden"
                 />
                 {uploadingImg ? (
-                  <div className="flex flex-col items-center gap-2 py-4">
-                    <div className="w-8 h-8 border-3 border-primary-200 border-t-primary-600 rounded-full animate-spin" />
-                    <p className="text-xs font-semibold text-gray-500">Uploading Image...</p>
+                  <div className="flex flex-col items-center py-2">
+                    <RoboLoader size="sm" label="Uploading Image..." />
                   </div>
                 ) : (
                   <div className="text-center py-2">
@@ -867,9 +868,8 @@ function ProductModal({ product, onClose, onSave, defaultFilter }) {
                   className="hidden"
                 />
                 {uploadingVid ? (
-                  <div className="flex flex-col items-center gap-2 py-4">
-                    <div className="w-8 h-8 border-3 border-purple-200 border-t-purple-600 rounded-full animate-spin" />
-                    <p className="text-xs font-semibold text-gray-500">Uploading Video...</p>
+                  <div className="flex flex-col items-center py-2">
+                    <RoboLoader size="sm" label="Uploading Video..." />
                   </div>
                 ) : (
                   <div className="text-center py-2">
@@ -908,7 +908,7 @@ function ProductModal({ product, onClose, onSave, defaultFilter }) {
                       title="Drag to rearrange"
                     >
                       <div className="aspect-video rounded bg-black overflow-hidden flex items-center justify-center pointer-events-none">
-                        <video src={vid} className="w-full h-full object-contain" />
+                        <video src={getMediaUrl(vid)} className="w-full h-full object-contain" />
                       </div>
                       <span className="text-[10px] text-gray-500 mt-2 font-mono truncate">{vid}</span>
                       <button
@@ -1010,8 +1010,9 @@ export default function AdminProducts({ filter }) {
       return 0;
     })
     .filter(p =>
-      (p.name || '').toLowerCase().includes(search.toLowerCase()) ||
-      (p.category || '').toLowerCase().includes(search.toLowerCase())
+      matchesFlexibleSearch(p.name, search) ||
+      matchesFlexibleSearch(p.category, search) ||
+      matchesFlexibleSearch(p.subcategory, search)
     );
 
   const getPageTitle = () => {
@@ -1041,8 +1042,8 @@ export default function AdminProducts({ filter }) {
         {/* Descriptive Table Format */}
         <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
           {loading ? (
-            <div className="flex items-center justify-center py-16">
-              <div className="w-8 h-8 border-2 border-primary-200 border-t-primary-600 rounded-full animate-spin" />
+            <div className="flex items-center justify-center py-12">
+              <RoboLoader size="lg" label="Loading products..." />
             </div>
           ) : (
             <div className="overflow-x-auto">

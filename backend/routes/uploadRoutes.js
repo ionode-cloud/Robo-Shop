@@ -156,7 +156,14 @@ router.post('/', protect, (req, res, next) => {
     }
 
     // Avoid blind Host-header reflection; prefer BACKEND_URL if configured, else safe relative path
-    const configuredBase = (process.env.BACKEND_URL || '').trim().replace(/\/+$/, '');
+    let configuredBase = (process.env.BACKEND_URL || '').trim().replace(/\/+$/, '');
+    if (
+      process.env.NODE_ENV === 'production' &&
+      configuredBase.startsWith('http://') &&
+      !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(configuredBase)
+    ) {
+      configuredBase = configuredBase.replace(/^http:\/\//, 'https://');
+    }
     const relativePath = `/uploads/${req.file.filename}`;
     const fileUrl = configuredBase ? `${configuredBase}${relativePath}` : relativePath;
 

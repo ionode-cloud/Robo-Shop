@@ -9,6 +9,7 @@ import {
 import api, { getMediaUrl } from '../lib/api';
 import { handleUserLogoutSession } from '../lib/authSession';
 import { getSocket } from '../lib/socket';
+import RoboLoader from '../components/ui/RoboLoader';
 
 const TABS = [
   { id: 'profile', label: 'My Profile', icon: FiUser },
@@ -360,7 +361,7 @@ export default function Profile() {
           </div>
           <div class="footer">
             Thank you for choosing ComponentsDukan for your maker & robotics projects!<br>
-            If you have any questions about this invoice, please reach out to support@robo-shop.in
+            If you have any questions about this invoice, please reach out to componentsdukan@gmail.com
           </div>
         </body>
       </html>
@@ -488,7 +489,7 @@ export default function Profile() {
   if (loadingProfile) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <div className="w-10 h-10 border-4 border-primary-200 border-t-primary-600 rounded-full animate-spin" />
+        <RoboLoader size="xl" label="Loading profile..." />
       </div>
     );
   }
@@ -681,8 +682,8 @@ export default function Profile() {
                     </h2>
 
                     {loadingOrders ? (
-                      <div className="flex items-center justify-center py-12">
-                        <div className="w-8 h-8 border-2 border-primary-200 border-t-primary-600 rounded-full animate-spin" />
+                      <div className="flex items-center justify-center py-10">
+                        <RoboLoader size="lg" label="Loading orders..." />
                       </div>
                     ) : orders.length === 0 ? (
                       <div className="text-center py-10 bg-gray-50 rounded-2xl border border-gray-100">
@@ -1058,8 +1059,8 @@ export default function Profile() {
                     </h2>
 
                     {loadingOrders ? (
-                      <div className="flex items-center justify-center py-12">
-                        <div className="w-8 h-8 border-2 border-primary-200 border-t-primary-600 rounded-full animate-spin" />
+                      <div className="flex items-center justify-center py-10">
+                        <RoboLoader size="lg" label="Loading returns..." />
                       </div>
                     ) : orders.filter(o => o.orderStatus === 'Returned' || o.paymentStatus === 'Refunded').length === 0 ? (
                       <div className="text-center py-10 bg-gray-50 rounded-2xl border border-gray-100">
@@ -1523,7 +1524,7 @@ export default function Profile() {
                       </span>
                     </div>
                     <p className="text-xs text-gray-500 mt-1 font-medium">India's Trusted IoT & Robotics Component Store</p>
-                    <p className="text-[11px] text-gray-400">Email: support@robo-shop.in | GSTIN: 29AAAAA0000A1Z5</p>
+                    <p className="text-[11px] text-gray-400">Email: componentsdukan@gmail.com | GSTIN: 29AAAAA0000A1Z5</p>
                   </div>
                   <div className="text-left sm:text-right bg-blue-50/60 p-3 rounded-xl border border-blue-100 min-w-[180px]">
                     <span className="text-[10px] font-bold text-blue-600 uppercase tracking-widest block">Tax Invoice</span>

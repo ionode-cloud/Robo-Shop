@@ -16,7 +16,7 @@ const {
   hashBackupCode,
   generateBackupCodes,
 } = require('../utils/mfa');
-const { isValidEmail, isSafeMediaUrl, asCleanString } = require('../utils/securityHelpers');
+const { isValidEmail, isSafeMediaUrl, asCleanString, sendServerError } = require('../utils/securityHelpers');
 const { extractAuthToken } = require('../middleware/authMiddleware');
 
 const fetchGoogleJson = (url, fallbackMsg) => {
@@ -165,7 +165,7 @@ const register = async (req, res) => {
     if (error.code === 11000) {
       return res.status(400).json({ success: false, message: 'This email or mobile number is already registered' });
     }
-    res.status(500).json({ success: false, message: error.message });
+    return sendServerError(res, error, 'Registration failed');
   }
 };
 
@@ -209,7 +209,7 @@ const login = async (req, res) => {
 
     await sendSessionResponse(req, res, user, 200, scope);
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    return sendServerError(res, error, 'Authentication request failed');
   }
 };
 
@@ -252,7 +252,7 @@ const adminLogin = async (req, res) => {
 
     await sendSessionResponse(req, res, user, 200, 'admin');
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    return sendServerError(res, error, 'Authentication request failed');
   }
 };
 
@@ -292,7 +292,7 @@ const verifyMfaLogin = async (req, res) => {
     const scope = decoded.scope === 'admin' && user.role === 'admin' ? 'admin' : (user.role === 'admin' ? 'admin' : 'user');
     await sendSessionResponse(req, res, user, 200, scope);
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    return sendServerError(res, error, 'Authentication request failed');
   }
 };
 
@@ -309,7 +309,7 @@ const setupMfa = async (req, res) => {
       message: 'Scan the QR/URI with an authenticator app and verify with a 6-digit code.',
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    return sendServerError(res, error, 'Authentication request failed');
   }
 };
 
@@ -340,7 +340,7 @@ const verifyMfaSetup = async (req, res) => {
       message: 'Two-factor authentication enabled successfully.',
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    return sendServerError(res, error, 'Authentication request failed');
   }
 };
 
@@ -374,7 +374,7 @@ const disableMfa = async (req, res) => {
 
     await sendSessionResponse(req, res, user, 200, req.authScope || 'user');
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    return sendServerError(res, error, 'Authentication request failed');
   }
 };
 
@@ -439,7 +439,7 @@ const refreshSession = async (req, res) => {
 
     await sendSessionResponse(req, res, user, 200, scope, matchingEntry.family);
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    return sendServerError(res, error, 'Authentication request failed');
   }
 };
 
@@ -453,26 +453,41 @@ const logout = async (req, res) => {
     for (const s of targetScopes) {
       const accessCookie = s === 'admin' ? cookies[COOKIE_NAMES.adminAccess] : cookies[COOKIE_NAMES.userAccess];
       const refreshCookie = s === 'admin' ? cookies[COOKIE_NAMES.adminRefresh] : cookies[COOKIE_NAMES.userRefresh];
-      const candidateToken = refreshCookie || accessCookie;
-      if (candidateToken) {
+      let verifiedUserId = null;
+
+      if (refreshCookie) {
         try {
-          const decoded = jwt.decode(candidateToken);
-          if (decoded?.id) {
-            await User.findByIdAndUpdate(decoded.id, {
-              $inc: { tokenVersion: 1 },
-              $pull: { refreshTokens: { scope: s } },
-            });
-          }
+          const decodedRefresh = jwt.verify(
+            refreshCookie,
+            process.env.JWT_REFRESH_SECRET || process.env.JWT_SECRET
+          );
+          if (decodedRefresh?.id) verifiedUserId = decodedRefresh.id;
         } catch {
-          // Ignore malformed tokens during logout
+          // Ignore invalid/expired refresh token
         }
+      }
+
+      if (!verifiedUserId && accessCookie) {
+        try {
+          const decodedAccess = jwt.verify(accessCookie, process.env.JWT_SECRET);
+          if (decodedAccess?.id) verifiedUserId = decodedAccess.id;
+        } catch {
+          // Ignore invalid/expired access token
+        }
+      }
+
+      if (verifiedUserId) {
+        await User.findByIdAndUpdate(verifiedUserId, {
+          $inc: { tokenVersion: 1 },
+          $pull: { refreshTokens: { scope: s } },
+        });
       }
     }
 
     clearScopeCookies(req, res, scope === 'all' ? 'all' : (scope === 'admin' ? 'admin' : 'user'));
     res.status(200).json({ success: true, message: 'Logged out successfully' });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    return sendServerError(res, error, 'Logout failed');
   }
 };
 
@@ -572,7 +587,7 @@ const getMe = async (req, res) => {
     const csrfToken = ensureCsrfCookie(req, res);
     res.status(200).json({ success: true, user: sanitizeUserPayload(user), csrfToken });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    return sendServerError(res, error, 'Authentication request failed');
   }
 };
 
@@ -585,7 +600,7 @@ const getAdminMe = async (req, res) => {
     const csrfToken = ensureCsrfCookie(req, res);
     res.status(200).json({ success: true, user: sanitizeUserPayload(req.user), csrfToken });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    return sendServerError(res, error, 'Authentication request failed');
   }
 };
 
@@ -652,7 +667,7 @@ const updateProfile = async (req, res) => {
     if (error.code === 11000) {
       return res.status(400).json({ success: false, message: 'This email or mobile number is already registered to another account' });
     }
-    res.status(500).json({ success: false, message: error.message });
+    return sendServerError(res, error, 'Profile update failed');
   }
 };
 
@@ -666,7 +681,7 @@ const getMyOrders = async (req, res) => {
       .sort({ createdAt: -1 });
     res.status(200).json({ success: true, orders });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    return sendServerError(res, error, 'Authentication request failed');
   }
 };
 

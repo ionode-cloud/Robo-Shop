@@ -1,5 +1,6 @@
 const Notification = require('../models/Notification');
 const { emitUpdate } = require('../config/socket');
+const { sendServerError } = require('../utils/securityHelpers');
 
 // Helper to trigger notifications safely
 exports.createLowStockNotification = async (product, newStock) => {
@@ -44,7 +45,7 @@ exports.getNotifications = async (req, res) => {
     ]);
     res.json({ success: true, notifications, unreadCount });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    return sendServerError(res, err, 'Notification operation failed');
   }
 };
 
@@ -55,6 +56,6 @@ exports.markAsRead = async (req, res) => {
     emitUpdate('notifications_update', { action: 'read' });
     res.json({ success: true, message: 'All notifications marked as read' });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    return sendServerError(res, err, 'Notification operation failed');
   }
 };

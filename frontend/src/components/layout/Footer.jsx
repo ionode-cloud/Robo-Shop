@@ -1,59 +1,59 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { FiMail, FiPhone, FiMapPin, FiArrowRight } from 'react-icons/fi';
+import { FiMail, FiPhone, FiMapPin } from 'react-icons/fi';
 import api from '../../lib/api';
-import {
-  FaFacebookF, FaTwitter, FaInstagram, FaYoutube, FaLinkedinIn,
-  FaGooglePlay, FaApple
-} from 'react-icons/fa';
 import { MdElectricBolt } from 'react-icons/md';
 
-const footerLinks = {
-  categories: [
-    { label: 'ESP32', path: '/products?category=ESP32' },
-    { label: 'Arduino', path: '/products?category=Arduino' },
-    { label: 'Sensors', path: '/products?category=Sensors' },
-    { label: 'Motors', path: '/products?category=Motors' },
-    { label: 'Displays', path: '/products?category=Displays' },
-  ],
-  usefulLinks: [
-    { label: 'Home', path: '/' },
-    { label: 'Products', path: '/products' },
-    { label: 'Bulk Order', path: '/contact' },
-    { label: 'Blog', path: '/#blog' },
-  ],
-  customerService: [
-    { label: 'Shipping Policy', path: '/shipping' },
-    { label: 'Returns & Refunds', path: '/returns' },
-    { label: 'Privacy Policy', path: '/privacy' },
-    { label: 'Terms of Service', path: '/terms' },
-    { label: 'Track Order', path: '/track' },
-  ],
+const REQUIRED_POLICY_LINKS = [
+  { label: 'Terms and Conditions', path: '/terms-and-conditions' },
+  { label: 'Privacy Policy', path: '/privacy-policy' },
+  { label: 'Refund Policy', path: '/refund-policy' },
+  { label: 'Cancellation Policy', path: '/cancellation-policy' },
+];
+
+const REMOVED_CUSTOMER_SERVICE_PATHS = new Set(['/shipping', '/returns', '/track']);
+
+const ensureComplianceLinks = (links = []) => {
+  const pathRemap = {
+    '/terms': '/terms-and-conditions',
+    '/terms-of-service': '/terms-and-conditions',
+    '/privacy': '/privacy-policy',
+  };
+  const normalized = links
+    .filter((item) => !REMOVED_CUSTOMER_SERVICE_PATHS.has(String(item?.path || '').trim()))
+    .map((item) => {
+      const nextPath = pathRemap[item.path] || item.path;
+      const nextLabel =
+        nextPath === '/terms-and-conditions' && String(item?.label || '').trim().toLowerCase() === 'terms of service'
+          ? 'Terms and Conditions'
+          : item.label;
+      return {
+        ...item,
+        label: nextLabel,
+        path: nextPath,
+      };
+    });
+  const existingPaths = new Set(normalized.map((item) => item.path));
+  for (const required of REQUIRED_POLICY_LINKS) {
+    if (!existingPaths.has(required.path)) {
+      normalized.push(required);
+    }
+  }
+  return normalized;
 };
 
-const socialLinks = [
-  { icon: FaFacebookF, href: '#', color: 'hover:bg-blue-600' },
-  { icon: FaTwitter, href: '#', color: 'hover:bg-sky-500' },
-  { icon: FaInstagram, href: '#', color: 'hover:bg-pink-600' },
-  { icon: FaYoutube, href: '#', color: 'hover:bg-red-600' },
-  { icon: FaLinkedinIn, href: '#', color: 'hover:bg-blue-700' },
-];
+const LEGACY_EMAILS = new Set(['info@robogenesis.in', 'support@robogenesis.in', 'support@robo-shop.in']);
+const resolveSupportEmail = (val) => {
+  const clean = String(val || '').trim();
+  return !clean || LEGACY_EMAILS.has(clean.toLowerCase()) ? 'componentsdukan@gmail.com' : clean;
+};
 
 export default function Footer() {
   const [description, setDescription] = useState("India's premier online store for IoT components, microcontrollers, sensors, and robotics. Quality products delivered fast.");
   const [address, setAddress] = useState("Plot 282/1998, 2nd Floor, Side of NH16, Near Aradhya Medicine Store, Patrapada, Bhubaneswar, Odisha 751019");
   const [phone, setPhone] = useState("+91 98765 43210");
-  const [email, setEmail] = useState("support@robo-shop.in");
+  const [email, setEmail] = useState("componentsdukan@gmail.com");
   const [copyright, setCopyright] = useState("© 2026 ComponentsDukan. All Rights Reserved.");
-  const [facebook, setFacebook] = useState('');
-  const [twitter, setTwitter] = useState('');
-  const [instagram, setInstagram] = useState('');
-  const [youtube, setYoutube] = useState('');
-  const [linkedin, setLinkedin] = useState('');
-  const [playstore, setPlaystore] = useState('');
-  const [appstore, setAppstore] = useState('');
-  const [newsletterTitle, setNewsletterTitle] = useState('Subscribe to Our Newsletter');
-  const [newsletterSubtitle, setNewsletterSubtitle] = useState('Get the latest IoT project ideas, deals & tutorials in your inbox.');
 
   const [categoriesLinks, setCategoriesLinks] = useState([
     { label: 'ESP32', path: '/products?category=ESP32' },
@@ -69,16 +69,16 @@ export default function Footer() {
     { label: 'Blog', path: '/#blog' }
   ]);
   const [customerServiceLinks, setCustomerServiceLinks] = useState([
-    { label: 'Shipping Policy', path: '/shipping' },
-    { label: 'Returns & Refunds', path: '/returns' },
-    { label: 'Privacy Policy', path: '/privacy' },
-    { label: 'Terms of Service', path: '/terms' },
-    { label: 'Track Order', path: '/track' }
+    { label: 'Terms and Conditions', path: '/terms-and-conditions' },
+    { label: 'Privacy Policy', path: '/privacy-policy' },
+    { label: 'Refund Policy', path: '/refund-policy' },
+    { label: 'Cancellation Policy', path: '/cancellation-policy' }
   ]);
   const [bottomLinks, setBottomLinks] = useState([
-    { label: 'Privacy', path: '/privacy' },
-    { label: 'Terms', path: '/terms' },
-    { label: 'Sitemap', path: '/sitemap' }
+    { label: 'Terms and Conditions', path: '/terms-and-conditions' },
+    { label: 'Privacy Policy', path: '/privacy-policy' },
+    { label: 'Refund Policy', path: '/refund-policy' },
+    { label: 'Cancellation Policy', path: '/cancellation-policy' }
   ]);
 
   useEffect(() => {
@@ -89,21 +89,12 @@ export default function Footer() {
         if (info.description) setDescription(info.description);
         if (info.address) setAddress(info.address);
         if (info.phone) setPhone(info.phone);
-        if (info.email) setEmail(info.email);
+        if (info.email) setEmail(resolveSupportEmail(info.email));
         if (info.copyright) setCopyright(info.copyright);
-        if (info.facebook !== undefined) setFacebook(info.facebook);
-        if (info.twitter !== undefined) setTwitter(info.twitter);
-        if (info.instagram !== undefined) setInstagram(info.instagram);
-        if (info.youtube !== undefined) setYoutube(info.youtube);
-        if (info.linkedin !== undefined) setLinkedin(info.linkedin);
-        if (info.playstore !== undefined) setPlaystore(info.playstore);
-        if (info.appstore !== undefined) setAppstore(info.appstore);
-        if (info.newsletterTitle) setNewsletterTitle(info.newsletterTitle);
-        if (info.newsletterSubtitle) setNewsletterSubtitle(info.newsletterSubtitle);
         if (info.categoriesLinks && info.categoriesLinks.length > 0) setCategoriesLinks(info.categoriesLinks);
         if (info.usefulLinks && info.usefulLinks.length > 0) setUsefulLinks(info.usefulLinks);
-        if (info.customerServiceLinks && info.customerServiceLinks.length > 0) setCustomerServiceLinks(info.customerServiceLinks);
-        if (info.bottomLinks && info.bottomLinks.length > 0) setBottomLinks(info.bottomLinks);
+        if (info.customerServiceLinks && info.customerServiceLinks.length > 0) setCustomerServiceLinks(ensureComplianceLinks(info.customerServiceLinks));
+        if (info.bottomLinks && info.bottomLinks.length > 0) setBottomLinks(ensureComplianceLinks(info.bottomLinks));
       } catch (err) {
         console.error('Failed to load footer data:', err);
       }
@@ -131,27 +122,6 @@ export default function Footer() {
               <p className="text-gray-400 text-sm leading-relaxed mb-5">
                 {description}
               </p>
-
-              {/* Social Links */}
-              <div className="flex items-center gap-2">
-                {[
-                  { icon: FaFacebookF, href: facebook, color: 'hover:bg-blue-600' },
-                  { icon: FaTwitter, href: twitter, color: 'hover:bg-sky-500' },
-                  { icon: FaInstagram, href: instagram, color: 'hover:bg-pink-600' },
-                  { icon: FaYoutube, href: youtube, color: 'hover:bg-red-600' },
-                  { icon: FaLinkedinIn, href: linkedin, color: 'hover:bg-blue-700' },
-                ].map(({ icon: Icon, href, color }, i) => (
-                  <a
-                    key={i}
-                    href={href || '#'}
-                    target="_blank"
-                    rel="noreferrer"
-                    className={`w-8 h-8 bg-white/10 rounded-lg flex items-center justify-center text-gray-400 hover:text-white ${color} transition-all duration-200`}
-                  >
-                    <Icon className="text-sm" />
-                  </a>
-                ))}
-              </div>
             </div>
 
             {/* Categories */}
@@ -244,13 +214,6 @@ export default function Footer() {
                 </Link>
               ))}
             </div>
-            {/* Payment Icons */}
-            <div className="flex items-center gap-2 text-xs text-gray-500">
-              <span className="bg-white/10 px-2 py-1 rounded text-gray-300 font-mono">VISA</span>
-              <span className="bg-white/10 px-2 py-1 rounded text-gray-300 font-mono">MC</span>
-              <span className="bg-white/10 px-2 py-1 rounded text-gray-300 font-mono">UPI</span>
-              <span className="bg-white/10 px-2 py-1 rounded text-gray-300 font-mono">COD</span>
-            </div>
           </div>
         </div>
       </div>
@@ -289,24 +252,12 @@ export default function Footer() {
           </div>
         </div>
 
-        {/* Social Links */}
-        <div className="mobile-social-section">
-          {[
-            { icon: FaFacebookF, href: facebook, color: 'hover:bg-blue-600' },
-            { icon: FaTwitter, href: twitter, color: 'hover:bg-sky-500' },
-            { icon: FaInstagram, href: instagram, color: 'hover:bg-pink-600' },
-            { icon: FaYoutube, href: youtube, color: 'hover:bg-red-600' },
-            { icon: FaLinkedinIn, href: linkedin, color: 'hover:bg-blue-700' },
-          ].map(({ icon: Icon, href, color }, i) => (
-            <a
-              key={i}
-              href={href || '#'}
-              target="_blank"
-              rel="noreferrer"
-              className={`w-10 h-10 bg-white/10 rounded-lg flex items-center justify-center text-gray-400 hover:text-white ${color} transition-all duration-200`}
-            >
-              <Icon className="text-base" />
-            </a>
+        {/* Policy Links */}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-gray-400 border-t border-white/10 pt-3">
+          {REQUIRED_POLICY_LINKS.map((link) => (
+            <Link key={link.path} to={link.path} className="hover:text-accent transition">
+              {link.label}
+            </Link>
           ))}
         </div>
       </div>

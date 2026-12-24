@@ -8,7 +8,7 @@ const CourierPartner = require('../models/CourierPartner');
 const Payment = require('../models/Payment');
 const { emitUpdate } = require('../config/socket');
 const { notifyCustomer } = require('../utils/notifier');
-const { escapeRegex, isValidObjectId, isSafeMediaUrl, asCleanString } = require('../utils/securityHelpers');
+const { escapeRegex, isValidObjectId, isSafeMediaUrl, asCleanString, sendServerError } = require('../utils/securityHelpers');
 const { computeAuthoritativeOrderPricing } = require('../utils/orderPricing');
 const { createOrderWithStockDecrement, normalizeRazorpayMethod } = require('../utils/orderFulfillment');
 const { upsertBillFromOrder } = require('../utils/billStore');
@@ -32,6 +32,12 @@ const restoreOrderStock = async (order) => {
         prod.stock = 'Limited';
       }
       await prod.save();
+      try {
+        const { markProductRestockedAlerts } = require('./stockNotificationController');
+        await markProductRestockedAlerts(prod);
+      } catch {
+        // Non-fatal alert update
+      }
     }
   }
   order.isStockRestored = true;
@@ -206,7 +212,7 @@ const getMyOrders = async (req, res) => {
       .sort({ createdAt: -1 });
     res.status(200).json({ success: true, orders });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    return sendServerError(res, error, 'Failed to load orders');
   }
 };
 
@@ -270,7 +276,7 @@ const getAllOrders = async (req, res) => {
 
     res.status(200).json({ success: true, total, orders });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    return sendServerError(res, error, 'Failed to load orders');
   }
 };
 
@@ -295,7 +301,7 @@ const getOrder = async (req, res) => {
 
     res.status(200).json({ success: true, order });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    return sendServerError(res, error, 'Failed to load orders');
   }
 };
 

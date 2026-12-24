@@ -1,6 +1,6 @@
 const Product = require('../models/Product');
 const { emitUpdate } = require('../config/socket');
-const { escapeRegex, pickFields, isValidObjectId, isSafeMediaUrl, asCleanString } = require('../utils/securityHelpers');
+const { escapeRegex, buildFlexibleSearchPatterns, pickFields, isValidObjectId, isSafeMediaUrl, asCleanString, sendServerError } = require('../utils/securityHelpers');
 const { generateProductSlug, isValidProductSlug } = require('../utils/productSlug');
 
 const ALLOWED_PRODUCT_FIELDS = [
@@ -38,14 +38,15 @@ const getProducts = async (req, res) => {
       const termRegex = new RegExp(escaped, 'i');
       const startsWithRegex = new RegExp('^' + escaped, 'i');
       const wordBoundaryRegex = new RegExp('\\b' + escaped, 'i');
+      const flexPatterns = buildFlexibleSearchPatterns(cleanTerm);
+      const searchFields = ['name', 'category', 'subcategory', 'tags', 'description'];
 
-      filter.$or = [
-        { name: termRegex },
-        { category: termRegex },
-        { subcategory: termRegex },
-        { tags: termRegex },
-        { description: termRegex }
-      ];
+      filter.$or = searchFields.map((field) => ({ [field]: termRegex }));
+      if (flexPatterns) {
+        for (const field of searchFields) {
+          filter.$or.push({ [field]: flexPatterns.contains });
+        }
+      }
 
       const total = await Product.countDocuments(filter);
 
@@ -56,15 +57,31 @@ const getProducts = async (req, res) => {
             searchScore: {
               $add: [
                 // Top boost: Product name starts with search term (e.g. 'Arduino UNO...')
-                { $cond: [{ $regexMatch: { input: '$name', regex: startsWithRegex } }, 100, 0] },
+                { $cond: [{ $regexMatch: { input: { $ifNull: ['$name', ''] }, regex: startsWithRegex } }, 100, 0] },
+                ...(flexPatterns
+                  ? [{ $cond: [{ $regexMatch: { input: { $ifNull: ['$name', ''] }, regex: flexPatterns.startsWith } }, 80, 0] }]
+                  : []),
                 // High boost: Whole word match in product name
-                { $cond: [{ $regexMatch: { input: '$name', regex: wordBoundaryRegex } }, 60, 0] },
-                // Medium boost: Name contains search term anywhere
-                { $cond: [{ $regexMatch: { input: '$name', regex: termRegex } }, 40, 0] },
+                { $cond: [{ $regexMatch: { input: { $ifNull: ['$name', ''] }, regex: wordBoundaryRegex } }, 60, 0] },
+                // Medium boost: Name contains exact or symbol-insensitive search term anywhere
+                { $cond: [{ $regexMatch: { input: { $ifNull: ['$name', ''] }, regex: termRegex } }, 50, 0] },
+                ...(flexPatterns
+                  ? [{ $cond: [{ $regexMatch: { input: { $ifNull: ['$name', ''] }, regex: flexPatterns.contains } }, 40, 0] }]
+                  : []),
                 // Category match
-                { $cond: [{ $regexMatch: { input: '$category', regex: termRegex } }, 20, 0] },
+                { $cond: [{ $regexMatch: { input: { $ifNull: ['$category', ''] }, regex: termRegex } }, 20, 0] },
+                ...(flexPatterns
+                  ? [{ $cond: [{ $regexMatch: { input: { $ifNull: ['$category', ''] }, regex: flexPatterns.contains } }, 15, 0] }]
+                  : []),
+                // Subcategory match
+                ...(flexPatterns
+                  ? [{ $cond: [{ $regexMatch: { input: { $ifNull: ['$subcategory', ''] }, regex: flexPatterns.contains } }, 12, 0] }]
+                  : []),
                 // Description match (lowest score so accessories don't overshadow main products)
-                { $cond: [{ $regexMatch: { input: { $ifNull: ['$description', ''] }, regex: termRegex } }, 5, 0] }
+                { $cond: [{ $regexMatch: { input: { $ifNull: ['$description', ''] }, regex: termRegex } }, 5, 0] },
+                ...(flexPatterns
+                  ? [{ $cond: [{ $regexMatch: { input: { $ifNull: ['$description', ''] }, regex: flexPatterns.contains } }, 3, 0] }]
+                  : [])
               ]
             }
           }
@@ -98,7 +115,7 @@ const getProducts = async (req, res) => {
       products,
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    return sendServerError(res, error, 'Failed to load products');
   }
 };
 
@@ -125,7 +142,7 @@ const getProduct = async (req, res) => {
 
     res.status(200).json({ success: true, product });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    return sendServerError(res, error, 'Failed to load product');
   }
 };
 
@@ -181,6 +198,7 @@ const updateProduct = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Invalid media URL provided' });
     }
     const { createLowStockNotification } = require('./notificationController');
+    const { markProductRestockedAlerts } = require('./stockNotificationController');
     const product = await Product.findByIdAndUpdate(req.params.id, payload, {
       new: true,
       runValidators: true,
@@ -194,6 +212,8 @@ const updateProduct = async (req, res) => {
       await product.save();
       await createLowStockNotification(product, product.stockQty);
     }
+
+    await markProductRestockedAlerts(product);
 
     emitUpdate('products_update', { action: 'update', productId: product._id });
     res.status(200).json({ success: true, product });
@@ -213,7 +233,7 @@ const deleteProduct = async (req, res) => {
     emitUpdate('products_update', { action: 'delete', productId: req.params.id });
     res.status(200).json({ success: true, message: 'Product deleted successfully' });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    return sendServerError(res, error, 'Failed to delete product');
   }
 };
 
@@ -223,7 +243,7 @@ const getCategories = async (req, res) => {
     const categories = await Product.distinct('category', { isActive: true });
     res.status(200).json({ success: true, categories });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    return sendServerError(res, error, 'Failed to load categories');
   }
 };
 

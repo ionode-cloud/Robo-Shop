@@ -1,6 +1,6 @@
 const CourierPartner = require('../models/CourierPartner');
 const { emitUpdate } = require('../config/socket');
-const { pickFields, isValidObjectId, isSafeMediaUrl } = require('../utils/securityHelpers');
+const { pickFields, isValidObjectId, isSafeMediaUrl, sendServerError } = require('../utils/securityHelpers');
 
 const ALLOWED_COURIER_FIELDS = ['name', 'contact', 'website', 'trackingUrl', 'isActive'];
 
@@ -30,7 +30,7 @@ exports.getAllCouriers = async (req, res) => {
     const couriers = await CourierPartner.find(filter).sort({ name: 1 });
     res.json({ success: true, couriers });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    return sendServerError(res, err, 'Courier operation failed');
   }
 };
 
@@ -81,6 +81,6 @@ exports.deleteCourier = async (req, res) => {
     emitUpdate('couriers_update', { action: 'delete', courierId: req.params.id });
     res.json({ success: true, message: 'Courier partner deleted successfully' });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    return sendServerError(res, err, 'Courier operation failed');
   }
 };

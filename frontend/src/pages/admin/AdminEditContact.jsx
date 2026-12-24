@@ -4,6 +4,7 @@ import { FiSave, FiInfo, FiMail, FiPhone, FiMapPin, FiClock, FiRefreshCw, FiNavi
 import AdminHeader from '../../components/admin/AdminHeader';
 import PagesManagementTabs from '../../components/admin/PagesManagementTabs';
 import api from '../../lib/api';
+import RoboLoader from '../../components/ui/RoboLoader';
 
 const AUTH = () => ({ 'X-Auth-Scope': 'admin' });
 
@@ -49,7 +50,8 @@ export default function AdminEditContact() {
       setHeroDescription(info.heroDescription || 'Have questions about product details, bulk orders, or order status? Send us a message and our technical support team will reach back within 24 hours.');
       setPhone(info.phone || '+91 9853583228');
       setPhoneSubtitle(info.phoneSubtitle || 'Mon–Sat, 9AM – 6PM IST');
-      setEmail(info.email || 'info@robogenesis.in');
+      const rawEmail = String(info.email || '').trim();
+      setEmail(!rawEmail || ['info@robogenesis.in', 'support@robogenesis.in', 'support@robo-shop.in'].includes(rawEmail.toLowerCase()) ? 'componentsdukan@gmail.com' : rawEmail);
       setEmailSubtitle(info.emailSubtitle || 'We reply within 24 hours');
       setAddress(info.address || '2nd Floor, Plot No 282/1998, Patrapada');
       setAddressSubtitle(info.addressSubtitle || 'Bhubaneswar, Patrapada, Odisha 751019');
@@ -183,8 +185,8 @@ export default function AdminEditContact() {
         <PagesManagementTabs />
         
         {loading ? (
-          <div className="flex items-center justify-center py-32">
-            <div className="w-10 h-10 border-2 border-blue-200 border-t-blue-500 rounded-full animate-spin" />
+          <div className="flex items-center justify-center py-24">
+            <RoboLoader size="lg" label="Loading contact configuration..." />
           </div>
         ) : (
           <form onSubmit={handleSave} className="space-y-6">
@@ -281,7 +283,7 @@ export default function AdminEditContact() {
                       onChange={e => setEmail(e.target.value)}
                       required
                       className="w-full pl-3 pr-3 py-2 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 mt-1"
-                      placeholder="info@robogenesis.in"
+                      placeholder="componentsdukan@gmail.com"
                     />
                   </div>
                   <div>

@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { FiCheckCircle, FiClock, FiAlertCircle, FiRefreshCw, FiX, FiShield, FiCreditCard } from 'react-icons/fi';
 import api from '../../lib/api';
 import { getSocket } from '../../lib/socket';
+import RoboLoader from '../ui/RoboLoader';
 
 const SUPPORTED_UPI_APPS = [
   { name: 'Google Pay', short: 'GPay', color: 'bg-blue-50 text-blue-700 border-blue-200' },
@@ -206,8 +207,8 @@ export default function RazorpayQrModal({
                       className="w-56 h-56 object-contain bg-white"
                     />
                   ) : (
-                    <div className="w-56 h-56 flex items-center justify-center text-xs text-gray-400">
-                      Loading QR...
+                    <div className="w-56 h-56 flex items-center justify-center">
+                      <RoboLoader size="md" label="Loading QR..." />
                     </div>
                   )}
                 </div>

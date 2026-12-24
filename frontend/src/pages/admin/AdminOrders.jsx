@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import api from '../../lib/api';
 import { getSocket } from '../../lib/socket';
 import AdminHeader from '../../components/admin/AdminHeader';
+import RoboLoader from '../../components/ui/RoboLoader';
 
 const STATUS_STYLE = {
   Placed: 'bg-blue-50 text-blue-700 border border-blue-200/60',
@@ -149,9 +150,8 @@ export default function AdminOrders({ status }) {
         {/* Orders Table Container */}
         <div className="bg-white rounded-2xl border border-gray-200/80 shadow-xs overflow-hidden">
           {loading ? (
-            <div className="flex flex-col items-center justify-center py-20 gap-3">
-              <div className="w-9 h-9 border-3 border-primary-200 border-t-primary-600 rounded-full animate-spin" />
-              <p className="text-xs text-gray-500 font-semibold">Loading orders data...</p>
+            <div className="flex items-center justify-center py-16">
+              <RoboLoader size="lg" label="Loading orders data..." />
             </div>
           ) : (
             <div className="overflow-x-auto overflow-y-auto w-full max-h-[350px] admin-sidebar-scroll">

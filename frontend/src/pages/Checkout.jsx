@@ -1317,7 +1317,7 @@ export default function Checkout() {
                     return (
                       <div key={itemKey} className="flex items-center gap-3 px-4 py-3">
                         <img
-                          src={getMediaUrl(item.image)}
+                          src={getMediaUrl(item.image) || '/favicon.svg'}
                           alt={item.name}
                           onError={(e) => { e.target.src = '/favicon.svg'; }}
                           className="w-10 h-10 object-contain bg-gray-50 rounded-lg border border-gray-100 p-0.5 shrink-0"

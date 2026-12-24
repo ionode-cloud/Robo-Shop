@@ -3,7 +3,7 @@ const User = require('../models/User');
 const Order = require('../models/Order');
 const Product = require('../models/Product');
 const { emitUpdate } = require('../config/socket');
-const { escapeRegex, isValidObjectId, isValidEmail, asCleanString } = require('../utils/securityHelpers');
+const { escapeRegex, isValidObjectId, isValidEmail, asCleanString, sendServerError } = require('../utils/securityHelpers');
 const { sanitizeUserPayload } = require('../utils/tokenManager');
 
 /* ── GET /api/users (Admin) ── */
@@ -34,7 +34,7 @@ const getAllUsers = async (req, res) => {
 
     res.status(200).json({ success: true, total, users });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    return sendServerError(res, error, 'Failed to process request');
   }
 };
 
@@ -48,7 +48,7 @@ const getUser = async (req, res) => {
     if (!user) return res.status(404).json({ success: false, message: 'User not found' });
     res.status(200).json({ success: true, user });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    return sendServerError(res, error, 'Failed to process request');
   }
 };
 
@@ -72,7 +72,7 @@ const toggleUser = async (req, res) => {
     emitUpdate('users_update', { action: 'toggle', userId: user._id, isActive: user.isActive });
     res.status(200).json({ success: true, message: `User ${user.isActive ? 'activated' : 'deactivated'}`, user: sanitizeUserPayload(user) });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    return sendServerError(res, error, 'Failed to process request');
   }
 };
 
@@ -213,7 +213,7 @@ const getDashboardStats = async (req, res) => {
       monthlyProductsSold
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    return sendServerError(res, error, 'Failed to process request');
   }
 };
 
@@ -226,7 +226,7 @@ const getAllAdmins = async (req, res) => {
       .lean();
     res.status(200).json({ success: true, admins });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    return sendServerError(res, error, 'Failed to process request');
   }
 };
 
@@ -271,7 +271,7 @@ const createAdmin = async (req, res) => {
     emitUpdate('admins_update', { action: 'create', adminId: admin._id });
     res.status(201).json({ success: true, admin: sanitizeUserPayload(admin) });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    return sendServerError(res, error, 'Failed to process request');
   }
 };
 
@@ -317,7 +317,7 @@ const updateAdmin = async (req, res) => {
     emitUpdate('admins_update', { action: 'update', adminId: admin._id });
     res.status(200).json({ success: true, admin: sanitizeUserPayload(admin) });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    return sendServerError(res, error, 'Failed to process request');
   }
 };
 
@@ -341,7 +341,7 @@ const deleteAdmin = async (req, res) => {
     emitUpdate('admins_update', { action: 'delete', adminId: req.params.id });
     res.status(200).json({ success: true, message: 'Admin deleted successfully' });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    return sendServerError(res, error, 'Failed to process request');
   }
 };
 
@@ -384,7 +384,7 @@ const updateUserRole = async (req, res) => {
       message: nextRole === 'admin' ? `${user.fullName} is now an Admin with full panel access.` : `${user.fullName} changed back to User.`,
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    return sendServerError(res, error, 'Failed to process request');
   }
 };
 
@@ -405,7 +405,7 @@ const deleteUser = async (req, res) => {
     emitUpdate('users_update', { action: 'delete', userId: req.params.id });
     res.status(200).json({ success: true, message: 'User deleted successfully' });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    return sendServerError(res, error, 'Failed to process request');
   }
 };
 
@@ -470,7 +470,7 @@ const getRevenueStats = async (req, res) => {
       returns
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    return sendServerError(res, error, 'Failed to process request');
   }
 };
 

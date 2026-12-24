@@ -5,8 +5,6 @@ const DEV_LOCAL_ORIGINS = [
 ];
 
 const PROD_ALLOWED_ORIGINS = [
-  'https://robo-shop.ionode.cloud',
-  'https://robo-shop-admin.ionode.cloud',
   'https://componentsdukan.com',
   'https://www.componentsdukan.com',
   'https://admin.componentsdukan.com',
@@ -45,10 +43,7 @@ const isOriginAllowed = (origin, allowedOrigins = buildAllowedOrigins()) => {
     return true;
   }
 
-  return (
-    /^https:\/\/([a-z0-9-]+\.)?ionode\.cloud$/.test(normalizedOrigin) ||
-    /^https:\/\/([a-z0-9-]+\.)?componentsdukan\.com$/.test(normalizedOrigin)
-  );
+  return /^https:\/\/([a-z0-9-]+\.)?componentsdukan\.com$/.test(normalizedOrigin);
 };
 
 module.exports = {

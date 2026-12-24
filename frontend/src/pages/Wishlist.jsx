@@ -76,7 +76,7 @@ export default function Wishlist() {
                 >
                   <div className="flex items-center gap-4 flex-1 min-w-0">
                     <Link to={getProductPath(product)} className="w-20 h-20 bg-gray-50 rounded-2xl border border-gray-100 p-1 shrink-0 flex items-center justify-center">
-                      <img src={getMediaUrl(product.image)} alt={product.name} className="w-full h-full object-contain" />
+                      <img src={getMediaUrl(product.image) || '/favicon.svg'} alt={product.name} onError={(e) => { e.target.src = '/favicon.svg'; }} className="w-full h-full object-contain" />
                     </Link>
 
                     <div className="min-w-0 flex-1">

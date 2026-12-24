@@ -1,6 +1,6 @@
 const Contact = require('../models/Contact');
 const { emitUpdate } = require('../config/socket');
-const { isValidObjectId, isValidEmail, asCleanString } = require('../utils/securityHelpers');
+const { isValidObjectId, isValidEmail, asCleanString, sendServerError } = require('../utils/securityHelpers');
 
 // Save a contact submission (Public)
 exports.saveContact = async (req, res) => {
@@ -31,7 +31,7 @@ exports.saveContact = async (req, res) => {
 
     res.status(201).json({ success: true, message: 'Message sent successfully!', contact });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    return sendServerError(res, err, 'Contact operation failed');
   }
 };
 
@@ -41,7 +41,7 @@ exports.getContacts = async (req, res) => {
     const contacts = await Contact.find({}).sort({ createdAt: -1 });
     res.json({ success: true, contacts });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    return sendServerError(res, err, 'Contact operation failed');
   }
 };
 
@@ -62,6 +62,6 @@ exports.deleteContact = async (req, res) => {
 
     res.json({ success: true, message: 'Message deleted successfully' });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    return sendServerError(res, err, 'Contact operation failed');
   }
 };

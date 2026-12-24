@@ -9,6 +9,27 @@ const escapeRegex = (value) => {
 };
 
 /**
+ * Builds symbol- and separator-insensitive RegExp patterns for product search
+ * so queries like "xyz" match "xy/z", "xy-z", or "xy z" safely without ReDoS.
+ */
+const buildFlexibleSearchPatterns = (value) => {
+  const clean = typeof value === 'string' ? value.trim() : '';
+  if (!clean) return null;
+
+  const chars = Array.from(clean.replace(/[^a-zA-Z0-9]+/g, '')).slice(0, 60);
+  if (chars.length < 2) return null;
+
+  // Use pure ASCII character class so MongoDB PCRE2 never rejects \u escapes
+  const sep = '[^a-zA-Z0-9]*';
+  const body = chars.map((ch) => escapeRegex(ch)).join(sep);
+
+  return {
+    contains: new RegExp(body, 'i'),
+    startsWith: new RegExp(`^${sep}${body}`, 'i'),
+  };
+};
+
+/**
  * Validates whether a string is a legitimate 24-character MongoDB ObjectId.
  */
 const isValidObjectId = (id) => {
@@ -118,12 +139,23 @@ const asCleanString = (value, maxLength = 500) => {
   return String(value).trim().slice(0, maxLength);
 };
 
+/**
+ * Sends a safe 500 error response without leaking internal DB/stack details in production.
+ */
+const sendServerError = (res, err, fallbackMessage = 'An internal server error occurred. Please try again later.') => {
+  const isProd = process.env.NODE_ENV === 'production';
+  const message = isProd ? fallbackMessage : (err?.message || fallbackMessage);
+  return res.status(500).json({ success: false, message });
+};
+
 module.exports = {
   escapeRegex,
+  buildFlexibleSearchPatterns,
   isValidObjectId,
   pickFields,
   isValidEmail,
   isPrivateOrLocalHost,
   isSafeMediaUrl,
   asCleanString,
+  sendServerError,
 };

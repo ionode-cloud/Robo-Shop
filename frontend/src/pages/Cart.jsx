@@ -165,7 +165,7 @@ export default function Cart() {
                     <div className="flex items-start sm:items-center gap-3 flex-1 min-w-0">
                       <Link to={getProductPath(item)} className="w-16 h-16 sm:w-20 sm:h-20 bg-gray-50 rounded-xl border border-gray-100 p-1 shrink-0 flex items-center justify-center">
                         <img
-                          src={getMediaUrl(item.image)}
+                          src={getMediaUrl(item.image) || '/favicon.svg'}
                           alt={item.name}
                           onError={(e) => { e.target.src = '/favicon.svg'; }}
                           className="w-full h-full object-contain"

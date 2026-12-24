@@ -151,7 +151,7 @@ export default function CartDrawer({ onAuthOpen }) {
                         className="w-20 h-20 bg-gray-50 border border-gray-100 rounded-xl p-1 shrink-0 flex items-center justify-center overflow-hidden group"
                       >
                         <img
-                          src={getMediaUrl(item.image)}
+                          src={getMediaUrl(item.image) || '/favicon.svg'}
                           alt={item.name}
                           onError={(e) => { e.target.src = '/favicon.svg'; }}
                           className="w-full h-full object-contain group-hover:scale-105 transition-transform"

@@ -4,6 +4,7 @@ import { FiSearch, FiPlus, FiEdit, FiTrash2, FiX, FiCheck, FiAlertCircle, FiLink
 import api from '../../lib/api';
 import { getSocket } from '../../lib/socket';
 import AdminHeader from '../../components/admin/AdminHeader';
+import RoboLoader from '../../components/ui/RoboLoader';
 
 export default function AdminCouriers() {
   const [couriers, setCouriers] = useState([]);
@@ -130,8 +131,8 @@ export default function AdminCouriers() {
         {/* Courier Table */}
         <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
           {loading ? (
-            <div className="flex items-center justify-center py-16">
-              <div className="w-8 h-8 border-2 border-primary-200 border-t-primary-600 rounded-full animate-spin" />
+            <div className="flex items-center justify-center py-12">
+              <RoboLoader size="lg" label="Loading courier partners..." />
             </div>
           ) : (
             <div className="overflow-x-auto">

@@ -37,7 +37,7 @@ const orderSchema = new mongoose.Schema(
     },
     razorpayOrderId: { type: String, default: '' },
     razorpayPaymentId: { type: String, default: '' },
-    razorpaySignature: { type: String, default: '' },
+    razorpaySignature: { type: String, default: '', select: false },
     paymentStatus: {
       type: String,
       enum: ['Pending', 'Paid', 'Failed', 'Refunded'],

@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { FiSearch, FiSliders, FiX, FiCheck, FiFilter } from 'react-icons/fi';
 import ProductCard from '../components/ui/ProductCard';
 import ProductSlider from '../components/ui/ProductSlider';
+import RoboLoader from '../components/ui/RoboLoader';
 import api from '../lib/api';
 import { getSocket } from '../lib/socket';
 import { getRecentlyViewed } from '../lib/recentlyViewed';
@@ -293,10 +294,8 @@ export default function Products() {
 
             {/* Catalog Grid */}
             {loading ? (
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 animate-pulse">
-                {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(i => (
-                  <div key={i} className="bg-white rounded-2xl border border-gray-100 p-5 h-[340px]" />
-                ))}
+              <div className="bg-white rounded-2xl border border-gray-100 py-16 flex items-center justify-center">
+                <RoboLoader size="xl" label="Loading products..." />
               </div>
             ) : products.length === 0 ? (
               <div className="bg-white rounded-3xl p-12 text-center border border-gray-100">

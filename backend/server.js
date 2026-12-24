@@ -100,6 +100,14 @@ const webhookLimiter = rateLimit({
   message: { success: false, message: 'Webhook rate limit reached.' },
 });
 
+const stockNotifyLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: 'Too many stock notification requests. Please try again later.' },
+});
+
 // Apply rate limiters
 app.use('/api/', apiLimiter);
 app.use('/api/auth/login', authLimiter);
@@ -111,6 +119,7 @@ app.use('/api/contact', contactLimiter);
 app.use('/api/upload', uploadLimiter);
 app.use('/api/payment/webhook', webhookLimiter);
 app.use('/api/payment', paymentLimiter);
+app.use('/api/stock-notifications', stockNotifyLimiter);
 
 // Serve uploaded files statically with security headers (nosniff and strict CSP)
 app.use('/uploads', express.static(path.join(__dirname, 'uploads'), {
@@ -119,6 +128,9 @@ app.use('/uploads', express.static(path.join(__dirname, 'uploads'), {
     res.setHeader('Content-Security-Policy', "default-src 'none'; media-src 'self'; img-src 'self'");
   }
 }));
+app.use('/uploads', (_req, res) => {
+  res.status(404).json({ success: false, message: 'Uploaded file not found' });
+});
 
 // ── Middleware ──
 const { buildAllowedOrigins, isOriginAllowed } = require('./config/cors');
@@ -196,6 +208,7 @@ app.use('/api/delivery-settings', require('./routes/deliverySettingsRoutes'));
 app.use('/api/couriers', require('./routes/courierRoutes'));
 app.use('/api/payment', require('./routes/paymentRoutes'));
 app.use('/api/price-details', require('./routes/priceDetailRoutes'));
+app.use('/api/stock-notifications', require('./routes/stockNotificationRoutes'));
 
 // ── Health Check (Sanitized) ──
 app.get('/api/health', (req, res) => {

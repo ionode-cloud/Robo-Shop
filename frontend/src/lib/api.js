@@ -1,25 +1,34 @@
 import axios from 'axios';
 
 // Single source of truth for the backend API base URL.
-// Production: https://robo-shop.api.ionode.cloud/api
+// Production: https://api.componentsdukan.com/api
 // Local development: configure VITE_API_URL in frontend/.env
 
-let baseURL =
-  import.meta.env.VITE_API_URL ||
-  'https://robo-shop.api.ionode.cloud/api';
+const PRODUCTION_API_URL = 'https://api.componentsdukan.com/api';
+const PRODUCTION_SERVER_ORIGIN = 'https://api.componentsdukan.com';
 
-// Prevent mixed-content errors when frontend is HTTPS.
-if (
-  typeof window !== 'undefined' &&
-  window.location.protocol === 'https:' &&
-  baseURL.startsWith('http://')
-) {
-  baseURL = baseURL.replace(/^http:\/\//, 'https://');
-}
+const normalizeApiBaseUrl = (rawUrl) => {
+  let apiBase = String(rawUrl || PRODUCTION_API_URL).trim().replace(/\/+$/, '');
+  apiBase = apiBase.replace(/\/api\/api(\/.*)?$/i, '/api$1');
+
+  // Prevent mixed-content errors when frontend runs on HTTPS
+  if (
+    typeof window !== 'undefined' &&
+    window.location.protocol === 'https:' &&
+    apiBase.startsWith('http://')
+  ) {
+    apiBase = apiBase.replace(/^http:\/\//, 'https://');
+  }
+
+  return apiBase;
+};
+
+const baseURL = normalizeApiBaseUrl(import.meta.env.VITE_API_URL);
 
 const api = axios.create({
   baseURL,
   withCredentials: true,
+  timeout: 30000,
 });
 
 const CSRF_MUTATING_METHODS = new Set(['post', 'put', 'patch', 'delete']);
@@ -44,6 +53,7 @@ export const refreshAuthSession = async (scope = 'user') => {
         { scope: normalizedScope },
         {
           withCredentials: true,
+          timeout: 15000,
           headers: {
             'X-Auth-Scope': normalizedScope,
             ...(csrf ? { 'X-CSRF-Token': csrf } : {}),
@@ -85,7 +95,7 @@ export const ensureCsrfToken = async (forceRefresh = false) => {
 
   if (!csrfFetchPromise) {
     csrfFetchPromise = axios
-      .get(`${baseURL}/auth/csrf-token`, { withCredentials: true })
+      .get(`${baseURL}/auth/csrf-token`, { withCredentials: true, timeout: 15000 })
       .then((res) => {
         const token = res?.data?.csrfToken || readCsrfCookie();
         if (token) cachedCsrfToken = token;
@@ -105,6 +115,11 @@ const isAdminContext = () =>
 // Attach auth scope & CSRF token (tokens are stored in HttpOnly cookies, never localStorage)
 api.interceptors.request.use(async (config) => {
   if (!config.headers) config.headers = {};
+
+  // Prevent accidental duplicate /api/api paths when baseURL already ends with /api
+  if (typeof config.url === 'string' && /^\/api(?=\/|$)/i.test(config.url)) {
+    config.url = config.url.replace(/^\/api(?=\/|$)/i, '') || '/';
+  }
 
   // Remove any legacy null/undefined Authorization header passed by callers
   const authVal = config.headers.Authorization || config.headers.authorization;
@@ -205,29 +220,38 @@ api.interceptors.response.use(
   }
 );
 
+const getServerOrigin = () => {
+  return normalizeApiBaseUrl(import.meta.env.VITE_API_URL).replace(/\/api\/?$/i, '');
+};
+
 export const getMediaUrl = (url) => {
   if (!url) return '';
+
+  const serverOrigin = getServerOrigin();
+  const isLocalServerOrigin = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(serverOrigin);
 
   if (url.startsWith('http://') || url.startsWith('https://')) {
     try {
       const parsed = new URL(url);
+      const hostname = parsed.hostname.toLowerCase();
+      const isUrlLocalHost = hostname === 'localhost' || hostname === '127.0.0.1';
+      const isLegacyIonodeHost = /(^|\.)ionode\.cloud$/.test(hostname);
 
       if (parsed.pathname.startsWith('/uploads/')) {
-        let apiBase =
-          import.meta.env.VITE_API_URL ||
-          'https://robo-shop.api.ionode.cloud/api';
-
-        if (
-          typeof window !== 'undefined' &&
-          window.location.protocol === 'https:' &&
-          apiBase.startsWith('http://')
-        ) {
-          apiBase = apiBase.replace(/^http:\/\//, 'https://');
+        if (isLegacyIonodeHost) {
+          return `${isLocalServerOrigin ? PRODUCTION_SERVER_ORIGIN : serverOrigin}${parsed.pathname}`;
         }
+        if (isUrlLocalHost || !isLocalServerOrigin) {
+          return `${serverOrigin}${parsed.pathname}`;
+        }
+      }
 
-        const serverOrigin = apiBase.replace(/\/api\/?$/, '');
-
-        return `${serverOrigin}${parsed.pathname}`;
+      if (
+        url.startsWith('http://') &&
+        ((typeof window !== 'undefined' && window.location.protocol === 'https:') ||
+          /(^|\.)componentsdukan\.com$/.test(hostname))
+      ) {
+        return url.replace(/^http:\/\//, 'https://');
       }
     } catch {
       // Ignore invalid URLs
@@ -244,21 +268,11 @@ export const getMediaUrl = (url) => {
     return url;
   }
 
+  if (url.startsWith('/uploads/')) {
+    return `${serverOrigin}${url}`;
+  }
+
   if (!url.startsWith('/') && !url.startsWith('data:')) {
-    let apiBase =
-      import.meta.env.VITE_API_URL ||
-      'https://robo-shop.api.ionode.cloud/api';
-
-    if (
-      typeof window !== 'undefined' &&
-      window.location.protocol === 'https:' &&
-      apiBase.startsWith('http://')
-    ) {
-      apiBase = apiBase.replace(/^http:\/\//, 'https://');
-    }
-
-    const serverOrigin = apiBase.replace(/\/api\/?$/, '');
-
     return `${serverOrigin}/uploads/${url}`;
   }
 

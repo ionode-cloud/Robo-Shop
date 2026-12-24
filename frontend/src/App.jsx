@@ -22,6 +22,9 @@ import Footer       from './components/layout/Footer';
 import AuthModal    from './components/ui/AuthModal';
 import BackToTop    from './components/ui/BackToTop';
 import CartDrawer   from './components/ui/CartDrawer';
+import RoboLoader   from './components/ui/RoboLoader';
+import RestockPopup from './components/ui/RestockPopup';
+import { checkRestockPopupOnAppOpen } from './lib/restockNotifications';
 
 /* ── Store Pages (Lazy Loaded) ── */
 const Home = React.lazy(() => import('./pages/Home'));
@@ -33,6 +36,10 @@ const Checkout = React.lazy(() => import('./pages/Checkout'));
 const Contact = React.lazy(() => import('./pages/Contact'));
 const Profile = React.lazy(() => import('./pages/Profile'));
 const SpecialCollections = React.lazy(() => import('./pages/SpecialCollections'));
+const TermsOfService = React.lazy(() => import('./pages/TermsOfService'));
+const PrivacyPolicy = React.lazy(() => import('./pages/PrivacyPolicy'));
+const RefundPolicy = React.lazy(() => import('./pages/RefundPolicy'));
+const CancellationPolicy = React.lazy(() => import('./pages/CancellationPolicy'));
 
 /* ── Admin Pages (Lazy Loaded) ── */
 const AdminDashboard = React.lazy(() => import('./pages/admin/AdminDashboard'));
@@ -88,14 +95,7 @@ function AdminLayout({ children, adminUser, onAdminLogout }) {
    Loading Fallback
 ════════════════════════════════════ */
 function LoadingFallback() {
-  return (
-    <div className="min-h-screen flex items-center justify-center">
-      <div className="flex flex-col items-center gap-4">
-        <div className="w-12 h-12 border-4 border-primary-100 border-t-primary-600 rounded-full animate-spin" />
-        <p className="text-gray-500 text-sm font-medium">Loading...</p>
-      </div>
-    </div>
-  );
+  return <RoboLoader size="xl" fullScreen label="Loading..." />;
 }
 
 /* ════════════════════════════════════
@@ -154,6 +154,22 @@ function App() {
   const closeAuth = useCallback(() => setAuthModal(prev => ({ ...prev, open: false, redirectTo: null })), []);
 
   const [globalAlert, setGlobalAlert] = useState({ open: false, type: 'success', message: '' });
+  const [restockAlerts, setRestockAlerts] = useState([]);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.location.pathname.startsWith('/admin')) {
+      return;
+    }
+    let active = true;
+    checkRestockPopupOnAppOpen().then((alerts) => {
+      if (active && Array.isArray(alerts) && alerts.length > 0) {
+        setRestockAlerts(alerts);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     const handleAlert = (e) => {
@@ -346,6 +362,9 @@ function App() {
           {/* ── Global Store Auth Modal ── */}
           <StoreAuthModal authModal={authModal} onClose={closeAuth} />
 
+          {/* ── Back in Stock Notification Popup (shows up to 2 app opens) ── */}
+          <RestockPopup alerts={restockAlerts} onClose={() => setRestockAlerts([])} />
+
           {/* ── Back to Top Button ── */}
           <BackToTop />
 
@@ -363,6 +382,13 @@ function App() {
             <Route path="/profile"      element={<StoreLayout onAuthOpen={openAuth}><Profile /></StoreLayout>} />
             <Route path="/track"        element={<Navigate to="/profile?tab=orders" replace />} />
             <Route path="/returns"      element={<Navigate to="/profile?tab=returns" replace />} />
+            <Route path="/terms-and-conditions" element={<StoreLayout onAuthOpen={openAuth}><TermsOfService /></StoreLayout>} />
+            <Route path="/terms-of-service" element={<Navigate to="/terms-and-conditions" replace />} />
+            <Route path="/privacy-policy" element={<StoreLayout onAuthOpen={openAuth}><PrivacyPolicy /></StoreLayout>} />
+            <Route path="/refund-policy" element={<StoreLayout onAuthOpen={openAuth}><RefundPolicy /></StoreLayout>} />
+            <Route path="/cancellation-policy" element={<StoreLayout onAuthOpen={openAuth}><CancellationPolicy /></StoreLayout>} />
+            <Route path="/terms"        element={<Navigate to="/terms-and-conditions" replace />} />
+            <Route path="/privacy"      element={<Navigate to="/privacy-policy" replace />} />
             <Route path="/offers"       element={<StoreLayout onAuthOpen={openAuth}><SpecialCollections collectionType="offers" /></StoreLayout>} />
             <Route path="/new-arrivals" element={<StoreLayout onAuthOpen={openAuth}><SpecialCollections collectionType="new-arrivals" /></StoreLayout>} />
             <Route path="/featured"     element={<StoreLayout onAuthOpen={openAuth}><SpecialCollections collectionType="featured" /></StoreLayout>} />

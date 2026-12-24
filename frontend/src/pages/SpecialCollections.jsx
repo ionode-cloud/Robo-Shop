@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { FiGift, FiZap, FiStar } from 'react-icons/fi';
 import ProductCard from '../components/ui/ProductCard';
+import RoboLoader from '../components/ui/RoboLoader';
 import api from '../lib/api';
 
 const COLLECTION_CONFIGS = {
@@ -109,17 +110,8 @@ export default function SpecialCollections({ collectionType }) {
         
         {/* Grid Container */}
         {loading ? (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 gap-6">
-            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].map(i => (
-              <div key={i} className="bg-white rounded-2xl border border-gray-100 p-5 shadow-sm animate-pulse space-y-4">
-                <div className="bg-gray-100 rounded-xl h-44 w-full" />
-                <div className="space-y-2">
-                  <div className="h-3 bg-gray-100 rounded w-1/3" />
-                  <div className="h-4 bg-gray-100 rounded w-5/6" />
-                  <div className="h-4 bg-gray-100 rounded w-2/3" />
-                </div>
-              </div>
-            ))}
+          <div className="bg-white rounded-2xl border border-gray-100 py-16 flex items-center justify-center">
+            <RoboLoader size="xl" label="Loading products..." />
           </div>
         ) : products.length === 0 ? (
           <div className="text-center py-20 bg-white border border-gray-100 rounded-2xl shadow-sm">

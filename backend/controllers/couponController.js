@@ -1,6 +1,6 @@
 const Coupon = require('../models/Coupon');
 const { emitUpdate } = require('../config/socket');
-const { isValidObjectId, asCleanString } = require('../utils/securityHelpers');
+const { isValidObjectId, asCleanString, sendServerError } = require('../utils/securityHelpers');
 
 // Fetch all coupons (Admin)
 exports.getCoupons = async (req, res) => {
@@ -8,7 +8,7 @@ exports.getCoupons = async (req, res) => {
     const coupons = await Coupon.find({}).sort({ createdAt: -1 });
     res.json({ success: true, coupons });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    return sendServerError(res, err, 'Coupon operation failed');
   }
 };
 
@@ -33,7 +33,7 @@ exports.validateCoupon = async (req, res) => {
       discount: coupon.value // Fallback for any legacy code
     });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    return sendServerError(res, err, 'Coupon operation failed');
   }
 };
 
@@ -77,7 +77,7 @@ exports.saveCoupon = async (req, res) => {
     emitUpdate('coupons_update', { action: 'save', couponId: coupon._id });
     res.json({ success: true, message: 'Coupon saved successfully', coupon });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    return sendServerError(res, err, 'Coupon operation failed');
   }
 };
 
@@ -95,7 +95,7 @@ exports.deleteCoupon = async (req, res) => {
     emitUpdate('coupons_update', { action: 'delete', couponId: id });
     res.json({ success: true, message: 'Coupon deleted successfully' });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    return sendServerError(res, err, 'Coupon operation failed');
   }
 };
 

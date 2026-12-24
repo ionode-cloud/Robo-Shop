@@ -8,6 +8,8 @@ import {
 import api, { getMediaUrl } from '../../lib/api';
 import { getSocket } from '../../lib/socket';
 import AdminHeader from '../../components/admin/AdminHeader';
+import RoboLoader from '../../components/ui/RoboLoader';
+import { matchesFlexibleSearch } from '../../utils/searchMatch';
 
 export default function AdminRestock() {
   const [products, setProducts] = useState([]);
@@ -282,10 +284,9 @@ export default function AdminRestock() {
 
       // Search filter
       if (search.trim()) {
-        const s = search.toLowerCase();
-        const matchName = p.name?.toLowerCase().includes(s);
-        const matchCat = p.category?.toLowerCase().includes(s);
-        const matchSub = p.subcategory?.toLowerCase().includes(s);
+        const matchName = matchesFlexibleSearch(p.name, search);
+        const matchCat = matchesFlexibleSearch(p.category, search);
+        const matchSub = matchesFlexibleSearch(p.subcategory, search);
         if (!matchName && !matchCat && !matchSub) return false;
       }
 
@@ -634,9 +635,8 @@ export default function AdminRestock() {
         <div className="bg-white rounded-2xl border border-gray-200/80 shadow-sm overflow-hidden">
 
           {loading ? (
-            <div className="p-16 text-center space-y-3">
-              <div className="w-10 h-10 border-4 border-primary-200 border-t-primary-600 rounded-full animate-spin mx-auto" />
-              <p className="text-xs font-bold text-gray-500">Loading catalog inventory...</p>
+            <div className="p-12 flex items-center justify-center">
+              <RoboLoader size="lg" label="Loading catalog inventory..." />
             </div>
           ) : filteredProducts.length === 0 ? (
             <div className="p-16 text-center space-y-3">

@@ -4,6 +4,7 @@ import { FiSearch, FiPlus, FiEdit, FiTrash2, FiX, FiMapPin, FiClock, FiDollarSig
 import api from '../../lib/api';
 import { getSocket } from '../../lib/socket';
 import AdminHeader from '../../components/admin/AdminHeader';
+import RoboLoader from '../../components/ui/RoboLoader';
 
 export default function AdminDeliveryZones({ embedded = false }) {
   const [zones, setZones] = useState([]);
@@ -164,9 +165,8 @@ export default function AdminDeliveryZones({ embedded = false }) {
         {/* Zone Registry Table */}
         <div className="bg-white rounded-2xl border border-gray-200/80 shadow-xs overflow-hidden">
           {loading ? (
-            <div className="flex flex-col items-center justify-center py-20 gap-3">
-              <div className="w-9 h-9 border-3 border-primary-200 border-t-primary-600 rounded-full animate-spin" />
-              <p className="text-xs text-gray-500 font-semibold">Loading district delivery data...</p>
+            <div className="flex items-center justify-center py-16">
+              <RoboLoader size="lg" label="Loading district delivery data..." />
             </div>
           ) : (
             <div className="overflow-x-auto overflow-y-auto w-full max-h-[420px] admin-sidebar-scroll">

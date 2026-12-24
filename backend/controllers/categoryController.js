@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 const Category = require('../models/Category');
 const { emitUpdate } = require('../config/socket');
-const { escapeRegex, isValidObjectId, asCleanString } = require('../utils/securityHelpers');
+const { escapeRegex, isValidObjectId, asCleanString, sendServerError } = require('../utils/securityHelpers');
 
 // ── Get all categories ──────────────────────────
 exports.getCategories = async (req, res) => {
@@ -9,7 +9,7 @@ exports.getCategories = async (req, res) => {
     const categories = await Category.find().sort({ sortOrder: 1, name: 1 });
     res.json({ success: true, categories });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    return sendServerError(res, err, 'Category operation failed');
   }
 };
 
@@ -24,7 +24,7 @@ exports.createCategory = async (req, res) => {
     emitUpdate('categories_update', { action: 'create', categoryId: category._id });
     res.status(201).json({ success: true, category });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    return sendServerError(res, err, 'Category operation failed');
   }
 };
 
@@ -43,7 +43,7 @@ exports.updateCategory = async (req, res) => {
     emitUpdate('categories_update', { action: 'update', categoryId: category._id });
     res.json({ success: true, category });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    return sendServerError(res, err, 'Category operation failed');
   }
 };
 
@@ -56,7 +56,7 @@ exports.deleteCategory = async (req, res) => {
     emitUpdate('categories_update', { action: 'delete', categoryId: req.params.id });
     res.json({ success: true, message: 'Category deleted' });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    return sendServerError(res, err, 'Category operation failed');
   }
 };
 
@@ -75,7 +75,7 @@ exports.addSubcategory = async (req, res) => {
     emitUpdate('categories_update', { action: 'sub_add', categoryId: category._id });
     res.json({ success: true, category });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    return sendServerError(res, err, 'Category operation failed');
   }
 };
 
@@ -96,7 +96,7 @@ exports.updateSubcategory = async (req, res) => {
     emitUpdate('categories_update', { action: 'sub_update', categoryId: category._id });
     res.json({ success: true, category });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    return sendServerError(res, err, 'Category operation failed');
   }
 };
 
@@ -115,7 +115,7 @@ exports.deleteSubcategory = async (req, res) => {
     emitUpdate('categories_update', { action: 'sub_delete', categoryId: category._id });
     res.json({ success: true, category });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    return sendServerError(res, err, 'Category operation failed');
   }
 };
 
@@ -136,7 +136,7 @@ exports.reorderCategories = async (req, res) => {
     emitUpdate('categories_update', { action: 'reorder' });
     res.json({ success: true, message: 'Categories reordered successfully' });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    return sendServerError(res, err, 'Category operation failed');
   }
 };
 
@@ -168,6 +168,6 @@ exports.reorderSubcategories = async (req, res) => {
     emitUpdate('categories_update', { action: 'sub_reorder', categoryId: category._id });
     res.json({ success: true, category });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    return sendServerError(res, err, 'Category operation failed');
   }
 };

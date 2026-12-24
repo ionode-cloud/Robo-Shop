@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 const Badge = require('../models/Badge');
 const { emitUpdate } = require('../config/socket');
-const { escapeRegex, isValidObjectId, asCleanString } = require('../utils/securityHelpers');
+const { escapeRegex, isValidObjectId, asCleanString, sendServerError } = require('../utils/securityHelpers');
 
 // ── Get all badges ──────────────────────────
 exports.getBadges = async (req, res) => {
@@ -9,7 +9,7 @@ exports.getBadges = async (req, res) => {
     const badges = await Badge.find().sort({ name: 1 });
     res.json({ success: true, badges });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    return sendServerError(res, err, 'Badge operation failed');
   }
 };
 
@@ -25,7 +25,7 @@ exports.createBadge = async (req, res) => {
     emitUpdate('badges_update', { action: 'create', badgeId: badge._id });
     res.status(201).json({ success: true, badge });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    return sendServerError(res, err, 'Badge operation failed');
   }
 };
 
@@ -52,7 +52,7 @@ exports.updateBadge = async (req, res) => {
     emitUpdate('badges_update', { action: 'update', badgeId: badge._id });
     res.json({ success: true, badge });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    return sendServerError(res, err, 'Badge operation failed');
   }
 };
 
@@ -67,6 +67,6 @@ exports.deleteBadge = async (req, res) => {
     emitUpdate('badges_update', { action: 'delete', badgeId: req.params.id });
     res.json({ success: true, message: 'Badge deleted' });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    return sendServerError(res, err, 'Badge operation failed');
   }
 };

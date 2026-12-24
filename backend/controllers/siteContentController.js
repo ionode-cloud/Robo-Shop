@@ -1,5 +1,6 @@
 const SiteContent = require('../models/SiteContent');
 const { emitUpdate } = require('../config/socket');
+const { sendServerError } = require('../utils/securityHelpers');
 
 // Default page configurations
 const DEFAULT_CONTENT = {
@@ -137,7 +138,7 @@ const DEFAULT_CONTENT = {
     heroDescription: 'Have questions about product details, bulk orders, or order status? Send us a message and our technical support team will reach back within 24 hours.',
     phone: '+91 9853583228',
     phoneSubtitle: 'Mon–Sat, 9AM – 6PM IST',
-    email: 'info@robogenesis.in',
+    email: 'componentsdukan@gmail.com',
     emailSubtitle: 'We reply within 24 hours',
     address: '2nd Floor, Plot No 282/1998, Patrapada',
     addressSubtitle: 'Bhubaneswar, Patrapada, Odisha 751019',
@@ -155,7 +156,7 @@ const DEFAULT_CONTENT = {
   header: {
     announcement: '⚡ Welcome to ComponentsDukan! Free shipping on orders above ₹999 • COD available • 1-year replacement warranty',
     marqueeSpeed: 25,
-    email: 'support@robo-shop.in',
+    email: 'componentsdukan@gmail.com',
     phone: '+91 98765 43210'
   },
   footer: {
@@ -163,7 +164,7 @@ const DEFAULT_CONTENT = {
     description: "India's premier online store for IoT components, microcontrollers, sensors, and robotics. Quality products delivered fast.",
     address: 'Plot 282/1998, 2nd Floor, Side of NH16, Near Aradhya Medicine Store, Patrapada, Bhubaneswar, Odisha 751019',
     phone: '+91 98765 43210',
-    email: 'support@robo-shop.in',
+    email: 'componentsdukan@gmail.com',
     facebook: 'https://facebook.com',
     twitter: 'https://twitter.com',
     instagram: 'https://instagram.com',
@@ -188,22 +189,57 @@ const DEFAULT_CONTENT = {
       { label: 'Blog', path: '/#blog' }
     ],
     customerServiceLinks: [
-      { label: 'Shipping Policy', path: '/shipping' },
-      { label: 'Returns & Refunds', path: '/returns' },
-      { label: 'Privacy Policy', path: '/privacy' },
-      { label: 'Terms of Service', path: '/terms' },
-      { label: 'Track Order', path: '/track' }
+      { label: 'Terms and Conditions', path: '/terms-and-conditions' },
+      { label: 'Privacy Policy', path: '/privacy-policy' },
+      { label: 'Refund Policy', path: '/refund-policy' },
+      { label: 'Cancellation Policy', path: '/cancellation-policy' }
     ],
     bottomLinks: [
-      { label: 'Privacy', path: '/privacy' },
-      { label: 'Terms', path: '/terms' },
-      { label: 'Sitemap', path: '/sitemap' }
+      { label: 'Terms and Conditions', path: '/terms-and-conditions' },
+      { label: 'Privacy Policy', path: '/privacy-policy' },
+      { label: 'Refund Policy', path: '/refund-policy' },
+      { label: 'Cancellation Policy', path: '/cancellation-policy' }
     ]
   }
 };
 
 // Allowed site content keys
 const ALLOWED_CONTENT_KEYS = ['home', 'about', 'contact', 'header', 'footer'];
+const LEGACY_SUPPORT_EMAILS = new Set([
+  'info@robogenesis.in',
+  'support@robogenesis.in',
+  'support@robo-shop.in',
+]);
+const normalizeFooterPolicyLinks = (links) => {
+  if (!Array.isArray(links)) return links;
+  return links.map((item) => {
+    if (!item || typeof item !== 'object') return item;
+    const rawPath = String(item.path || '').trim();
+    const isLegacyTermsPath = rawPath === '/terms-of-service' || rawPath === '/terms';
+    const nextPath = isLegacyTermsPath ? '/terms-and-conditions' : item.path;
+    const nextLabel =
+      (isLegacyTermsPath || rawPath === '/terms-and-conditions') &&
+      String(item.label || '').trim().toLowerCase() === 'terms of service'
+        ? 'Terms and Conditions'
+        : item.label;
+    return { ...item, label: nextLabel, path: nextPath };
+  });
+};
+
+const normalizeSiteContentData = (data) => {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return data;
+  const next = { ...data };
+  if (typeof next.email === 'string' && LEGACY_SUPPORT_EMAILS.has(next.email.trim().toLowerCase())) {
+    next.email = 'componentsdukan@gmail.com';
+  }
+  if (Array.isArray(next.customerServiceLinks)) {
+    next.customerServiceLinks = normalizeFooterPolicyLinks(next.customerServiceLinks);
+  }
+  if (Array.isArray(next.bottomLinks)) {
+    next.bottomLinks = normalizeFooterPolicyLinks(next.bottomLinks);
+  }
+  return next;
+};
 
 // Retrieve content configurations (Public or Admin)
 exports.getContentByKey = async (req, res) => {
@@ -217,12 +253,12 @@ exports.getContentByKey = async (req, res) => {
     // If not found, return default
     if (!content) {
       const defaultData = DEFAULT_CONTENT[key] || {};
-      return res.json({ success: true, key, data: defaultData });
+      return res.json({ success: true, key, data: normalizeSiteContentData(defaultData) });
     }
     
-    res.json({ success: true, key, data: content.data });
+    res.json({ success: true, key, data: normalizeSiteContentData(content.data) });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    return sendServerError(res, err, 'Site content operation failed');
   }
 };
 
@@ -252,6 +288,6 @@ exports.updateContentByKey = async (req, res) => {
     emitUpdate('site_content_update', { key, action: 'update' });
     res.json({ success: true, message: `${key.toUpperCase()} configuration saved successfully!`, data: content.data });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    return sendServerError(res, err, 'Site content operation failed');
   }
 };

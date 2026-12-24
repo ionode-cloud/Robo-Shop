@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { FiSearch, FiPlus, FiEdit, FiTrash2, FiX, FiTag } from 'react-icons/fi';
 import api from '../../lib/api';
 import AdminHeader from '../../components/admin/AdminHeader';
+import RoboLoader from '../../components/ui/RoboLoader';
 
 export default function AdminDiscounts() {
   const [coupons, setCoupons] = useState([]);
@@ -125,8 +126,8 @@ export default function AdminDiscounts() {
         {/* Configurations Table */}
         <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
           {loading ? (
-            <div className="flex items-center justify-center py-16">
-              <div className="w-8 h-8 border-2 border-primary-200 border-t-primary-600 rounded-full animate-spin" />
+            <div className="flex items-center justify-center py-12">
+              <RoboLoader size="lg" label="Loading coupons..." />
             </div>
           ) : (
             <div className="overflow-x-auto">

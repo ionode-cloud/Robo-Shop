@@ -69,4 +69,28 @@ const protect = async (req, res, next) => {
   }
 };
 
-module.exports = { protect, extractAuthToken };
+const optionalProtect = async (req, res, next) => {
+  try {
+    const { token, source } = extractAuthToken(req);
+    if (!token) return next();
+
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    if (decoded.type && decoded.type !== 'access') return next();
+
+    const user = await User.findById(decoded.id).select(
+      '-password -plainPassword -refreshTokens -mfaSecret -mfaPendingSecret -mfaBackupCodes'
+    );
+    if (!user || !user.isActive) return next();
+
+    if ((decoded.tv || 0) !== (user.tokenVersion || 0)) return next();
+
+    req.user = user;
+    req.authSource = source;
+    req.authScope = decoded.scope || (user.role === 'admin' ? 'admin' : 'user');
+    return next();
+  } catch {
+    return next();
+  }
+};
+
+module.exports = { protect, optionalProtect, extractAuthToken };

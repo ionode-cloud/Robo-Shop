@@ -5,14 +5,16 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   FiShoppingCart, FiHeart, FiShare2, FiCheck,
   FiMinus, FiPlus, FiTruck, FiShield, FiRefreshCw,
-  FiChevronRight, FiChevronLeft, FiMail, FiZoomIn, FiMapPin, FiClock, FiHelpCircle, FiThumbsUp
+  FiChevronRight, FiChevronLeft, FiMail, FiZoomIn, FiMapPin, FiClock, FiHelpCircle, FiThumbsUp, FiBell
 } from 'react-icons/fi';
 import { addToCart, openDrawer } from '../store/cartSlice';
 import { toggleWishlist, selectIsWishlisted } from '../store/wishlistSlice';
 import ProductCard from '../components/ui/ProductCard';
 import ProductSlider from '../components/ui/ProductSlider';
+import RoboLoader from '../components/ui/RoboLoader';
 import api, { getMediaUrl } from '../lib/api';
 import { addRecentlyViewed, getRecentlyViewed } from '../lib/recentlyViewed';
+import { useRestockSubscription } from '../lib/restockNotifications';
 import { getProductPath } from '../utils/productUrl';
 
 export default function ProductDetail() {
@@ -59,6 +61,16 @@ export default function ProductDetail() {
   // Helpful reviews counter state
   const [helpfulCounts, setHelpfulCounts] = useState({ 0: 14, 1: 8, 2: 21 });
   const [votedReviews, setVotedReviews] = useState({});
+
+  const hookActiveSide = product?.sides?.length > 0 ? product.sides[selectedSideIndex] : null;
+  const hookMaxStock = hookActiveSide && hookActiveSide.stockQty !== undefined
+    ? Number(hookActiveSide.stockQty)
+    : (product?.stockQty !== undefined ? Number(product.stockQty) : (product?.stock === 'Out of Stock' ? 0 : 9999));
+  const hookOutOfStock = Boolean(product && (product.stock === 'Out of Stock' || hookMaxStock <= 0));
+  const { subscribed: isNotifySubscribed, submitting: notifySubmitting, requestNotify } = useRestockSubscription(
+    product?._id || product?.id || '',
+    hookOutOfStock
+  );
 
 
 
@@ -132,23 +144,8 @@ export default function ProductDetail() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50 py-6 animate-pulse">
-        <div className="w-full px-4 sm:px-6 lg:px-8 xl:px-10">
-          <div className="h-6 bg-gray-200 rounded w-48 mb-6" />
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 bg-white rounded-3xl p-6 shadow-xs border border-gray-100">
-            <div className="lg:col-span-6 space-y-4">
-              <div className="bg-gray-200 rounded-2xl h-80 w-full" />
-              <div className="flex gap-2">
-                {[1, 2, 3, 4].map(x => <div key={x} className="bg-gray-200 rounded-xl h-16 w-16" />)}
-              </div>
-            </div>
-            <div className="lg:col-span-6 space-y-4">
-              <div className="h-8 bg-gray-200 rounded w-3/4" />
-              <div className="h-4 bg-gray-200 rounded w-1/3" />
-              <div className="h-10 bg-gray-200 rounded w-1/2" />
-            </div>
-          </div>
-        </div>
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <RoboLoader size="xl" label="Loading product details..." />
       </div>
     );
   }
@@ -305,6 +302,15 @@ export default function ProductDetail() {
                   />
                 </div>
 
+                {/* Out of Stock Centered Image Overlay */}
+                {isOutOfStock && (
+                  <div className="absolute inset-0 bg-slate-900/35 backdrop-blur-[1px] flex items-center justify-center z-10 pointer-events-none">
+                    <span className="bg-rose-600/95 text-white font-extrabold text-xs sm:text-sm uppercase tracking-wider px-4 py-2 rounded-xl shadow-lg border border-white/25">
+                      Out of Stock
+                    </span>
+                  </div>
+                )}
+
                 {/* Zoom Icon Button */}
                 <button
                   onClick={() => setZoomed(true)}
@@ -380,7 +386,7 @@ export default function ProductDetail() {
 
                   {/* Bulk Orders Note */}
                   <p className="text-xs text-gray-600 font-medium mb-3 sm:mb-4">
-                    For bulk orders or B2B inquiries, email us: <a href="mailto:support@robogenesis.in" className="text-[#005274] font-bold underline">support@robogenesis.in</a>
+                    For bulk orders or B2B inquiries, email us: <a href="mailto:componentsdukan@gmail.com" className="text-[#005274] font-bold underline">componentsdukan@gmail.com</a>
                   </p>
 
                   {/* Product Specifications List */}
@@ -527,24 +533,40 @@ export default function ProductDetail() {
                     <FiRefreshCw className="text-base" />
                   </button>
 
-                  {/* Add to Cart Button */}
-                  <button
-                    onClick={handleAddToCart}
-                    disabled={isOutOfStock}
-                    className="flex-1 min-w-[120px] py-2.5 sm:py-3 px-4 bg-sky-50 hover:bg-sky-100 text-[#005274] border border-sky-100 font-bold rounded-xl text-center text-xs sm:text-sm transition disabled:opacity-50 active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
-                  >
-                    <FiShoppingCart className="text-sm" />
-                    {addedToCart ? 'Added ✓' : 'Add to Cart'}
-                  </button>
+                  {isOutOfStock ? (
+                    <button
+                      type="button"
+                      disabled={notifySubmitting}
+                      onClick={() => requestNotify(product)}
+                      className={`flex-1 min-w-[160px] py-2.5 sm:py-3 px-4 font-bold rounded-xl text-center text-xs sm:text-sm transition active:scale-95 cursor-pointer flex items-center justify-center gap-2 shadow-xs ${
+                        isNotifySubscribed
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100'
+                          : 'bg-amber-500 hover:bg-amber-600 text-white'
+                      }`}
+                    >
+                      {isNotifySubscribed ? <FiCheck className="text-sm" /> : <FiBell className="text-sm" />}
+                      <span>{isNotifySubscribed ? 'Notified ✓' : notifySubmitting ? 'Saving...' : 'Notify Me When Restocked'}</span>
+                    </button>
+                  ) : (
+                    <>
+                      {/* Add to Cart Button */}
+                      <button
+                        onClick={handleAddToCart}
+                        className="flex-1 min-w-[120px] py-2.5 sm:py-3 px-4 bg-sky-50 hover:bg-sky-100 text-[#005274] border border-sky-100 font-bold rounded-xl text-center text-xs sm:text-sm transition active:scale-95 cursor-pointer flex items-center justify-center gap-1.5"
+                      >
+                        <FiShoppingCart className="text-sm" />
+                        {addedToCart ? 'Added ✓' : 'Add to Cart'}
+                      </button>
 
-                  {/* Buy Now Button */}
-                  <button
-                    onClick={handleBuyNow}
-                    disabled={isOutOfStock}
-                    className="flex-1 min-w-[120px] py-2.5 sm:py-3 px-4 bg-[#005274] hover:bg-[#00415c] text-white font-bold rounded-xl text-center text-xs sm:text-sm transition disabled:opacity-50 active:scale-95 cursor-pointer flex items-center justify-center gap-1.5 shadow-xs"
-                  >
-                    Buy Now
-                  </button>
+                      {/* Buy Now Button */}
+                      <button
+                        onClick={handleBuyNow}
+                        className="flex-1 min-w-[120px] py-2.5 sm:py-3 px-4 bg-[#005274] hover:bg-[#00415c] text-white font-bold rounded-xl text-center text-xs sm:text-sm transition active:scale-95 cursor-pointer flex items-center justify-center gap-1.5 shadow-xs"
+                      >
+                        Buy Now
+                      </button>
+                    </>
+                  )}
                 </div>
 
                 {qtyError && (
@@ -657,22 +679,38 @@ export default function ProductDetail() {
 
       {/* ════ STICKY MOBILE BOTTOM BAR ════ */}
       <div className="sm:hidden fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur-md border-t border-gray-200 px-3 py-2.5 z-40 flex items-center gap-2.5 shadow-lg">
-        <button
-          onClick={handleAddToCart}
-          disabled={isOutOfStock}
-          className="flex-1 py-3 bg-primary-600 hover:bg-primary-700 active:scale-98 text-white font-bold text-xs sm:text-sm rounded-xl shadow-md disabled:opacity-50 transition-all flex items-center justify-center gap-1.5"
-        >
-          <FiShoppingCart className="text-sm shrink-0" />
-          <span>{addedToCart ? 'Added ✓' : 'Add to Cart'}</span>
-        </button>
+        {isOutOfStock ? (
+          <button
+            type="button"
+            disabled={notifySubmitting}
+            onClick={() => requestNotify(product)}
+            className={`flex-1 py-3 font-bold text-xs sm:text-sm rounded-xl shadow-md transition-all flex items-center justify-center gap-2 ${
+              isNotifySubscribed
+                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                : 'bg-amber-500 hover:bg-amber-600 text-white active:scale-98'
+            }`}
+          >
+            {isNotifySubscribed ? <FiCheck className="text-sm shrink-0" /> : <FiBell className="text-sm shrink-0" />}
+            <span>{isNotifySubscribed ? 'Notified ✓' : notifySubmitting ? 'Saving...' : 'Notify Me'}</span>
+          </button>
+        ) : (
+          <>
+            <button
+              onClick={handleAddToCart}
+              className="flex-1 py-3 bg-primary-600 hover:bg-primary-700 active:scale-98 text-white font-bold text-xs sm:text-sm rounded-xl shadow-md transition-all flex items-center justify-center gap-1.5"
+            >
+              <FiShoppingCart className="text-sm shrink-0" />
+              <span>{addedToCart ? 'Added ✓' : 'Add to Cart'}</span>
+            </button>
 
-        <button
-          onClick={handleBuyNow}
-          disabled={isOutOfStock}
-          className="flex-1 py-3 bg-secondary hover:bg-slate-900 active:scale-98 text-white font-bold text-xs sm:text-sm rounded-xl shadow-md disabled:opacity-50 transition-all flex items-center justify-center gap-1"
-        >
-          <span>{isOutOfStock ? 'Out of Stock' : `Buy at ₹${displayPrice ? displayPrice.toLocaleString('en-IN') : product.price}`}</span>
-        </button>
+            <button
+              onClick={handleBuyNow}
+              className="flex-1 py-3 bg-secondary hover:bg-slate-900 active:scale-98 text-white font-bold text-xs sm:text-sm rounded-xl shadow-md transition-all flex items-center justify-center gap-1"
+            >
+              <span>{`Buy at ₹${displayPrice ? displayPrice.toLocaleString('en-IN') : product.price}`}</span>
+            </button>
+          </>
+        )}
       </div>
 
       {/* Image Zoom Modal */}

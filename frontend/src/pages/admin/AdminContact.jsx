@@ -4,6 +4,7 @@ import { FiSearch, FiTrash2, FiMail, FiCalendar, FiUser, FiPhone, FiEye, FiX } f
 import AdminHeader from '../../components/admin/AdminHeader';
 import api from '../../lib/api';
 import { getSocket } from '../../lib/socket';
+import RoboLoader from '../../components/ui/RoboLoader';
 
 const AUTH = () => ({ 'X-Auth-Scope': 'admin' });
 
@@ -125,8 +126,8 @@ export default function AdminContact() {
 
         {/* Content list */}
         {loading ? (
-          <div className="flex items-center justify-center py-32">
-            <div className="w-10 h-10 border-2 border-blue-200 border-t-blue-500 rounded-full animate-spin" />
+          <div className="flex items-center justify-center py-24">
+            <RoboLoader size="lg" label="Loading inquiries..." />
           </div>
         ) : filteredContacts.length === 0 ? (
           <div className="bg-white rounded-3xl border border-gray-100 p-16 text-center text-gray-400 shadow-sm">

@@ -539,3 +539,6 @@ This generates an optimized production build in the `frontend/dist/` folder, rea
 | Backend API | http://localhost:5000/api |
 | API Health Check | http://localhost:5000/api/health |
 | Admin Panel | http://localhost:5173/admin |
+
+FRONTEND_URL=https://componentsdukan.com
+VITE_API_URL=http://localhost:5226/api

@@ -4,6 +4,7 @@ import { FiUsers, FiBox, FiShoppingBag, FiDollarSign, FiClock, FiDownload, FiTre
 import api from '../../lib/api';
 import { getSocket } from '../../lib/socket';
 import AdminHeader from '../../components/admin/AdminHeader';
+import RoboLoader from '../../components/ui/RoboLoader';
 
 const STATUS_COLORS = {
   Placed:'bg-blue-100 text-blue-700', Confirmed:'bg-blue-100 text-blue-700',
@@ -93,7 +94,7 @@ function RevenueChart({ data, monthsRange, onRangeChange, onDownload, loading })
       <div className="relative">
         {loading ? (
           <div className="flex items-center justify-center h-[130px] w-full">
-            <div className="w-6 h-6 border-2 border-primary-200 border-t-primary-600 rounded-full animate-spin" />
+            <RoboLoader size="sm" label="" />
           </div>
         ) : (
           <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-auto">
@@ -234,7 +235,7 @@ function ProductsSoldChart({ data, monthsRange, onRangeChange, onDownload, loadi
       <div className="relative">
         {loading ? (
           <div className="flex items-center justify-center h-[130px] w-full">
-            <div className="w-6 h-6 border-2 border-primary-200 border-t-primary-600 rounded-full animate-spin" />
+            <RoboLoader size="sm" label="" />
           </div>
         ) : (
           <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-auto">
@@ -450,8 +451,8 @@ export default function AdminDashboard() {
             <h2 className="font-display font-bold text-sm text-gray-900">Recent Orders</h2>
           </div>
           {loadingOrders ? (
-            <div className="flex items-center justify-center py-12">
-              <div className="w-8 h-8 border-2 border-primary-200 border-t-primary-600 rounded-full animate-spin" />
+            <div className="flex items-center justify-center py-10">
+              <RoboLoader size="lg" label="Loading recent orders..." />
             </div>
           ) : recentOrders.length === 0 ? (
             <p className="text-center py-12 text-gray-400 text-sm">No orders yet 🛒</p>

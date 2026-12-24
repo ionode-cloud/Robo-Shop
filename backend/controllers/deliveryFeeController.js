@@ -1,5 +1,5 @@
 const DeliveryFee = require('../models/DeliveryFee');
-const { isValidObjectId, asCleanString } = require('../utils/securityHelpers');
+const { isValidObjectId, asCleanString, sendServerError } = require('../utils/securityHelpers');
 
 // Fetch all delivery fees
 exports.getDeliveryFees = async (req, res) => {
@@ -7,7 +7,7 @@ exports.getDeliveryFees = async (req, res) => {
     const fees = await DeliveryFee.find({}).sort({ city: 1 });
     res.json({ success: true, fees });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    return sendServerError(res, err, 'Delivery fee operation failed');
   }
 };
 
@@ -29,7 +29,7 @@ exports.calculateFee = async (req, res) => {
     const fee = feeConfig ? feeConfig.fee : 100; // Fallback to 100 if default config is missing
     res.json({ success: true, fee, city: feeConfig ? feeConfig.city : 'fallback' });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    return sendServerError(res, err, 'Delivery fee operation failed');
   }
 };
 
@@ -63,7 +63,7 @@ exports.saveDeliveryFee = async (req, res) => {
 
     res.json({ success: true, message: 'Delivery fee configuration saved successfully', feeConfig });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    return sendServerError(res, err, 'Delivery fee operation failed');
   }
 };
 
@@ -80,6 +80,6 @@ exports.deleteDeliveryFee = async (req, res) => {
     }
     res.json({ success: true, message: 'Delivery fee configuration deleted' });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    return sendServerError(res, err, 'Delivery fee operation failed');
   }
 };
