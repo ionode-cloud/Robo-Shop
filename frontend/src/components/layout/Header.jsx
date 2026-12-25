@@ -12,6 +12,7 @@ import { selectCartCount, openDrawer } from '../../store/cartSlice';
 import { selectWishlistCount } from '../../store/wishlistSlice';
 import api, { getMediaUrl } from '../../lib/api';
 import { getProductPath } from '../../utils/productUrl';
+import { getEffectiveProductDisplay } from '../../utils/searchMatch';
 import { getSocket } from '../../lib/socket';
 import RoboLoader from '../ui/RoboLoader';
 import { handleUserLogoutSession } from '../../lib/authSession';
@@ -167,7 +168,7 @@ export default function Header({ onAuthOpen }) {
     const delayDebounce = setTimeout(async () => {
       setSuggestionsLoading(true);
       try {
-        const { data } = await api.get(`/products?search=${encodeURIComponent(searchQuery.trim())}&limit=6`);
+        const { data } = await api.get(`/products?search=${encodeURIComponent(searchQuery.trim())}&limit=25`);
         setSuggestions(data.products || []);
       } catch (err) {
         setSuggestions([]);
@@ -187,7 +188,7 @@ export default function Header({ onAuthOpen }) {
     const delayDebounce = setTimeout(async () => {
       setMobileSuggestionsLoading(true);
       try {
-        const { data } = await api.get(`/products?search=${encodeURIComponent(mobileSearchQuery.trim())}&limit=6`);
+        const { data } = await api.get(`/products?search=${encodeURIComponent(mobileSearchQuery.trim())}&limit=25`);
         setMobileSuggestions(data.products || []);
       } catch (err) {
         setMobileSuggestions([]);
@@ -462,32 +463,48 @@ export default function Header({ onAuthOpen }) {
                         </div>
                       ) : (
                         <div className="divide-y divide-gray-50">
-                          {suggestions.map((p, idx) => (
-                            <Link
-                              key={p._id || p.id}
-                              to={getProductPath(p)}
-                              onClick={() => { setShowSuggestions(false); setSearchQuery(''); saveRecentSearch(searchQuery); }}
-                              className={`flex items-center gap-3 px-4 py-3 transition-colors text-left ${
-                                selectedIndex === idx ? 'bg-blue-50/60' : 'hover:bg-gray-50'
-                              }`}
-                            >
-                              <div className="w-10 h-10 rounded-xl border border-gray-100 bg-gray-50 flex items-center justify-center shrink-0 overflow-hidden">
-                                <img
-                                  src={getMediaUrl(p.image) || '/favicon.svg'}
-                                  alt={p.name}
-                                  className="w-9 h-9 object-contain"
-                                  onError={(e) => { e.target.src = '/favicon.svg'; }}
-                                />
-                              </div>
-                              <div className="flex-1 min-w-0">
-                                <p className="text-xs font-semibold text-gray-800 truncate leading-tight">{p.name}</p>
-                                <p className="text-[10px] text-gray-400 mt-0.5 uppercase tracking-wide">{p.category}</p>
-                              </div>
-                              <span className="text-xs font-black text-[#005274] bg-[#005274]/8 px-2 py-0.5 rounded-lg shrink-0">
-                                ₹{p.price?.toLocaleString('en-IN')}
-                              </span>
-                            </Link>
-                          ))}
+                          {suggestions.map((p, idx) => {
+                            const { matchedSide, activeSide, price: effectivePrice, image: effectiveRawImg } = getEffectiveProductDisplay(p, searchQuery);
+                            const targetPath = matchedSide
+                              ? `${getProductPath(p)}?variant=${encodeURIComponent(matchedSide.name)}`
+                              : getProductPath(p);
+                            const displayImg = getMediaUrl(effectiveRawImg) || '/favicon.svg';
+                            const displayPrice = effectivePrice;
+
+                            return (
+                              <Link
+                                key={p._id || p.id}
+                                to={targetPath}
+                                onClick={() => { setShowSuggestions(false); setSearchQuery(''); saveRecentSearch(searchQuery); }}
+                                className={`flex items-center gap-3 px-4 py-3 transition-colors text-left ${
+                                  selectedIndex === idx ? 'bg-blue-50/60' : 'hover:bg-gray-50'
+                                }`}
+                              >
+                                <div className="w-10 h-10 rounded-xl border border-gray-100 bg-gray-50 flex items-center justify-center shrink-0 overflow-hidden">
+                                  <img
+                                    src={displayImg}
+                                    alt={p.name}
+                                    className="w-9 h-9 object-contain"
+                                    onError={(e) => { e.target.src = '/favicon.svg'; }}
+                                  />
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <p className="text-xs font-semibold text-gray-800 truncate leading-tight">{p.name}</p>
+                                  <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                                    <p className="text-[10px] text-gray-400 uppercase tracking-wide">{p.category}</p>
+                                    {activeSide && (
+                                      <span className="text-[10px] font-bold text-[#005274] bg-sky-50 border border-sky-100 px-1.5 py-0.5 rounded">
+                                        {activeSide.name}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                                <span className="text-xs font-black text-[#005274] bg-[#005274]/8 px-2 py-0.5 rounded-lg shrink-0">
+                                  ₹{Number(displayPrice).toLocaleString('en-IN')}
+                                </span>
+                              </Link>
+                            );
+                          })}
                           <Link
                             to={`/products?q=${encodeURIComponent(searchQuery.trim())}`}
                             onClick={() => { setShowSuggestions(false); setSearchQuery(''); }}
@@ -938,22 +955,38 @@ export default function Header({ onAuthOpen }) {
                       <p className="p-3 text-xs text-gray-400 italic text-center">No products found</p>
                     ) : (
                       <div className="divide-y divide-gray-50">
-                        {mobileSuggestions.map(p => (
-                          <Link
-                            key={p._id || p.id}
-                            to={getProductPath(p)}
-                            onClick={() => { setMobileOpen(false); setMobileSearchQuery(''); }}
-                            className="flex items-center gap-2.5 px-3 py-2.5 hover:bg-gray-50 transition"
-                          >
-                            <div className="w-9 h-9 rounded-lg border border-gray-100 bg-gray-50 flex items-center justify-center shrink-0">
-                              <img src={getMediaUrl(p.image) || '/favicon.svg'} alt={p.name} className="w-8 h-8 object-contain" onError={e => { e.target.src = '/favicon.svg'; }} />
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <p className="text-xs font-semibold text-gray-800 truncate">{p.name}</p>
-                              <p className="text-[10px] text-[#005274] font-bold">₹{p.price?.toLocaleString('en-IN')}</p>
-                            </div>
-                          </Link>
-                        ))}
+                        {mobileSuggestions.map(p => {
+                          const { matchedSide, activeSide, price: effectivePrice, image: effectiveRawImg } = getEffectiveProductDisplay(p, mobileSearchQuery);
+                          const targetPath = matchedSide
+                            ? `${getProductPath(p)}?variant=${encodeURIComponent(matchedSide.name)}`
+                            : getProductPath(p);
+                          const displayImg = getMediaUrl(effectiveRawImg) || '/favicon.svg';
+                          const displayPrice = effectivePrice;
+
+                          return (
+                            <Link
+                              key={p._id || p.id}
+                              to={targetPath}
+                              onClick={() => { setMobileOpen(false); setMobileSearchQuery(''); }}
+                              className="flex items-center gap-2.5 px-3 py-2.5 hover:bg-gray-50 transition"
+                            >
+                              <div className="w-9 h-9 rounded-lg border border-gray-100 bg-gray-50 flex items-center justify-center shrink-0">
+                                <img src={displayImg} alt={p.name} className="w-8 h-8 object-contain" onError={e => { e.target.src = '/favicon.svg'; }} />
+                              </div>
+                              <div className="flex-1 min-w-0">
+                                <p className="text-xs font-semibold text-gray-800 truncate">{p.name}</p>
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <p className="text-[10px] text-[#005274] font-bold">₹{Number(displayPrice).toLocaleString('en-IN')}</p>
+                                  {activeSide && (
+                                    <span className="text-[9px] font-bold text-[#005274] bg-sky-50 border border-sky-100 px-1.5 py-0.2 rounded">
+                                      {activeSide.name}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </Link>
+                          );
+                        })}
                         <Link
                           to={`/products?q=${encodeURIComponent(mobileSearchQuery.trim())}`}
                           onClick={() => { setMobileOpen(false); setMobileSearchQuery(''); }}

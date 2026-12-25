@@ -8,6 +8,7 @@ import RoboLoader from '../components/ui/RoboLoader';
 import api from '../lib/api';
 import { getSocket } from '../lib/socket';
 import { getRecentlyViewed } from '../lib/recentlyViewed';
+import { getEffectiveProductDisplay } from '../utils/searchMatch';
 
 const sortOptions = [
   { value: 'featured', label: 'Featured' },
@@ -82,15 +83,18 @@ export default function Products() {
         }
 
         // Price range filter
-        result = result.filter(p => p.price >= priceRange[0] && p.price <= priceRange[1]);
+        result = result.filter(p => {
+          const effPrice = getEffectiveProductDisplay(p, searchQuery).price;
+          return effPrice >= priceRange[0] && effPrice <= priceRange[1];
+        });
 
         // Sorting logic
         switch (sortBy) {
           case 'price-asc':
-            result.sort((a, b) => a.price - b.price);
+            result.sort((a, b) => getEffectiveProductDisplay(a, searchQuery).price - getEffectiveProductDisplay(b, searchQuery).price);
             break;
           case 'price-desc':
-            result.sort((a, b) => b.price - a.price);
+            result.sort((a, b) => getEffectiveProductDisplay(b, searchQuery).price - getEffectiveProductDisplay(a, searchQuery).price);
             break;
           case 'discount':
             result.sort((a, b) => (b.discount || 0) - (a.discount || 0));

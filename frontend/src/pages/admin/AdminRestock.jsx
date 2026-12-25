@@ -287,7 +287,8 @@ export default function AdminRestock() {
         const matchName = matchesFlexibleSearch(p.name, search);
         const matchCat = matchesFlexibleSearch(p.category, search);
         const matchSub = matchesFlexibleSearch(p.subcategory, search);
-        if (!matchName && !matchCat && !matchSub) return false;
+        const matchSide = (p.sides || []).some(s => matchesFlexibleSearch(s.name, search));
+        if (!matchName && !matchCat && !matchSub && !matchSide) return false;
       }
 
       return true;

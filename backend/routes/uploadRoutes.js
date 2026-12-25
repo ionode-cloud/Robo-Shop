@@ -155,7 +155,8 @@ router.post('/', protect, (req, res, next) => {
       });
     }
 
-    // Avoid blind Host-header reflection; prefer BACKEND_URL if configured, else safe relative path
+    // Avoid blind Host-header reflection; prefer BACKEND_URL in non-local environments,
+    // and return a root-relative /uploads path for local dev so locally uploaded files resolve locally.
     let configuredBase = (process.env.BACKEND_URL || '').trim().replace(/\/+$/, '');
     if (
       process.env.NODE_ENV === 'production' &&
@@ -164,8 +165,10 @@ router.post('/', protect, (req, res, next) => {
     ) {
       configuredBase = configuredBase.replace(/^http:\/\//, 'https://');
     }
+    const reqHost = String(req.get('host') || '').toLowerCase();
+    const isLocalRequest = reqHost.startsWith('localhost') || reqHost.startsWith('127.0.0.1');
     const relativePath = `/uploads/${req.file.filename}`;
-    const fileUrl = configuredBase ? `${configuredBase}${relativePath}` : relativePath;
+    const fileUrl = !isLocalRequest && configuredBase ? `${configuredBase}${relativePath}` : relativePath;
 
     res.json({
       success: true,

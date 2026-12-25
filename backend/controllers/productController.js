@@ -14,6 +14,7 @@ const validateProductUrls = (payload) => {
   if (payload.image && !isSafeMediaUrl(payload.image)) return false;
   if (Array.isArray(payload.gallery) && payload.gallery.some((u) => u && !isSafeMediaUrl(u))) return false;
   if (Array.isArray(payload.videos) && payload.videos.some((u) => u && !isSafeMediaUrl(u))) return false;
+  if (Array.isArray(payload.sides) && payload.sides.some((s) => s?.image && !isSafeMediaUrl(s.image))) return false;
   return true;
 };
 
@@ -39,13 +40,29 @@ const getProducts = async (req, res) => {
       const startsWithRegex = new RegExp('^' + escaped, 'i');
       const wordBoundaryRegex = new RegExp('\\b' + escaped, 'i');
       const flexPatterns = buildFlexibleSearchPatterns(cleanTerm);
-      const searchFields = ['name', 'category', 'subcategory', 'tags', 'description'];
+      const searchFields = ['name', 'category', 'subcategory', 'tags', 'sides.name', 'description'];
 
-      filter.$or = searchFields.map((field) => ({ [field]: termRegex }));
-      if (flexPatterns) {
-        for (const field of searchFields) {
-          filter.$or.push({ [field]: flexPatterns.contains });
+      const buildFieldConditions = (term) => {
+        const safeEscaped = escapeRegex(term);
+        const literalRe = new RegExp(safeEscaped, 'i');
+        const flex = buildFlexibleSearchPatterns(term);
+        const conds = searchFields.map((field) => ({ [field]: literalRe }));
+        if (flex) {
+          for (const field of searchFields) {
+            conds.push({ [field]: flex.contains });
+          }
         }
+        return conds;
+      };
+
+      const fullStringOr = buildFieldConditions(cleanTerm);
+      const tokens = cleanTerm.split(/\s+/).filter(Boolean).slice(0, 6);
+
+      if (tokens.length > 1) {
+        const tokenAndConditions = tokens.map((tok) => ({ $or: buildFieldConditions(tok) }));
+        filter.$or = [...fullStringOr, { $and: tokenAndConditions }];
+      } else {
+        filter.$or = fullStringOr;
       }
 
       const total = await Product.countDocuments(filter);
@@ -67,6 +84,39 @@ const getProducts = async (req, res) => {
                 { $cond: [{ $regexMatch: { input: { $ifNull: ['$name', ''] }, regex: termRegex } }, 50, 0] },
                 ...(flexPatterns
                   ? [{ $cond: [{ $regexMatch: { input: { $ifNull: ['$name', ''] }, regex: flexPatterns.contains } }, 40, 0] }]
+                  : []),
+                // Variant / Side Name match boost
+                {
+                  $cond: [
+                    {
+                      $anyElementTrue: {
+                        $map: {
+                          input: { $ifNull: ['$sides', []] },
+                          as: 'side',
+                          in: { $regexMatch: { input: { $ifNull: ['$$side.name', ''] }, regex: termRegex } }
+                        }
+                      }
+                    },
+                    35,
+                    0
+                  ]
+                },
+                ...(flexPatterns
+                  ? [{
+                      $cond: [
+                        {
+                          $anyElementTrue: {
+                            $map: {
+                              input: { $ifNull: ['$sides', []] },
+                              as: 'side',
+                              in: { $regexMatch: { input: { $ifNull: ['$$side.name', ''] }, regex: flexPatterns.contains } }
+                            }
+                          }
+                        },
+                        30,
+                        0
+                      ]
+                    }]
                   : []),
                 // Category match
                 { $cond: [{ $regexMatch: { input: { $ifNull: ['$category', ''] }, regex: termRegex } }, 20, 0] },

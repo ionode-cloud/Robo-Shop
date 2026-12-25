@@ -16,6 +16,7 @@ import RoboLoader from '../components/ui/RoboLoader';
 import DealOfTheDayCard from '../components/ui/DealOfTheDayCard';
 import api, { getMediaUrl } from '../lib/api';
 import { getProductPath } from '../utils/productUrl';
+import { getEffectiveProductDisplay } from '../utils/searchMatch';
 import { getSocket } from '../lib/socket';
 import { getRecentlyViewed } from '../lib/recentlyViewed';
 
@@ -161,7 +162,7 @@ export default function Home() {
     const delayDebounce = setTimeout(async () => {
       setHeroSuggestionsLoading(true);
       try {
-        const { data } = await api.get(`/products?search=${encodeURIComponent(heroSearchQuery.trim())}&limit=6`);
+        const { data } = await api.get(`/products?search=${encodeURIComponent(heroSearchQuery.trim())}&limit=25`);
         setHeroSuggestions(data.products || []);
       } catch (err) {
         setHeroSuggestions([]);
@@ -393,30 +394,46 @@ export default function Home() {
                     ) : (
                       <div>
                         <div className="divide-y divide-gray-50">
-                          {heroSuggestions.map((prod) => (
-                            <Link
-                              key={prod._id || prod.id}
-                              to={getProductPath(prod)}
-                              onClick={() => { setShowHeroSuggestions(false); setHeroSearchQuery(''); }}
-                              className="flex items-center gap-3 px-4 py-3 hover:bg-gray-50 transition-colors"
-                            >
-                              <div className="w-11 h-11 rounded-xl border border-gray-100 bg-gray-50 flex items-center justify-center shrink-0 overflow-hidden">
-                                <img
-                                  src={getMediaUrl(prod.image) || '/favicon.svg'}
-                                  alt={prod.name}
-                                  className="w-10 h-10 object-contain"
-                                  onError={(e) => { e.target.src = '/favicon.svg'; }}
-                                />
-                              </div>
-                              <div className="flex-1 min-w-0">
-                                <p className="text-sm font-semibold text-gray-900 truncate leading-tight">{prod.name}</p>
-                                <p className="text-[11px] text-gray-400 mt-0.5 uppercase tracking-wide">{prod.category}</p>
-                              </div>
-                              <span className="text-sm font-black text-[#005274] shrink-0 bg-[#005274]/8 px-2.5 py-1 rounded-lg">
-                                ₹{Number(prod.price).toLocaleString('en-IN')}
-                              </span>
-                            </Link>
-                          ))}
+                          {heroSuggestions.map((prod) => {
+                            const { matchedSide, activeSide, price: effectivePrice, image: effectiveRawImg } = getEffectiveProductDisplay(prod, heroSearchQuery);
+                            const targetPath = matchedSide
+                              ? `${getProductPath(prod)}?variant=${encodeURIComponent(matchedSide.name)}`
+                              : getProductPath(prod);
+                            const displayImg = getMediaUrl(effectiveRawImg) || '/favicon.svg';
+                            const displayPrice = effectivePrice;
+
+                            return (
+                              <Link
+                                key={prod._id || prod.id}
+                                to={targetPath}
+                                onClick={() => { setShowHeroSuggestions(false); setHeroSearchQuery(''); }}
+                                className="flex items-center gap-3 px-4 py-3 hover:bg-gray-50 transition-colors"
+                              >
+                                <div className="w-11 h-11 rounded-xl border border-gray-100 bg-gray-50 flex items-center justify-center shrink-0 overflow-hidden">
+                                  <img
+                                    src={displayImg}
+                                    alt={prod.name}
+                                    className="w-10 h-10 object-contain"
+                                    onError={(e) => { e.target.src = '/favicon.svg'; }}
+                                  />
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <p className="text-sm font-semibold text-gray-900 truncate leading-tight">{prod.name}</p>
+                                  <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                                    <p className="text-[11px] text-gray-400 uppercase tracking-wide">{prod.category}</p>
+                                    {activeSide && (
+                                      <span className="text-[10px] font-bold text-[#005274] bg-sky-50 border border-sky-100 px-1.5 py-0.5 rounded">
+                                        {activeSide.name}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                                <span className="text-sm font-black text-[#005274] shrink-0 bg-[#005274]/8 px-2.5 py-1 rounded-lg">
+                                  ₹{Number(displayPrice).toLocaleString('en-IN')}
+                                </span>
+                              </Link>
+                            );
+                          })}
                         </div>
                         <Link
                           to={`/products?q=${encodeURIComponent(heroSearchQuery.trim())}`}

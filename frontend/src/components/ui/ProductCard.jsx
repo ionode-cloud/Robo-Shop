@@ -5,8 +5,9 @@ import { motion } from 'framer-motion';
 import { FiHeart, FiMinus, FiPlus, FiBell, FiCheck } from 'react-icons/fi';
 import { addToCart, updateQuantity, removeFromCart, openDrawer } from '../../store/cartSlice';
 import { toggleWishlist, selectIsWishlisted } from '../../store/wishlistSlice';
-import { getMediaUrl } from '../../lib/api';
+import { getMediaUrl, handleMediaError } from '../../lib/api';
 import { getProductPath } from '../../utils/productUrl';
+import { getEffectiveProductDisplay } from '../../utils/searchMatch';
 import { useRestockSubscription } from '../../lib/restockNotifications';
 
 export default function ProductCard({ product }) {
@@ -26,14 +27,15 @@ export default function ProductCard({ product }) {
     }
   }, [existingInCart]);
 
-  const maxStock = product.stockQty !== undefined ? Number(product.stockQty) : (product.stock === 'Out of Stock' ? 0 : 9999);
+  const { activeSide, price: unitPrice, oldPrice: unitOldPrice, image: displayImage, stockQty: effectiveStockQty } = getEffectiveProductDisplay(product);
+  const maxStock = effectiveStockQty !== undefined ? effectiveStockQty : (product.stock === 'Out of Stock' ? 0 : 9999);
   const isOutOfStock = product.stock === 'Out of Stock' || maxStock <= 0;
   const { subscribed: isNotifySubscribed, submitting: notifySubmitting, requestNotify } = useRestockSubscription(prodId, isOutOfStock);
 
   const sku = product.sku || (product._id ? `DIS-${product._id.slice(-6).toUpperCase()}` : 'DIS-TFT28');
   
-  const currentPrice = Number(product.price) * quantity;
-  const currentOldPrice = product.oldPrice && product.oldPrice > product.price ? Number(product.oldPrice) * quantity : null;
+  const currentPrice = Number(unitPrice) * quantity;
+  const currentOldPrice = unitOldPrice && unitOldPrice > unitPrice ? Number(unitOldPrice) * quantity : null;
   const formattedPrice = currentPrice.toLocaleString('en-IN');
   const formattedOldPrice = currentOldPrice ? currentOldPrice.toLocaleString('en-IN') : null;
 
@@ -66,7 +68,16 @@ export default function ProductCard({ product }) {
         detail: { type: 'success', message: `Updated '${product.name}' quantity in cart to ${quantity}.` }
       }));
     } else {
-      dispatch(addToCart({ ...product, quantity: quantity }));
+      dispatch(addToCart({
+        ...product,
+        name: activeSide ? `${product.name} (${activeSide.name})` : product.name,
+        side: activeSide?.name,
+        price: unitPrice,
+        oldPrice: unitOldPrice,
+        image: displayImage,
+        stockQty: maxStock,
+        quantity: quantity
+      }));
       setAddedToCart(true);
       setTimeout(() => setAddedToCart(false), 1500);
       dispatch(openDrawer());
@@ -110,11 +121,11 @@ export default function ProductCard({ product }) {
           {/* Product Image */}
           <Link to={productUrl} className="w-full h-full flex items-center justify-center">
             <img
-              src={getMediaUrl(product.image) || '/favicon.svg'}
+              src={getMediaUrl(displayImage) || '/favicon.svg'}
               alt={product.name}
               loading="lazy"
               className="w-full h-full object-cover"
-              onError={(e) => { e.target.src = '/favicon.svg'; }}
+              onError={(e) => handleMediaError(e, displayImage)}
             />
           </Link>
 

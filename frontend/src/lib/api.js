@@ -279,5 +279,29 @@ export const getMediaUrl = (url) => {
   return url;
 };
 
+export const handleMediaError = (event, originalUrl) => {
+  const img = event?.currentTarget;
+  if (!img) return;
+
+  const serverOrigin = getServerOrigin();
+  const isLocalServerOrigin = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(serverOrigin);
+
+  if (isLocalServerOrigin && !img.dataset.localFallbackTried && originalUrl) {
+    try {
+      const parsed = new URL(originalUrl);
+      if (parsed.pathname.startsWith('/uploads/')) {
+        img.dataset.localFallbackTried = '1';
+        img.src = `${serverOrigin}${parsed.pathname}`;
+        return;
+      }
+    } catch {
+      // Ignore invalid URLs and fall back to default icon
+    }
+  }
+
+  img.onerror = null;
+  img.src = '/favicon.svg';
+};
+
 export default api;
 

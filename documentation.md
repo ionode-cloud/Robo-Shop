@@ -541,4 +541,4 @@ This generates an optimized production build in the `frontend/dist/` folder, rea
 | Admin Panel | http://localhost:5173/admin |
 
 FRONTEND_URL=https://componentsdukan.com
-VITE_API_URL=http://localhost:5226/api
+VITE_API_URL=http://localhost:5226/api![alt text](image.png)

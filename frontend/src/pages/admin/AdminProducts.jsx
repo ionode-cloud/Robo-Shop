@@ -4,7 +4,7 @@ import {
   FiSearch, FiPlus, FiEdit2, FiTrash2, FiCheck, FiX,
   FiImage, FiVideo, FiTrash, FiLink, FiUploadCloud, FiAlertTriangle, FiSliders, FiList
 } from 'react-icons/fi';
-import api, { getMediaUrl } from '../../lib/api';
+import api, { getMediaUrl, handleMediaError } from '../../lib/api';
 import { getSocket } from '../../lib/socket';
 import AdminHeader from '../../components/admin/AdminHeader';
 import RoboLoader from '../../components/ui/RoboLoader';
@@ -16,9 +16,9 @@ function ProductModal({ product, onClose, onSave, defaultFilter }) {
     name: '',
     category: '',
     subcategory: '',
-    price: 0,
-    oldPrice: 0,
-    discount: 0,
+    price: '',
+    oldPrice: '',
+    discount: '',
     stock: 'In Stock',
     stockQty: 100,
     description: '',
@@ -35,7 +35,20 @@ function ProductModal({ product, onClose, onSave, defaultFilter }) {
     videos: []
   };
 
-  const [form, setForm] = useState(product ? { warranty: '1 Year', easyReturn: '7 Days', isBestOffer: false, ...product } : blank);
+  const [form, setForm] = useState(
+    product
+      ? {
+          warranty: '1 Year',
+          easyReturn: '7 Days',
+          isBestOffer: false,
+          ...product,
+          oldPrice: product.oldPrice && Number(product.oldPrice) > 0 ? product.oldPrice : '',
+          discount: product.discount && Number(product.discount) > 0 ? product.discount : '',
+          price: product.price !== undefined && product.price !== null ? product.price : '',
+          stockQty: product.stockQty !== undefined && product.stockQty !== null ? product.stockQty : 100,
+        }
+      : blank
+  );
   const [images, setImages] = useState(product ? [product.image, ...(product.gallery || [])].filter(Boolean) : []);
   const [videos, setVideos] = useState(product?.videos || []);
   const [categories, setCategories] = useState([]);
@@ -57,16 +70,32 @@ function ProductModal({ product, onClose, onSave, defaultFilter }) {
       : (typeof product?.features === 'string' ? product.features : '')
   );
 
-  // Sides / Size variant array: [{ name, price, oldPrice, stockQty }]
+  // Sides / Size variant array: [{ name, price, oldPrice, stockQty, image }]
   const [sidesList, setSidesList] = useState(
     product?.sides && product.sides.length > 0
-      ? product.sides.map(s => ({ name: s.name, price: s.price, oldPrice: s.oldPrice || 0, stockQty: s.stockQty !== undefined ? s.stockQty : 50 }))
+      ? product.sides.map(s => ({
+          name: s.name,
+          price: s.price !== undefined && s.price !== null ? s.price : '',
+          oldPrice: s.oldPrice && Number(s.oldPrice) > 0 ? s.oldPrice : '',
+          stockQty: s.stockQty !== undefined && s.stockQty !== null ? s.stockQty : 50,
+          image: s.image || ''
+        }))
       : []
   );
 
-  const addSideRow = () => setSidesList(prev => [...prev, { name: '', price: form.price || 0, oldPrice: form.oldPrice || 0, stockQty: 50 }]);
+  const addSideRow = () => setSidesList(prev => [
+    ...prev,
+    {
+      name: '',
+      price: form.price !== '' && form.price !== undefined ? form.price : '',
+      oldPrice: form.oldPrice !== '' && form.oldPrice !== undefined ? form.oldPrice : '',
+      stockQty: 50,
+      image: ''
+    }
+  ]);
   const updateSideRow = (idx, field, value) => setSidesList(prev => prev.map((item, i) => i === idx ? { ...item, [field]: value } : item));
   const removeSideRow = (idx) => setSidesList(prev => prev.filter((_, i) => i !== idx));
+  const [uploadingSideIdx, setUploadingSideIdx] = useState(null);
 
   // Input states for URL insertion
   const [imageUrlInput, setImageUrlInput] = useState('');
@@ -116,7 +145,7 @@ function ProductModal({ product, onClose, onSave, defaultFilter }) {
     loadConfig();
   }, [product]);
 
-  // Price / Discount / OldPrice autofetch logic
+  // Price / Discount / OldPrice autofetch logic (preserves raw input string so clearing "0" works cleanly)
   const handleMrpChange = (val) => {
     if (val === '') {
       setForm(prev => ({
@@ -134,7 +163,7 @@ function ProductModal({ product, onClose, onSave, defaultFilter }) {
 
     setForm(prev => ({
       ...prev,
-      oldPrice: mrp,
+      oldPrice: val,
       price: finalPrice
     }));
   };
@@ -149,15 +178,16 @@ function ProductModal({ product, onClose, onSave, defaultFilter }) {
       }));
       return;
     }
-    const discount = Math.min(100, Math.max(0, Number(val) || 0));
+    const numericDiscount = Number(val);
+    const clampedDiscount = Math.min(100, Math.max(0, Number.isFinite(numericDiscount) ? numericDiscount : 0));
     const mrp = Math.max(0, Number(form.oldPrice) || 0);
-    const finalPrice = discount > 0
-      ? Math.round((mrp - (mrp * discount) / 100) * 100) / 100
+    const finalPrice = clampedDiscount > 0
+      ? Math.round((mrp - (mrp * clampedDiscount) / 100) * 100) / 100
       : mrp;
 
     setForm(prev => ({
       ...prev,
-      discount: discount,
+      discount: numericDiscount > 100 ? 100 : val,
       price: finalPrice
     }));
   };
@@ -176,13 +206,20 @@ function ProductModal({ product, onClose, onSave, defaultFilter }) {
 
       // Filter and format side variant options
       const validSides = sidesList
-        .filter(s => s.name.trim() && Number(s.price) >= 0)
+        .filter(s => s.name.trim() && s.price !== '' && Number(s.price) >= 0)
         .map(s => ({
           name: s.name.trim(),
           price: Number(s.price),
-          oldPrice: Number(s.oldPrice) || null,
-          stockQty: s.stockQty !== undefined ? Number(s.stockQty) : 50
+          oldPrice: s.oldPrice !== '' && Number(s.oldPrice) > 0 ? Number(s.oldPrice) : null,
+          stockQty: s.stockQty !== '' && s.stockQty !== undefined ? Math.max(0, Number(s.stockQty) || 0) : 50,
+          image: String(s.image || '').trim()
         }));
+
+      if (sidesList.length > 0 && validSides.length === 0) {
+        alert('Please enter at least one Side / Size Variant name and Selling Price (₹), or remove empty variant rows.');
+        setSaving(false);
+        return;
+      }
 
       // Filter and format key features from textarea lines
       const validFeatures = featuresText
@@ -190,20 +227,36 @@ function ProductModal({ product, onClose, onSave, defaultFilter }) {
         .map(f => f.trim().replace(/^[•\-*\s]+/, ''))
         .filter(Boolean);
 
-      // Reassemble main image, gallery, videos, sides, features, and specs before submit
-      const resolvedStockQty =
-        form.stockQty !== undefined && form.stockQty !== '' && form.stockQty !== null
-          ? Math.max(0, Number(form.stockQty) || 0)
-          : 100;
-      const mrpVal =
-        form.oldPrice !== undefined && form.oldPrice !== '' && form.oldPrice !== null
-          ? Math.max(0, Number(form.oldPrice) || 0)
-          : null;
-      const discountVal = Math.min(100, Math.max(0, Number(form.discount) || 0));
-      const computedPrice =
-        form.price !== undefined && form.price !== '' && form.price !== null
-          ? Math.max(0, Number(form.price) || 0)
-          : (mrpVal !== null ? Math.round((mrpVal - (mrpVal * discountVal) / 100) * 100) / 100 : 0);
+      // Derive product price & stock from Side Variants when variants exist, else from top-level inputs
+      let resolvedStockQty;
+      let mrpVal;
+      let discountVal;
+      let computedPrice;
+
+      if (validSides.length > 0) {
+        const primarySide = validSides[0];
+        computedPrice = primarySide.price;
+        mrpVal = primarySide.oldPrice;
+        discountVal =
+          mrpVal && mrpVal > computedPrice
+            ? Math.min(100, Math.round(((mrpVal - computedPrice) / mrpVal) * 100))
+            : 0;
+        resolvedStockQty = validSides.reduce((sum, s) => sum + Math.max(0, Number(s.stockQty) || 0), 0);
+      } else {
+        resolvedStockQty =
+          form.stockQty !== undefined && form.stockQty !== '' && form.stockQty !== null
+            ? Math.max(0, Number(form.stockQty) || 0)
+            : 100;
+        mrpVal =
+          form.oldPrice !== undefined && form.oldPrice !== '' && form.oldPrice !== null
+            ? Math.max(0, Number(form.oldPrice) || 0)
+            : null;
+        discountVal = Math.min(100, Math.max(0, Number(form.discount) || 0));
+        computedPrice =
+          form.price !== undefined && form.price !== '' && form.price !== null
+            ? Math.max(0, Number(form.price) || 0)
+            : (mrpVal !== null ? Math.round((mrpVal - (mrpVal * discountVal) / 100) * 100) / 100 : 0);
+      }
 
       const updatedForm = {
         ...form,
@@ -261,9 +314,17 @@ function ProductModal({ product, onClose, onSave, defaultFilter }) {
     }));
   };
 
-  // Quantity Change Handler (automatically manages stock status)
+  // Quantity Change Handler (preserves empty input while editing, manages stock status)
   const handleQuantityChange = (val) => {
-    const qty = Number(val) || 0;
+    if (val === '') {
+      setForm(prev => ({
+        ...prev,
+        stockQty: '',
+        stock: 'Out of Stock'
+      }));
+      return;
+    }
+    const qty = Math.max(0, Number(val) || 0);
     let stockStatus = 'In Stock';
     if (qty === 0) {
       stockStatus = 'Out of Stock';
@@ -272,7 +333,7 @@ function ProductModal({ product, onClose, onSave, defaultFilter }) {
     }
     setForm(prev => ({
       ...prev,
-      stockQty: qty,
+      stockQty: val,
       stock: stockStatus
     }));
   };
@@ -365,6 +426,31 @@ function ProductModal({ product, onClose, onSave, defaultFilter }) {
     } finally {
       if (type === 'image') setUploadingImg(false);
       else setUploadingVid(false);
+    }
+  };
+
+  const uploadSideImage = async (idx, file) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      alert('Please select an image file only!');
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      alert('Image size exceeds 2MB limit!');
+      return;
+    }
+    const formData = new FormData();
+    formData.append('file', file);
+    try {
+      setUploadingSideIdx(idx);
+      const { data } = await api.post('/upload', formData);
+      if (data.success && data.url) {
+        updateSideRow(idx, 'image', data.url);
+      }
+    } catch (err) {
+      alert(err.response?.data?.message || 'Variant image upload failed');
+    } finally {
+      setUploadingSideIdx(null);
     }
   };
 
@@ -520,29 +606,29 @@ function ProductModal({ product, onClose, onSave, defaultFilter }) {
                 </select>
               </div>
 
-              <div>
+              <div className={sidesList.length > 0 ? 'blur-[2px] opacity-45 pointer-events-none select-none transition-all duration-200' : 'transition-all duration-200'}>
                 <label className="block text-xs font-semibold text-gray-600 mb-1">Original Price / MRP (₹)</label>
-                <input type="number" step="any" className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all font-medium" value={form.oldPrice} onChange={e=>handleMrpChange(e.target.value)} min="0" />
+                <input type="number" step="any" disabled={sidesList.length > 0} className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all font-medium" value={form.oldPrice ?? ''} placeholder="0" onChange={e=>handleMrpChange(e.target.value)} min="0" />
               </div>
 
-              <div>
+              <div className={sidesList.length > 0 ? 'blur-[2px] opacity-45 pointer-events-none select-none transition-all duration-200' : 'transition-all duration-200'}>
                 <label className="block text-xs font-semibold text-gray-600 mb-1">Discount %</label>
-                <input type="number" step="any" className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all font-medium" value={form.discount} onChange={e=>handleDiscountChange(e.target.value)} min="0" max="100" />
+                <input type="number" step="any" disabled={sidesList.length > 0} className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all font-medium" value={form.discount ?? ''} placeholder="0" onChange={e=>handleDiscountChange(e.target.value)} min="0" max="100" />
               </div>
 
-              <div>
+              <div className={sidesList.length > 0 ? 'blur-[2px] opacity-45 pointer-events-none select-none transition-all duration-200' : 'transition-all duration-200'}>
                 <label className="block text-xs font-semibold text-gray-600 mb-1">Calculated Selling Price (₹)</label>
                 <div className="w-full px-4 py-2.5 bg-gray-100 border border-gray-200 rounded-lg text-sm font-bold text-primary-600 transition-all select-none">
                   ₹{(Number(form.price) || 0).toLocaleString('en-IN')}.00
                 </div>
               </div>
 
-              <div>
+              <div className={sidesList.length > 0 ? 'blur-[2px] opacity-45 pointer-events-none select-none transition-all duration-200' : 'transition-all duration-200'}>
                 <label className="block text-xs font-semibold text-gray-600 mb-1">Quantity</label>
-                <input type="number" className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all font-medium" value={form.stockQty} onChange={e=>handleQuantityChange(e.target.value)} min="0" />
+                <input type="number" disabled={sidesList.length > 0} className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all font-medium" value={form.stockQty ?? ''} placeholder="0" onChange={e=>handleQuantityChange(e.target.value)} min="0" />
               </div>
 
-              <div>
+              <div className={sidesList.length > 0 ? 'blur-[2px] opacity-45 pointer-events-none select-none transition-all duration-200' : 'transition-all duration-200'}>
                 <label className="block text-xs font-semibold text-gray-600 mb-1">Stock Status (Auto-managed)</label>
                 <div className="w-full px-4 py-2.5 bg-gray-100 border border-gray-200 rounded-lg text-sm font-bold text-gray-700 transition-all select-none capitalize">
                   {form.stock}
@@ -693,57 +779,111 @@ function ProductModal({ product, onClose, onSave, defaultFilter }) {
                     <span className="w-8"></span>
                   </div>
 
-                  <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
+                  <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
                     {sidesList.map((side, idx) => (
-                      <div key={idx} className="flex gap-3 items-center">
-                        <div className="flex-1">
-                          <input
-                            value={side.name}
-                            onChange={e => updateSideRow(idx, 'name', e.target.value)}
-                            placeholder="Variant Name (e.g. 40mm Side / Small)"
-                            className="w-full px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-primary-500/20"
-                            title="Side / Size Variant Name"
-                          />
+                      <div key={idx} className="bg-white/90 border border-gray-200/80 rounded-xl p-2 space-y-2">
+                        <div className="flex gap-3 items-center">
+                          <div className="flex-1">
+                            <input
+                              value={side.name}
+                              onChange={e => updateSideRow(idx, 'name', e.target.value)}
+                              placeholder="Variant Name (e.g. 40mm Side / Small)"
+                              className="w-full px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-primary-500/20"
+                              title="Side / Size Variant Name"
+                            />
+                          </div>
+                          <div className="w-24">
+                            <input
+                              type="number"
+                              step="any"
+                              min="0"
+                              value={side.price ?? ''}
+                              onChange={e => updateSideRow(idx, 'price', e.target.value)}
+                              placeholder="Price (₹)"
+                              className="w-full px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-primary-500/20 font-bold text-gray-900"
+                              title="Selling Price"
+                            />
+                          </div>
+                          <div className="w-20">
+                            <input
+                              type="number"
+                              step="any"
+                              min="0"
+                              value={side.oldPrice ?? ''}
+                              onChange={e => updateSideRow(idx, 'oldPrice', e.target.value)}
+                              placeholder="MRP (₹)"
+                              className="w-full px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-primary-500/20 text-gray-400"
+                              title="MRP / Old Price"
+                            />
+                          </div>
+                          <div className="w-24">
+                            <input
+                              type="number"
+                              min="0"
+                              value={side.stockQty ?? ''}
+                              onChange={e => updateSideRow(idx, 'stockQty', e.target.value)}
+                              placeholder="Qty"
+                              className="w-full px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-primary-500/20 font-bold text-emerald-700"
+                              title="Variant Stock Quantity"
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => removeSideRow(idx)}
+                            className="w-8 h-8 rounded-lg bg-red-50 text-red-500 hover:bg-red-100 transition-colors flex items-center justify-center shrink-0"
+                            title="Remove Side Variant"
+                          >
+                            <FiTrash className="text-xs" />
+                          </button>
                         </div>
-                        <div className="w-24">
+
+                        {/* Variant Image URL or Local Upload */}
+                        <div className="flex items-center gap-2 pt-1 border-t border-gray-100">
+                          <div className="w-9 h-9 rounded-lg border border-gray-200 bg-gray-50 flex items-center justify-center overflow-hidden shrink-0">
+                            {side.image ? (
+                              <img
+                                src={getMediaUrl(side.image)}
+                                alt={side.name || `Variant ${idx + 1}`}
+                                className="w-full h-full object-contain p-0.5"
+                                onError={(e) => handleMediaError(e, side.image)}
+                              />
+                            ) : (
+                              <FiImage className="text-gray-400 text-sm" />
+                            )}
+                          </div>
                           <input
-                            type="number"
-                            value={side.price}
-                            onChange={e => updateSideRow(idx, 'price', e.target.value)}
-                            placeholder="Price (₹)"
-                            className="w-full px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-primary-500/20 font-bold text-gray-900"
-                            title="Selling Price"
+                            type="text"
+                            value={side.image || ''}
+                            onChange={e => updateSideRow(idx, 'image', e.target.value)}
+                            placeholder="Variant image URL (https://...) or upload local image"
+                            className="flex-1 px-2.5 py-1.5 bg-gray-50 border border-gray-200 rounded-lg text-[11px] focus:outline-none focus:ring-2 focus:ring-primary-500/20"
                           />
+                          <label className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-600 rounded-lg text-[11px] font-bold cursor-pointer transition-colors shrink-0">
+                            <FiUploadCloud className="text-xs" />
+                            <span>{uploadingSideIdx === idx ? 'Uploading...' : 'Upload'}</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              disabled={uploadingSideIdx === idx}
+                              onChange={(e) => {
+                                const file = e.target.files?.[0];
+                                if (file) uploadSideImage(idx, file);
+                                e.target.value = '';
+                              }}
+                            />
+                          </label>
+                          {side.image && (
+                            <button
+                              type="button"
+                              onClick={() => updateSideRow(idx, 'image', '')}
+                              className="w-7 h-7 rounded-lg bg-gray-100 hover:bg-red-50 text-gray-500 hover:text-red-500 flex items-center justify-center shrink-0 transition-colors"
+                              title="Clear Variant Image"
+                            >
+                              <FiX className="text-xs" />
+                            </button>
+                          )}
                         </div>
-                        <div className="w-20">
-                          <input
-                            type="number"
-                            value={side.oldPrice}
-                            onChange={e => updateSideRow(idx, 'oldPrice', e.target.value)}
-                            placeholder="MRP (₹)"
-                            className="w-full px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-primary-500/20 text-gray-400"
-                            title="MRP / Old Price"
-                          />
-                        </div>
-                        <div className="w-24">
-                          <input
-                            type="number"
-                            min="0"
-                            value={side.stockQty !== undefined ? side.stockQty : 50}
-                            onChange={e => updateSideRow(idx, 'stockQty', e.target.value)}
-                            placeholder="Stock Qty"
-                            className="w-full px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-primary-500/20 font-bold text-emerald-700"
-                            title="Variant Stock Quantity"
-                          />
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => removeSideRow(idx)}
-                          className="w-8 h-8 rounded-lg bg-red-50 text-red-500 hover:bg-red-100 transition-colors flex items-center justify-center shrink-0"
-                          title="Remove Side Variant"
-                        >
-                          <FiTrash className="text-xs" />
-                        </button>
                       </div>
                     ))}
                   </div>
@@ -819,7 +959,7 @@ function ProductModal({ product, onClose, onSave, defaultFilter }) {
                       className="relative aspect-square bg-white rounded-lg border border-gray-200 overflow-hidden group cursor-move hover:scale-[1.02] active:scale-[0.98] transition-all"
                       title="Drag to rearrange"
                     >
-                      <img src={getMediaUrl(img)} alt={`Product ${idx}`} className="w-full h-full object-contain p-1 pointer-events-none" />
+                      <img src={getMediaUrl(img)} alt={`Product ${idx}`} onError={(e) => handleMediaError(e, img)} className="w-full h-full object-contain p-1 pointer-events-none" />
                       {idx === 0 ? (
                         <span className="absolute bottom-1 left-1 bg-primary-600 text-white text-[9px] font-bold px-1.5 py-0.5 rounded shadow">Primary</span>
                       ) : (
@@ -1012,7 +1152,8 @@ export default function AdminProducts({ filter }) {
     .filter(p =>
       matchesFlexibleSearch(p.name, search) ||
       matchesFlexibleSearch(p.category, search) ||
-      matchesFlexibleSearch(p.subcategory, search)
+      matchesFlexibleSearch(p.subcategory, search) ||
+      (p.sides || []).some(s => matchesFlexibleSearch(s.name, search))
     );
 
   const getPageTitle = () => {
@@ -1064,7 +1205,7 @@ export default function AdminProducts({ filter }) {
                       <td className="px-4 py-3 align-top">
                         <div className="flex items-start gap-3">
                           <div className="w-12 h-12 rounded-lg border border-gray-100 overflow-hidden shrink-0 flex items-center justify-center bg-gray-50">
-                            {p.image && <img src={getMediaUrl(p.image)} alt={p.name} className="w-full h-full object-contain p-1" />}
+                            {p.image && <img src={getMediaUrl(p.image)} alt={p.name} onError={(e) => handleMediaError(e, p.image)} className="w-full h-full object-contain p-1" />}
                           </div>
                           <div>
                             <span className="font-semibold text-gray-800 line-clamp-2 max-w-[180px] leading-snug">{p.name}</span>

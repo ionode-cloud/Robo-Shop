@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -12,15 +12,17 @@ import { toggleWishlist, selectIsWishlisted } from '../store/wishlistSlice';
 import ProductCard from '../components/ui/ProductCard';
 import ProductSlider from '../components/ui/ProductSlider';
 import RoboLoader from '../components/ui/RoboLoader';
-import api, { getMediaUrl } from '../lib/api';
+import api, { getMediaUrl, handleMediaError } from '../lib/api';
 import { addRecentlyViewed, getRecentlyViewed } from '../lib/recentlyViewed';
 import { useRestockSubscription } from '../lib/restockNotifications';
 import { getProductPath } from '../utils/productUrl';
+import { matchesFlexibleSearch } from '../utils/searchMatch';
 
 export default function ProductDetail() {
   const { id } = useParams();
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
   const [product, setProduct] = useState(null);
   const isWishlisted = useSelector(selectIsWishlisted(String(product?._id || product?.id || id)));
@@ -74,6 +76,8 @@ export default function ProductDetail() {
 
 
 
+  const requestedVariant = searchParams.get('variant') || '';
+
   useEffect(() => {
     window.scrollTo(0, 0);
     const loadProductDetails = async () => {
@@ -83,10 +87,12 @@ export default function ProductDetail() {
         if (data.success && data.product) {
           const prod = data.product;
           setProduct(prod);
+          setSelectedSideIndex(0);
           setActiveMediaIndex(0);
 
           if (prod.slug && id !== prod.slug) {
-            navigate(getProductPath(prod), { replace: true });
+            const variantSuffix = requestedVariant ? `?variant=${encodeURIComponent(requestedVariant)}` : '';
+            navigate(`${getProductPath(prod)}${variantSuffix}`, { replace: true });
           }
 
           // Track in recently viewed
@@ -110,7 +116,42 @@ export default function ProductDetail() {
       }
     };
     loadProductDetails();
-  }, [id, navigate]);
+  }, [id, navigate, requestedVariant]);
+
+  useEffect(() => {
+    if (!product) return;
+
+    const sides = Array.isArray(product.sides) ? product.sides : [];
+    const sideImages = sides.map((s) => s?.image).filter(Boolean);
+    const mergedRaw = [product.image, ...(product.gallery || []), ...sideImages].filter(Boolean);
+    const nonPlaceholder = mergedRaw.filter((u) => u !== '/favicon.svg');
+    const galleryList = Array.from(
+      new Set((nonPlaceholder.length > 0 ? nonPlaceholder : mergedRaw).map(getMediaUrl))
+    );
+
+    let targetIdx = 0;
+    if (requestedVariant && sides.length > 0) {
+      const exactIdx = sides.findIndex(
+        (s) => s?.name && s.name.toLowerCase() === requestedVariant.trim().toLowerCase()
+      );
+      const flexIdx =
+        exactIdx !== -1
+          ? exactIdx
+          : sides.findIndex((s) => s?.name && matchesFlexibleSearch(s.name, requestedVariant));
+      if (flexIdx !== -1) targetIdx = flexIdx;
+    }
+
+    setSelectedSideIndex(targetIdx);
+    const sideImg = sides[targetIdx]?.image;
+    if (sideImg) {
+      const foundImgIdx = galleryList.indexOf(getMediaUrl(sideImg));
+      if (foundImgIdx !== -1) {
+        setActiveMediaIndex(foundImgIdx);
+        return;
+      }
+    }
+    setActiveMediaIndex(0);
+  }, [product, requestedVariant]);
 
   const handleCheckDelivery = async () => {
     if (!pincode || pincode.length !== 6) {
@@ -162,7 +203,12 @@ export default function ProductDetail() {
     );
   }
 
-  const rawImages = [product.image, ...(product.gallery || [])].filter(Boolean).map(getMediaUrl);
+  const sideImages = (product.sides || []).map((s) => s?.image).filter(Boolean);
+  const mergedGallery = [product.image, ...(product.gallery || []), ...sideImages].filter(Boolean);
+  const nonPlaceholderImages = mergedGallery.filter((u) => u !== '/favicon.svg');
+  const rawImages = Array.from(
+    new Set((nonPlaceholderImages.length > 0 ? nonPlaceholderImages : mergedGallery).map(getMediaUrl))
+  );
   const images = rawImages.length > 0 ? rawImages : ['/favicon.svg'];
 
   const activeSide = product.sides && product.sides.length > 0 ? product.sides[selectedSideIndex] : null;
@@ -190,6 +236,7 @@ export default function ProductDetail() {
     setQuantity(finalQty);
     const itemToAdd = {
       ...product,
+      image: activeSide?.image ? activeSide.image : product.image,
       name: activeSide ? `${product.name} (${activeSide.name})` : product.name,
       price: displayPrice,
       quantity: finalQty
@@ -298,7 +345,7 @@ export default function ProductDetail() {
                       transformOrigin: `${mousePos.x}% ${mousePos.y}%`,
                       transform: isHovered ? 'scale(2.4)' : 'scale(1)'
                     }}
-                    onError={(e) => { e.target.src = '/favicon.svg'; }}
+                    onError={(e) => handleMediaError(e, images[activeMediaIndex])}
                   />
                 </div>
 
@@ -334,7 +381,7 @@ export default function ProductDetail() {
                           : 'border-gray-200 hover:border-gray-300 opacity-80 hover:opacity-100'
                       }`}
                     >
-                      <img src={img} alt={`Thumbnail ${idx + 1}`} className="w-full h-full object-contain" />
+                      <img src={img} alt={`Thumbnail ${idx + 1}`} onError={(e) => handleMediaError(e, img)} className="w-full h-full object-contain" />
                     </button>
                   ))}
                 </div>
@@ -427,27 +474,71 @@ export default function ProductDetail() {
                   </div>
                 </div>
 
-                {/* Side / Size Variants Selection (if present) */}
+                {/* Side / Size Variants Selection (Amazon-style swatch grid) */}
                 {product.sides && product.sides.length > 0 && (
-                  <div className="mb-5 space-y-2">
-                    <label className="block text-xs font-bold text-gray-700 uppercase tracking-wide">
-                      {product.sideLabel || 'Select Side / Size Option'}
-                    </label>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      {product.sides.map((sideItem, idx) => (
-                        <button
-                          key={idx}
-                          type="button"
-                          onClick={() => setSelectedSideIndex(idx)}
-                          className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition-all ${
-                            selectedSideIndex === idx
-                              ? 'bg-[#005274] text-white border-[#005274] shadow-xs'
-                              : 'bg-white text-gray-800 border-gray-300 hover:border-gray-400 hover:bg-gray-50'
-                          }`}
-                        >
-                          {sideItem.name} — ₹{Number(sideItem.price).toLocaleString('en-IN')}
-                        </button>
-                      ))}
+                  <div className="mb-5 space-y-2.5">
+                    <div className="flex items-center gap-1.5 text-xs sm:text-sm">
+                      <span className="text-gray-600 font-semibold">
+                        {product.sideLabel || 'Select Side / Size Option'}:
+                      </span>
+                      <span className="font-bold text-gray-900">
+                        {activeSide?.name}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2.5">
+                      {product.sides.map((sideItem, idx) => {
+                        const isSelected = selectedSideIndex === idx;
+                        const variantRawImg = sideItem.image || product.image;
+                        const hasOldPrice = sideItem.oldPrice && Number(sideItem.oldPrice) > Number(sideItem.price);
+                        const sideOutOfStock = sideItem.stockQty !== undefined && Number(sideItem.stockQty) <= 0;
+
+                        return (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => {
+                              setSelectedSideIndex(idx);
+                              if (sideItem.image) {
+                                const resolvedSideImg = getMediaUrl(sideItem.image);
+                                const targetIdx = images.indexOf(resolvedSideImg);
+                                if (targetIdx !== -1) setActiveMediaIndex(targetIdx);
+                              }
+                            }}
+                            className={`flex flex-col rounded-xl overflow-hidden text-left transition-all bg-white ${
+                              isSelected
+                                ? 'border-2 border-[#005274] ring-2 ring-[#005274]/15 shadow-sm'
+                                : 'border border-gray-200 hover:border-[#005274]/60 hover:shadow-xs'
+                            }`}
+                          >
+                            <div className="w-full h-16 bg-white border-b border-gray-100 flex items-center justify-center p-1.5 overflow-hidden">
+                              <img
+                                src={getMediaUrl(variantRawImg) || '/favicon.svg'}
+                                alt={sideItem.name}
+                                onError={(e) => handleMediaError(e, variantRawImg)}
+                                className="w-full h-full object-contain"
+                              />
+                            </div>
+                            <div className="p-1.5 w-full space-y-0.5">
+                              <p className={`text-[11px] font-bold leading-tight line-clamp-1 ${isSelected ? 'text-[#005274]' : 'text-gray-900'}`}>
+                                {sideItem.name}
+                              </p>
+                              <p className="text-xs font-extrabold text-gray-900 leading-tight">
+                                ₹{Number(sideItem.price).toLocaleString('en-IN')}
+                              </p>
+                              {hasOldPrice && (
+                                <p className="text-[10px] text-gray-400 line-through leading-tight">
+                                  ₹{Number(sideItem.oldPrice).toLocaleString('en-IN')}
+                                </p>
+                              )}
+                              {sideOutOfStock && (
+                                <span className="inline-block text-[9px] font-bold text-rose-600 leading-tight">
+                                  Out of stock
+                                </span>
+                              )}
+                            </div>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 )}
