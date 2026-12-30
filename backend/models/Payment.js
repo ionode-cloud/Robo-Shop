@@ -29,6 +29,19 @@ const paymentSchema = new mongoose.Schema(
       trim: true,
       set: (val) => (val && String(val).trim() ? String(val).trim() : undefined),
     },
+    idempotencyKey: {
+      type: String,
+      trim: true,
+      set: (val) => (val && String(val).trim() ? String(val).trim() : undefined),
+    },
+    processingLock: {
+      type: Boolean,
+      default: false,
+    },
+    processingLockedAt: {
+      type: Date,
+      default: null,
+    },
     qrImageUrl: {
       type: String,
       default: '',
@@ -142,6 +155,13 @@ paymentSchema.index(
     partialFilterExpression: { razorpayQrId: { $type: 'string' } },
   }
 );
+paymentSchema.index(
+  { idempotencyKey: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { idempotencyKey: { $type: 'string' } },
+  }
+);
 paymentSchema.index({ status: 1, createdAt: -1 });
 
 /**
@@ -159,6 +179,10 @@ paymentSchema.statics.migrateIndexes = async function () {
   await this.collection.updateMany(
     { $or: [{ razorpayQrId: null }, { razorpayQrId: '' }] },
     { $unset: { razorpayQrId: '' } }
+  );
+  await this.collection.updateMany(
+    { $or: [{ idempotencyKey: null }, { idempotencyKey: '' }] },
+    { $unset: { idempotencyKey: '' } }
   );
 
   // 2. Drop legacy non-partial indexes if present so they can be recreated with partialFilterExpression
@@ -186,6 +210,12 @@ paymentSchema.statics.migrateIndexes = async function () {
       (!idx.unique || idx.partialFilterExpression?.razorpayQrId?.$type !== 'string')
     ) {
       await this.collection.dropIndex('razorpayQrId_1');
+    }
+    if (
+      idx.name === 'idempotencyKey_1' &&
+      (!idx.unique || idx.partialFilterExpression?.idempotencyKey?.$type !== 'string')
+    ) {
+      await this.collection.dropIndex('idempotencyKey_1');
     }
   }
 

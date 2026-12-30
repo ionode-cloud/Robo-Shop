@@ -14,7 +14,9 @@ const connectDB = async () => {
     console.log(`✅ MongoDB Connected: ${conn.connection.host}`);
     try {
       const Payment = require('../models/Payment');
+      const Order = require('../models/Order');
       await Payment.migrateIndexes();
+      await Order.migrateIndexes();
     } catch (migrationErr) {
       console.error('⚠️ Payment index migration warning:', migrationErr.message);
     }

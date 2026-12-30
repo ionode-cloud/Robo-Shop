@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   FiMapPin, FiPlus, FiEdit2, FiCheck, FiChevronRight, FiChevronUp, FiCreditCard,
   FiNavigation, FiHome, FiBriefcase, FiMoreHorizontal,
-  FiLoader, FiShield, FiTruck, FiPackage, FiAlertCircle, FiClock
+  FiLoader, FiShield, FiTruck, FiPackage, FiAlertCircle, FiClock, FiRefreshCw, FiX
 } from 'react-icons/fi';
 import { selectCartItems, selectCartSubtotal, selectCartDiscount, selectCoupon, clearCart } from '../store/cartSlice';
 import api, { getMediaUrl, ensureCsrfToken } from '../lib/api';
@@ -574,15 +574,24 @@ export default function Checkout() {
   const [delZone, setDelZone] = useState('');
   const [extraFees, setExtraFees] = useState([]);
   const [paymentMode, setPaymentMode] = useState('Razorpay'); // 'Razorpay' | 'COD'
+  const [razorpaySubMode, setRazorpaySubMode] = useState('standard'); // 'standard' | 'upi_qr'
   const [paymentTimeLeft, setPaymentTimeLeft] = useState(0);
   const [paymentNotice, setPaymentNotice] = useState(null);
   const [showMobilePayMenu, setShowMobilePayMenu] = useState(false);
+  const [qrSession, setQrSession] = useState(null);
+  const [qrTimeLeft, setQrTimeLeft] = useState(0);
 
   const paymentSectionRef = useRef(null);
   const mobilePayBarRef = useRef(null);
   const rzpInstanceRef = useRef(null);
   const paymentTimerRef = useRef(null);
+  const qrTimerRef = useRef(null);
+  const pollIntervalRef = useRef(null);
   const paymentSettledRef = useRef(false);
+  const pendingVerificationRef = useRef(false);
+  const activeOrderIdRef = useRef('');
+  const attemptKeyRef = useRef('');
+  const applyTerminalRef = useRef(null);
 
   const clearPaymentTimer = () => {
     if (paymentTimerRef.current) {
@@ -590,6 +599,18 @@ export default function Checkout() {
       paymentTimerRef.current = null;
     }
     setPaymentTimeLeft(0);
+  };
+
+  const clearQrAndPolling = () => {
+    if (qrTimerRef.current) {
+      clearInterval(qrTimerRef.current);
+      qrTimerRef.current = null;
+    }
+    if (pollIntervalRef.current) {
+      clearInterval(pollIntervalRef.current);
+      pollIntervalRef.current = null;
+    }
+    setQrTimeLeft(0);
   };
 
   const closeRazorpayModal = () => {
@@ -613,6 +634,167 @@ export default function Checkout() {
     }
   };
 
+  const applyTerminalPaymentStatus = (statusData) => {
+    if (!statusData || paymentSettledRef.current) return false;
+
+    if ((statusData.status === 'CAPTURED' || statusData.paid) && statusData.order) {
+      paymentSettledRef.current = true;
+      pendingVerificationRef.current = false;
+      clearPaymentTimer();
+      clearQrAndPolling();
+      closeRazorpayModal();
+      setQrSession(null);
+      activeOrderIdRef.current = '';
+      attemptKeyRef.current = '';
+      setPlacing(false);
+      const resOrder = statusData.order;
+      setOrderId(resOrder?.orderNumber || `RoBo-IND-${resOrder?._id?.slice(-6).toUpperCase()}`);
+      dispatch(clearCart());
+      setOrderDone(true);
+      return true;
+    }
+
+    if (statusData.status === 'REFUNDED') {
+      paymentSettledRef.current = true;
+      pendingVerificationRef.current = false;
+      clearPaymentTimer();
+      clearQrAndPolling();
+      closeRazorpayModal();
+      setQrSession(null);
+      activeOrderIdRef.current = '';
+      attemptKeyRef.current = '';
+      setPlacing(false);
+      setPaymentNotice({
+        type: 'warning',
+        text: 'Payment was refunded before order completion. Please place a new order if needed.'
+      });
+      scrollToPaymentSection();
+      return true;
+    }
+
+    if (statusData.status === 'FAILED' || statusData.qrExpired) {
+      paymentSettledRef.current = true;
+      pendingVerificationRef.current = false;
+      clearPaymentTimer();
+      clearQrAndPolling();
+      closeRazorpayModal();
+      setQrSession(null);
+      activeOrderIdRef.current = '';
+      attemptKeyRef.current = '';
+      setPlacing(false);
+      setPaymentNotice({
+        type: 'error',
+        text: statusData.failureReason || (statusData.qrExpired ? 'UPI QR code expired before payment completion. Please retry.' : 'Payment failed. Please try again.')
+      });
+      scrollToPaymentSection();
+      return true;
+    }
+
+    return false;
+  };
+
+  applyTerminalRef.current = applyTerminalPaymentStatus;
+
+  const startStatusPolling = (targetOrderId) => {
+    if (!targetOrderId) return;
+    if (pollIntervalRef.current) {
+      clearInterval(pollIntervalRef.current);
+      pollIntervalRef.current = null;
+    }
+
+    let attempts = 0;
+    const maxAttempts = 100;
+
+    const runCheck = async () => {
+      if (paymentSettledRef.current || activeOrderIdRef.current !== targetOrderId) {
+        if (pollIntervalRef.current) {
+          clearInterval(pollIntervalRef.current);
+          pollIntervalRef.current = null;
+        }
+        return;
+      }
+
+      attempts += 1;
+      try {
+        const { data: statusRes } = await api.get(`/payment/status/${encodeURIComponent(targetOrderId)}`);
+        const settled = applyTerminalPaymentStatus(statusRes);
+        if (settled || statusRes?.terminal || attempts >= maxAttempts) {
+          if (pollIntervalRef.current) {
+            clearInterval(pollIntervalRef.current);
+            pollIntervalRef.current = null;
+          }
+        }
+      } catch {
+        if (attempts >= maxAttempts && pollIntervalRef.current) {
+          clearInterval(pollIntervalRef.current);
+          pollIntervalRef.current = null;
+        }
+      }
+    };
+
+    pollIntervalRef.current = setInterval(runCheck, 3500);
+  };
+
+  const startQrCountdown = (closeByEpoch, targetOrderId) => {
+    if (qrTimerRef.current) {
+      clearInterval(qrTimerRef.current);
+      qrTimerRef.current = null;
+    }
+    const targetMs = closeByEpoch ? Number(closeByEpoch) * 1000 : Date.now() + 300 * 1000;
+    const updateRemaining = () => {
+      const rem = Math.max(0, Math.ceil((targetMs - Date.now()) / 1000));
+      setQrTimeLeft(rem);
+      if (rem <= 0) {
+        if (qrTimerRef.current) {
+          clearInterval(qrTimerRef.current);
+          qrTimerRef.current = null;
+        }
+        api.get(`/payment/status/${encodeURIComponent(targetOrderId)}`)
+          .then(({ data }) => {
+            if (!applyTerminalPaymentStatus(data)) {
+              applyTerminalPaymentStatus({ status: 'FAILED', qrExpired: true });
+            }
+          })
+          .catch(() => {
+            applyTerminalPaymentStatus({ status: 'FAILED', qrExpired: true });
+          });
+      }
+    };
+    updateRemaining();
+    qrTimerRef.current = setInterval(updateRemaining, 1000);
+  };
+
+  const cancelActiveQrPayment = async () => {
+    const targetId = qrSession?.orderId || activeOrderIdRef.current;
+    paymentSettledRef.current = true;
+    pendingVerificationRef.current = false;
+    clearPaymentTimer();
+    clearQrAndPolling();
+    setQrSession(null);
+    activeOrderIdRef.current = '';
+    attemptKeyRef.current = '';
+    setPlacing(false);
+
+    if (targetId) {
+      try {
+        const { data } = await api.post(`/payment/qr/${encodeURIComponent(targetId)}/cancel`);
+        if (data?.alreadyCaptured && data?.order) {
+          paymentSettledRef.current = false;
+          applyTerminalPaymentStatus({ paid: true, status: 'CAPTURED', order: data.order });
+          return;
+        }
+      } catch {
+        // Ignore network errors when cancelling local QR modal
+      }
+    }
+
+    setPaymentNotice({
+      type: 'info',
+      text: 'UPI QR payment cancelled. Select a payment option below to try again.'
+    });
+    scrollToPaymentSection();
+  };
+
   const startPaymentTimer = () => {
     clearPaymentTimer();
     paymentSettledRef.current = false;
@@ -630,8 +812,12 @@ export default function Checkout() {
 
       if (remaining <= 0) {
         paymentSettledRef.current = true;
+        pendingVerificationRef.current = false;
         clearPaymentTimer();
+        clearQrAndPolling();
         closeRazorpayModal();
+        activeOrderIdRef.current = '';
+        attemptKeyRef.current = '';
         setPlacing(false);
         setPaymentNotice({
           type: 'warning',
@@ -654,9 +840,32 @@ export default function Checkout() {
     loadExtraFees();
     const socket = getSocket();
     const onPriceUpdate = () => loadExtraFees();
+    const onPaymentStatusUpdate = async (payload) => {
+      const targetId = activeOrderIdRef.current;
+      if (!targetId || !payload?.razorpayOrderId || payload.razorpayOrderId !== targetId) return;
+      if (paymentSettledRef.current) return;
+
+      if (payload.status === 'CAPTURED') {
+        try {
+          const { data } = await api.get(`/payment/status/${encodeURIComponent(targetId)}`);
+          if (applyTerminalRef.current) applyTerminalRef.current(data);
+        } catch {
+          // Polling will retry cleanly
+        }
+      } else if (payload.status === 'FAILED' || payload.status === 'REFUNDED') {
+        if (applyTerminalRef.current) {
+          applyTerminalRef.current({
+            status: payload.status,
+            failureReason: payload.failureReason || '',
+          });
+        }
+      }
+    };
     socket.on('price_details_update', onPriceUpdate);
+    socket.on('payment_status_update', onPaymentStatusUpdate);
     return () => {
       socket.off('price_details_update', onPriceUpdate);
+      socket.off('payment_status_update', onPaymentStatusUpdate);
     };
   }, []);
 
@@ -681,6 +890,7 @@ export default function Checkout() {
   useEffect(() => {
     return () => {
       clearPaymentTimer();
+      clearQrAndPolling();
       closeRazorpayModal();
     };
   }, []);
@@ -932,15 +1142,21 @@ export default function Checkout() {
           return;
         }
 
-        // Ensure fresh CSRF token is synced before payment verification POST
+        // Ensure fresh CSRF token is synced before payment creation/verification POST
         await ensureCsrfToken();
 
-        // 1. Create Razorpay order on backend (server calculates authoritative total)
+        if (!attemptKeyRef.current) {
+          attemptKeyRef.current = `${razorpaySubMode}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+        }
+
+        // 1. Create Razorpay order (and Dynamic UPI QR when razorpaySubMode === 'upi_qr')
         const { data: orderRes } = await api.post('/payment/create-order', {
           ...payloadBase,
-          upiMode: 'standard',
+          upiMode: razorpaySubMode === 'upi_qr' ? 'upi_qr' : 'standard',
+          idempotencyKey: attemptKeyRef.current,
         });
         if (!orderRes.success) {
+          attemptKeyRef.current = '';
           setPaymentNotice({
             type: 'error',
             text: orderRes.message || 'Failed to initiate Razorpay order.'
@@ -949,9 +1165,45 @@ export default function Checkout() {
           return;
         }
 
-        // 2. Load SDK script
+        paymentSettledRef.current = false;
+        pendingVerificationRef.current = false;
+        activeOrderIdRef.current = orderRes.orderId;
+
+        // 1b. Standalone Dynamic UPI QR branch
+        if (razorpaySubMode === 'upi_qr') {
+          if (orderRes.qrAvailable && orderRes.qrImageUrl) {
+            paymentWindowOpen = true;
+            setQrSession({
+              orderId: orderRes.orderId,
+              amountInr: orderRes.amountInr || total,
+              qrImageUrl: orderRes.qrImageUrl,
+              qrCloseBy: orderRes.qrCloseBy,
+              qrId: orderRes.qrId || null,
+              status: orderRes.status || 'PENDING',
+            });
+            startQrCountdown(orderRes.qrCloseBy, orderRes.orderId);
+            startStatusPolling(orderRes.orderId);
+            return;
+          }
+
+          attemptKeyRef.current = '';
+          activeOrderIdRef.current = '';
+          setPaymentNotice({
+            type: 'warning',
+            text: orderRes.qrFallbackReason
+              ? `Dynamic UPI QR is unavailable on the merchant account (${orderRes.qrFallbackReason}). Switching to Standard Razorpay Checkout.`
+              : 'Dynamic UPI QR is unavailable right now. Please use Razorpay Standard Checkout.'
+          });
+          setRazorpaySubMode('standard');
+          scrollToPaymentSection();
+          return;
+        }
+
+        // 2. Load SDK script for Standard Checkout
         const isLoaded = await loadRazorpayScript();
         if (!isLoaded) {
+          attemptKeyRef.current = '';
+          activeOrderIdRef.current = '';
           setPaymentNotice({
             type: 'error',
             text: 'Razorpay SDK failed to load. Please check your internet connection and try again.'
@@ -961,12 +1213,25 @@ export default function Checkout() {
         }
 
         const sanitizedPhone = String(resolvedMobile).replace(/\D/g, '').slice(-10);
+        const isMobileViewport = typeof window !== 'undefined' && window.innerWidth < 768;
 
-        // Prioritize native UPI first (Razorpay shows UPI QR on desktop and UPI Intent apps on mobile)
-        // while keeping Cards, Netbanking, Wallet & Pay Later intact. If Dashboard Custom Config ID is set, defer to it cleanly.
+        // Official Razorpay Standard Checkout display.blocks configuration:
+        // Prioritizes UPI block first (Intent/Collect on mobile, QR/Collect/Intent on desktop)
+        // while keeping default Cards, Netbanking, Wallets & Pay Later blocks enabled.
         const checkoutDisplayConfig = {
           display: {
-            sequence: ['upi', 'card', 'netbanking', 'wallet', 'paylater'],
+            blocks: {
+              upi_block: {
+                name: 'Pay using UPI',
+                instruments: [
+                  {
+                    method: 'upi',
+                    flows: isMobileViewport ? ['intent', 'collect'] : ['qr', 'collect', 'intent'],
+                  },
+                ],
+              },
+            },
+            sequence: ['block.upi_block'],
             preferences: {
               show_default_blocks: true,
             },
@@ -990,7 +1255,6 @@ export default function Checkout() {
             max_count: 3,
           },
           handler: async function (response) {
-            paymentSettledRef.current = true;
             clearPaymentTimer();
             rzpInstanceRef.current = null;
             if (typeof document !== 'undefined') {
@@ -1004,35 +1268,42 @@ export default function Checkout() {
               });
 
               if (verifyRes?.status === 'CAPTURED' && verifyRes?.order) {
-                const resOrder = verifyRes.order;
-                setOrderId(resOrder?.orderNumber || `RoBo-IND-${resOrder?._id?.slice(-6).toUpperCase()}`);
-                dispatch(clearCart());
-                setOrderDone(true);
+                applyTerminalPaymentStatus({ paid: true, status: 'CAPTURED', order: verifyRes.order });
                 return;
               }
 
-              // Fallback status reconciliation if gateway is awaiting capture confirmation
-              const { data: statusRes } = await api.get(`/payment/status/${encodeURIComponent(orderRes.orderId)}`);
-              if (statusRes?.paid && statusRes?.order) {
-                const resOrder = statusRes.order;
-                setOrderId(resOrder?.orderNumber || `RoBo-IND-${resOrder?._id?.slice(-6).toUpperCase()}`);
-                dispatch(clearCart());
-                setOrderDone(true);
-              } else {
+              if (verifyRes?.pending) {
+                pendingVerificationRef.current = true;
+                startStatusPolling(orderRes.orderId);
                 setPaymentNotice({
                   type: 'warning',
-                  text: verifyRes?.message || 'Payment is awaiting bank capture confirmation. Please check My Orders shortly.'
+                  text: verifyRes.message || 'Payment is awaiting bank capture confirmation. Status will update automatically.'
+                });
+                scrollToPaymentSection();
+                return;
+              }
+
+              // Fallback status reconciliation
+              const { data: statusRes } = await api.get(`/payment/status/${encodeURIComponent(orderRes.orderId)}`);
+              if (!applyTerminalPaymentStatus(statusRes)) {
+                pendingVerificationRef.current = true;
+                startStatusPolling(orderRes.orderId);
+                setPaymentNotice({
+                  type: 'warning',
+                  text: verifyRes?.message || 'Payment is awaiting bank capture confirmation. Please wait a moment or check My Orders.'
                 });
                 scrollToPaymentSection();
               }
             } catch (vErr) {
+              clearQrAndPolling();
+              activeOrderIdRef.current = '';
+              attemptKeyRef.current = '';
+              setPlacing(false);
               setPaymentNotice({
                 type: 'error',
                 text: vErr.response?.data?.message || 'Payment verification failed.'
               });
               scrollToPaymentSection();
-            } finally {
-              setPlacing(false);
             }
           },
           prefill: {
@@ -1045,10 +1316,13 @@ export default function Checkout() {
           },
           modal: {
             ondismiss: function () {
-              if (paymentSettledRef.current) return;
+              if (paymentSettledRef.current || pendingVerificationRef.current) return;
               paymentSettledRef.current = true;
               clearPaymentTimer();
+              clearQrAndPolling();
               rzpInstanceRef.current = null;
+              activeOrderIdRef.current = '';
+              attemptKeyRef.current = '';
               if (typeof document !== 'undefined') {
                 document.body.style.overflow = '';
               }
@@ -1067,19 +1341,15 @@ export default function Checkout() {
 
         rzp.on('payment.failed', function (response) {
           if (paymentSettledRef.current) return;
-          paymentSettledRef.current = true;
-          clearPaymentTimer();
-          closeRazorpayModal();
-          setPlacing(false);
-          setPaymentNotice({
-            type: 'error',
-            text: response?.error?.description || 'Payment failed. Please try again or use another payment method.'
+          applyTerminalPaymentStatus({
+            status: 'FAILED',
+            failureReason: response?.error?.description || 'Payment failed. Please try again or use another payment method.',
           });
-          scrollToPaymentSection();
         });
 
         paymentWindowOpen = true;
         startPaymentTimer();
+        startStatusPolling(orderRes.orderId);
         rzp.open();
         return;
       }
@@ -1430,8 +1700,45 @@ export default function Checkout() {
                           </span>
                         </div>
                         <p className="text-xs text-gray-500 mt-1 leading-relaxed">
-                          Pay securely via <strong>UPI (GPay, PhonePe, Paytm)</strong>, Credit/Debit Cards, Net Banking &amp; Wallets.
+                          Pay securely via Razorpay Online Checkout (Cards, Net Banking, Wallets &amp; supported UPI options).
                         </p>
+                        {paymentMode === 'Razorpay' && !qrSession && (
+                          <div
+                            onClick={(e) => e.stopPropagation()}
+                            className="mt-2.5 flex flex-wrap gap-2"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRazorpaySubMode('standard');
+                                attemptKeyRef.current = '';
+                                setPaymentNotice(null);
+                              }}
+                              className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border transition ${
+                                razorpaySubMode === 'standard'
+                                  ? 'border-[#005274] bg-[#005274] text-white'
+                                  : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
+                              }`}
+                            >
+                              Razorpay Checkout Modal
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRazorpaySubMode('upi_qr');
+                                attemptKeyRef.current = '';
+                                setPaymentNotice(null);
+                              }}
+                              className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border transition ${
+                                razorpaySubMode === 'upi_qr'
+                                  ? 'border-[#005274] bg-[#005274] text-white'
+                                  : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
+                              }`}
+                            >
+                              Scan &amp; Pay (Dynamic UPI QR)
+                            </button>
+                          </div>
+                        )}
                       </div>
                       <div className="shrink-0 hidden sm:flex items-center gap-1 bg-sky-50 px-2.5 py-1 rounded border border-sky-200">
                         <span className="text-[10px] font-black text-[#005274]">RAZORPAY</span>
@@ -1604,7 +1911,7 @@ export default function Checkout() {
                     </span>
                     <div className="min-w-0">
                       <p className="text-xs font-bold text-gray-900 truncate">Razorpay Online Payment</p>
-                      <p className="text-[10px] text-gray-500 truncate">UPI, QR, Cards, NetBanking &amp; Wallets</p>
+                      <p className="text-[10px] text-gray-500 truncate">Cards, NetBanking, Wallets &amp; supported UPI</p>
                     </div>
                   </div>
                   {paymentMode === 'Razorpay' && (
@@ -1678,7 +1985,7 @@ export default function Checkout() {
               </span>
               <span className="text-[10px] text-gray-500 truncate leading-tight">
                 {paymentMode === 'Razorpay'
-                  ? 'UPI, QR, Cards, NetBanking'
+                  ? 'Cards, NetBanking, Wallets & UPI'
                   : codOnlyFeeTotal > 0
                     ? `Cash (+₹${codOnlyFeeTotal} COD Fee)`
                     : 'Use cash on delivery'}
@@ -1725,6 +2032,83 @@ export default function Checkout() {
           </div>
         </div>
       </div>
+      {/* ════ DYNAMIC UPI QR MODAL (Desktop & Mobile) ════ */}
+      {qrSession && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Razorpay Dynamic UPI QR Payment"
+        >
+          <div className="bg-white rounded-2xl shadow-2xl border border-gray-200 max-w-sm w-full overflow-hidden">
+            <div className="bg-[#005274] text-white px-5 py-3.5 flex items-center justify-between">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-white/80">Dynamic UPI QR</p>
+                <p className="text-base font-extrabold">₹{Number(qrSession.amountInr || total).toLocaleString('en-IN')}</p>
+              </div>
+              <button
+                type="button"
+                onClick={cancelActiveQrPayment}
+                className="w-8 h-8 rounded-lg bg-white/15 hover:bg-white/25 flex items-center justify-center text-white transition"
+                aria-label="Close QR payment"
+              >
+                <FiX />
+              </button>
+            </div>
+
+            <div className="p-5 text-center space-y-3">
+              <div className="mx-auto w-56 h-56 bg-white border border-gray-200 rounded-xl p-2 flex items-center justify-center">
+                <img
+                  src={qrSession.qrImageUrl}
+                  alt="Scan UPI QR to Pay"
+                  className="w-full h-full object-contain"
+                />
+              </div>
+
+              <div className="flex items-center justify-center gap-2 text-xs font-semibold text-[#005274] bg-sky-50 border border-[#005274]/20 rounded-lg px-3 py-2">
+                <FiLoader className="animate-spin shrink-0" />
+                <span>Waiting for payment confirmation...</span>
+              </div>
+
+              <div className="flex items-center justify-between text-xs text-gray-500 px-1">
+                <span>Order: <strong className="font-mono text-gray-700">{qrSession.orderId}</strong></span>
+                <span className="font-semibold text-amber-700">
+                  Expires in <strong className="font-mono">{formatCountdown(qrTimeLeft)}</strong>
+                </span>
+              </div>
+
+              <div className="flex gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={cancelActiveQrPayment}
+                  className="flex-1 py-2.5 rounded-lg border border-gray-200 text-gray-700 hover:bg-gray-50 text-xs font-bold transition"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      const { data } = await api.get(`/payment/status/${encodeURIComponent(qrSession.orderId)}`);
+                      if (!applyTerminalPaymentStatus(data)) {
+                        setPaymentNotice({
+                          type: 'info',
+                          text: 'Payment not confirmed yet. Complete payment in your UPI app or wait a few seconds.'
+                        });
+                      }
+                    } catch {
+                      // Ignore manual poll errors
+                    }
+                  }}
+                  className="flex-1 py-2.5 rounded-lg bg-[#005274] hover:bg-[#00415c] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition"
+                >
+                  <FiRefreshCw className="text-xs" /> Check Status
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }

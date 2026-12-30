@@ -133,6 +133,55 @@ orderSchema.index({ user: 1, createdAt: -1 });
 orderSchema.index({ orderStatus: 1, createdAt: -1 });
 orderSchema.index({ paymentStatus: 1, createdAt: -1 });
 orderSchema.index({ razorpayPaymentId: 1 });
+orderSchema.index(
+  { razorpayOrderId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { razorpayOrderId: { $type: 'string', $gt: '' } },
+  }
+);
+
+orderSchema.statics.migrateIndexes = async function () {
+  if (!this.collection) return { migrated: false };
+
+  let existingIndexes = [];
+  try {
+    existingIndexes = await this.collection.indexes();
+  } catch (err) {
+    if (err?.codeName === 'NamespaceNotFound' || err?.code === 26) {
+      await this.createIndexes();
+      return { migrated: true, freshCollection: true };
+    }
+    throw err;
+  }
+
+  for (const idx of existingIndexes) {
+    if (
+      idx.name === 'razorpayOrderId_1' &&
+      (!idx.unique || idx.partialFilterExpression?.razorpayOrderId?.$gt !== '')
+    ) {
+      await this.collection.dropIndex('razorpayOrderId_1');
+    }
+  }
+
+  // Only enforce unique index when no historical duplicates exist
+  const dupes = await this.collection
+    .aggregate([
+      { $match: { razorpayOrderId: { $type: 'string', $gt: '' } } },
+      { $group: { _id: '$razorpayOrderId', count: { $sum: 1 } } },
+      { $match: { count: { $gt: 1 } } },
+      { $limit: 1 },
+    ])
+    .toArray();
+
+  if (dupes.length === 0) {
+    await this.createIndexes();
+    return { migrated: true };
+  }
+
+  console.warn('Order razorpayOrderId unique index skipped due to legacy duplicate records.');
+  return { migrated: false, reason: 'legacy_duplicates' };
+};
 
 orderSchema.pre('save', function (next) {
   if (!this.orderNumber && this._id) {

@@ -11,6 +11,7 @@ const { isValidObjectId, asCleanString } = require('../utils/securityHelpers');
 
 const QR_EXPIRY_SECONDS = 300; // 5 minutes for dynamic UPI QR
 let paymentIndexMigrationPromise = null;
+const inFlightOrderCreations = new Map();
 
 const ensurePaymentIndexesSynced = async () => {
   if (mongoose.connection.readyState !== 1 || typeof Payment.migrateIndexes !== 'function') return;
@@ -104,7 +105,7 @@ exports.createRazorpayOrder = async (req, res) => {
   try {
     await ensurePaymentIndexesSynced();
 
-    const { items, shippingAddress, couponCode = '', isExpress = false, upiMode = 'standard' } = req.body || {};
+    const { items, shippingAddress, couponCode = '', isExpress = false, upiMode = 'standard', idempotencyKey = '' } = req.body || {};
 
     const pricing = await computeAuthoritativeOrderPricing({
       items,
@@ -126,87 +127,144 @@ exports.createRazorpayOrder = async (req, res) => {
     const instance = getRazorpayInstance();
     const amountPaise = Math.round(pricing.totalAmount * 100);
     const cleanMode = asCleanString(upiMode, 30) || 'standard';
+    const cleanIdempotencyKey = asCleanString(idempotencyKey, 80) || '';
+    const creationLockKey = cleanIdempotencyKey ? `${String(req.user._id)}:${cleanIdempotencyKey}` : '';
 
-    const rzpOrder = await instance.orders.create({
-      amount: amountPaise,
-      currency: 'INR',
-      receipt: `cd_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
-      payment_capture: 1,
-      ...(checkoutConfigId ? { checkout_config_id: checkoutConfigId } : {}),
-      notes: {
-        userId: String(req.user._id),
-        upiMode: cleanMode,
-      },
-    });
+    if (creationLockKey && inFlightOrderCreations.has(creationLockKey)) {
+      const existingPayload = await inFlightOrderCreations.get(creationLockKey);
+      return res.status(200).json({ ...existingPayload, reused: true });
+    }
 
-    let qrCode = null;
-    let qrError = '';
-    if (cleanMode === 'upi_qr' && instance.qrCode && typeof instance.qrCode.create === 'function') {
-      try {
-        const closeByEpoch = Math.floor(Date.now() / 1000) + QR_EXPIRY_SECONDS;
-        qrCode = await instance.qrCode.create({
-          type: 'upi_qr',
-          name: 'ComponentsDukan',
-          usage: 'single_use',
-          fixed_amount: true,
-          payment_amount: amountPaise,
-          description: `ComponentsDukan Order (${rzpOrder.id.slice(-8)})`,
-          close_by: closeByEpoch,
-          notes: {
-            razorpay_order_id: rzpOrder.id,
-            userId: String(req.user._id),
-          },
+    if (cleanIdempotencyKey) {
+      const existingPayment = await Payment.findOne({
+        user: req.user._id,
+        idempotencyKey: cleanIdempotencyKey,
+      }).lean();
+
+      const notExpiredQr = !existingPayment?.qrCloseBy || new Date() < new Date(existingPayment.qrCloseBy);
+      if (
+        existingPayment &&
+        ['CREATED', 'PENDING'].includes(existingPayment.status) &&
+        existingPayment.amountPaise === amountPaise &&
+        notExpiredQr
+      ) {
+        return res.status(200).json({
+          success: true,
+          reused: true,
+          key_id,
+          orderId: existingPayment.razorpayOrderId,
+          amount: existingPayment.amountPaise,
+          amountInr: existingPayment.amount,
+          currency: existingPayment.currency || 'INR',
+          paymentRecordId: existingPayment._id,
+          status: existingPayment.status,
+          ...(checkoutConfigId ? { checkoutConfigId } : {}),
+          qrAvailable: Boolean(existingPayment.qrImageUrl),
+          qrId: existingPayment.razorpayQrId || null,
+          qrImageUrl: existingPayment.qrImageUrl || '',
+          qrCloseBy: existingPayment.qrCloseBy ? Math.floor(new Date(existingPayment.qrCloseBy).getTime() / 1000) : null,
         });
-      } catch (qrErr) {
-        qrError = qrErr?.error?.description || qrErr?.message || 'Dynamic QR API unavailable on this account';
-        console.warn('Razorpay Dynamic QR fallback to Standard Checkout QR:', qrError);
       }
     }
 
-    const paymentDoc = await Payment.create({
-      user: req.user._id,
-      razorpayOrderId: rzpOrder.id,
-      ...(qrCode?.id ? { razorpayQrId: qrCode.id } : {}),
-      qrImageUrl: qrCode?.image_url || '',
-      qrCloseBy: qrCode?.close_by ? new Date(qrCode.close_by * 1000) : null,
-      amount: pricing.totalAmount,
-      amountPaise,
-      currency: rzpOrder.currency || 'INR',
-      paymentMethod: cleanMode === 'upi_qr' ? 'upi_qr' : cleanMode === 'upi_apps' ? 'upi_intent' : 'razorpay',
-      upiFlow: cleanMode === 'upi_qr' ? 'qr' : cleanMode === 'upi_apps' ? 'intent' : 'standard',
-      status: qrCode ? 'PENDING' : 'CREATED',
-      checkoutSnapshot: {
-        items: pricing.validatedItems,
-        shippingAddress: pricing.cleanAddress,
-        couponCode: pricing.couponCode,
-        isExpress: Boolean(isExpress),
-        subtotal: pricing.subtotal,
-        couponDiscount: pricing.couponDiscount,
-        shippingCharge: pricing.shippingCharge,
-        extraFees: pricing.extraFees,
-        extraFeesTotal: pricing.extraFeesTotal,
-        deliveryDays: pricing.deliveryDays,
-        deliveryZone: pricing.zoneName,
-      },
-      transactionTimestamp: new Date(),
-    });
+    const createOrderTask = (async () => {
+      const rzpOrder = await instance.orders.create({
+        amount: amountPaise,
+        currency: 'INR',
+        receipt: `cd_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
+        payment_capture: 1,
+        ...(checkoutConfigId ? { checkout_config_id: checkoutConfigId } : {}),
+        notes: {
+          userId: String(req.user._id),
+          upiMode: cleanMode,
+        },
+      });
 
-    res.status(200).json({
-      success: true,
-      key_id,
-      orderId: rzpOrder.id,
-      amount: rzpOrder.amount,
-      amountInr: pricing.totalAmount,
-      currency: rzpOrder.currency || 'INR',
-      paymentRecordId: paymentDoc._id,
-      status: paymentDoc.status,
-      ...(checkoutConfigId ? { checkoutConfigId } : {}),
-      qrAvailable: Boolean(qrCode?.image_url),
-      qrId: qrCode?.id || null,
-      qrImageUrl: qrCode?.image_url || '',
-      qrCloseBy: qrCode?.close_by || null,
-      qrFallbackReason: qrError || undefined,
-    });
+      let qrCode = null;
+      let qrError = '';
+      if (cleanMode === 'upi_qr' && instance.qrCode && typeof instance.qrCode.create === 'function') {
+        try {
+          const closeByEpoch = Math.floor(Date.now() / 1000) + QR_EXPIRY_SECONDS;
+          qrCode = await instance.qrCode.create({
+            type: 'upi_qr',
+            name: 'ComponentsDukan',
+            usage: 'single_use',
+            fixed_amount: true,
+            payment_amount: amountPaise,
+            description: `ComponentsDukan Order (${rzpOrder.id.slice(-8)})`,
+            close_by: closeByEpoch,
+            notes: {
+              razorpay_order_id: rzpOrder.id,
+              userId: String(req.user._id),
+            },
+          });
+        } catch (qrErr) {
+          qrError = qrErr?.error?.description || qrErr?.message || 'Dynamic QR API unavailable on this account';
+          console.warn('Razorpay Dynamic QR fallback to Standard Checkout QR:', qrError);
+        }
+      }
+
+      const paymentDoc = await Payment.create({
+        user: req.user._id,
+        razorpayOrderId: rzpOrder.id,
+        ...(qrCode?.id ? { razorpayQrId: qrCode.id } : {}),
+        ...(cleanIdempotencyKey ? { idempotencyKey: cleanIdempotencyKey } : {}),
+        qrImageUrl: qrCode?.image_url || '',
+        qrCloseBy: qrCode?.close_by ? new Date(qrCode.close_by * 1000) : null,
+        amount: pricing.totalAmount,
+        amountPaise,
+        currency: rzpOrder.currency || 'INR',
+        paymentMethod: cleanMode === 'upi_qr' ? 'upi_qr' : cleanMode === 'upi_apps' ? 'upi_intent' : 'razorpay',
+        upiFlow: cleanMode === 'upi_qr' ? 'qr' : cleanMode === 'upi_apps' ? 'intent' : 'standard',
+        status: qrCode ? 'PENDING' : 'CREATED',
+        checkoutSnapshot: {
+          items: pricing.validatedItems,
+          shippingAddress: pricing.cleanAddress,
+          couponCode: pricing.couponCode,
+          isExpress: Boolean(isExpress),
+          subtotal: pricing.subtotal,
+          couponDiscount: pricing.couponDiscount,
+          shippingCharge: pricing.shippingCharge,
+          extraFees: pricing.extraFees,
+          extraFeesTotal: pricing.extraFeesTotal,
+          deliveryDays: pricing.deliveryDays,
+          deliveryZone: pricing.zoneName,
+        },
+        transactionTimestamp: new Date(),
+      });
+
+      return {
+        success: true,
+        key_id,
+        orderId: rzpOrder.id,
+        amount: rzpOrder.amount,
+        amountInr: pricing.totalAmount,
+        currency: rzpOrder.currency || 'INR',
+        paymentRecordId: paymentDoc._id,
+        status: paymentDoc.status,
+        ...(checkoutConfigId ? { checkoutConfigId } : {}),
+        qrAvailable: Boolean(qrCode?.image_url),
+        qrId: qrCode?.id || null,
+        qrImageUrl: qrCode?.image_url || '',
+        qrCloseBy: qrCode?.close_by || null,
+        qrFallbackReason: qrError || undefined,
+      };
+    })();
+
+    if (creationLockKey) {
+      inFlightOrderCreations.set(creationLockKey, createOrderTask);
+    }
+
+    let responsePayload;
+    try {
+      responsePayload = await createOrderTask;
+    } finally {
+      if (creationLockKey && inFlightOrderCreations.get(creationLockKey) === createOrderTask) {
+        inFlightOrderCreations.delete(creationLockKey);
+      }
+    }
+
+    res.status(200).json(responsePayload);
   } catch (err) {
     const isDuplicateKey = err?.code === 11000;
     const rawDetail = err?.error?.description || err?.message || 'Unknown error';
@@ -334,13 +392,86 @@ exports.verifyRazorpayPayment = async (req, res) => {
     }
 
     if (!paymentDoc) {
+      // Safely reconstruct Payment only if checkout payload is provided and authoritative pricing matches paid amount
+      if (!Array.isArray(req.body?.items) || req.body.items.length === 0 || !req.body?.shippingAddress) {
+        return res.status(404).json({
+          success: false,
+          message: 'Payment record not found. Please contact support with your Razorpay Payment ID.',
+        });
+      }
+
+      const recoveredPricing = await computeAuthoritativeOrderPricing({
+        items: req.body.items,
+        shippingAddress: req.body.shippingAddress,
+        couponCode: req.body.couponCode || '',
+        isExpress: Boolean(req.body.isExpress),
+        paymentMethod: 'Razorpay',
+      });
+      const recoveredPaise = Math.round(recoveredPricing.totalAmount * 100);
+      if (Number(rzpPayment.amount) < recoveredPaise) {
+        return res.status(400).json({
+          success: false,
+          message: 'Paid amount is less than the authoritative order total.',
+        });
+      }
+
+      const recoveredPayment = await Payment.findOneAndUpdate(
+        { razorpayOrderId: razorpay_order_id },
+        {
+          $setOnInsert: {
+            user: req.user._id,
+            razorpayOrderId: razorpay_order_id,
+            amount: recoveredPricing.totalAmount,
+            amountPaise: recoveredPaise,
+            currency: 'INR',
+            paymentMethod: normalizeRazorpayMethod(rzpPayment),
+            status: 'AUTHORIZED',
+            checkoutSnapshot: {
+              items: recoveredPricing.validatedItems,
+              shippingAddress: recoveredPricing.cleanAddress,
+              couponCode: recoveredPricing.couponCode,
+              isExpress: Boolean(req.body.isExpress),
+              subtotal: recoveredPricing.subtotal,
+              couponDiscount: recoveredPricing.couponDiscount,
+              shippingCharge: recoveredPricing.shippingCharge,
+              extraFees: recoveredPricing.extraFees,
+              extraFeesTotal: recoveredPricing.extraFeesTotal,
+              deliveryDays: recoveredPricing.deliveryDays,
+              deliveryZone: recoveredPricing.zoneName,
+            },
+            transactionTimestamp: new Date(),
+          },
+        },
+        { upsert: true, new: true }
+      );
+
+      if (String(recoveredPayment.user) !== String(req.user._id) && req.user.role !== 'admin' && req.user.role !== 'subadmin') {
+        return res.status(403).json({ success: false, message: 'Access denied — you do not own this payment.' });
+      }
+
+      const recoveredResult = await finalizeCapturedRazorpayOrder({
+        paymentDoc: recoveredPayment,
+        rzpPayment,
+        razorpaySignature: razorpay_signature,
+        fallbackPayload: req.body,
+      });
+
       return res.status(200).json({
         success: true,
         verified: true,
+        alreadyProcessed: recoveredResult.alreadyProcessed,
         status: 'CAPTURED',
-        message: 'Payment verified successfully',
+        message: 'Payment verified and captured successfully',
         paymentId: razorpay_payment_id,
         orderId: razorpay_order_id,
+        order: recoveredResult.order,
+        payment: {
+          _id: recoveredPayment._id,
+          status: recoveredPayment.status,
+          paymentMethod: recoveredPayment.paymentMethod,
+          amount: recoveredPayment.amount,
+          currency: recoveredPayment.currency,
+        },
       });
     }
 
@@ -475,6 +606,7 @@ exports.getPaymentStatus = async (req, res) => {
       success: true,
       status: paymentDoc.status,
       paid: paymentDoc.status === 'CAPTURED',
+      terminal: ['CAPTURED', 'FAILED', 'REFUNDED'].includes(paymentDoc.status),
       qrExpired,
       failureReason: paymentDoc.failureReason || '',
       razorpayOrderId: paymentDoc.razorpayOrderId,
@@ -493,6 +625,66 @@ exports.getPaymentStatus = async (req, res) => {
   } catch (err) {
     console.error('Get Payment Status Error:', err.message);
     res.status(500).json({ success: false, message: 'Failed to retrieve payment status' });
+  }
+};
+
+/**
+ * POST /api/payment/qr/:orderId/cancel
+ * Safely cancels an unpaid Dynamic UPI QR payment and closes the Razorpay QR code when open.
+ */
+exports.cancelQrPayment = async (req, res) => {
+  try {
+    const cleanId = asCleanString(req.params.orderId, 100);
+    if (!cleanId) {
+      return res.status(400).json({ success: false, message: 'Order ID is required.' });
+    }
+
+    const paymentDoc = await Payment.findOne({ razorpayOrderId: cleanId });
+    if (!paymentDoc) {
+      return res.status(404).json({ success: false, message: 'Payment record not found.' });
+    }
+
+    if (String(paymentDoc.user) !== String(req.user._id) && req.user.role !== 'admin' && req.user.role !== 'subadmin') {
+      return res.status(403).json({ success: false, message: 'Access denied — you do not own this payment.' });
+    }
+
+    if (paymentDoc.status === 'CAPTURED') {
+      const existingOrder = paymentDoc.order ? await Order.findById(paymentDoc.order) : null;
+      return res.status(200).json({
+        success: true,
+        alreadyCaptured: true,
+        paid: true,
+        status: 'CAPTURED',
+        order: existingOrder,
+      });
+    }
+
+    if (paymentDoc.razorpayQrId) {
+      try {
+        const rzpInstance = getRazorpayInstance();
+        if (rzpInstance.qrCode && typeof rzpInstance.qrCode.close === 'function') {
+          await rzpInstance.qrCode.close(paymentDoc.razorpayQrId).catch(() => {});
+        }
+      } catch {
+        // Ignore gateway QR close failures if already closed/expired
+      }
+    }
+
+    if (['CREATED', 'PENDING'].includes(paymentDoc.status)) {
+      paymentDoc.status = 'FAILED';
+      paymentDoc.failureReason = 'QR payment cancelled by customer.';
+      await paymentDoc.save();
+    }
+
+    res.status(200).json({
+      success: true,
+      status: paymentDoc.status,
+      paid: false,
+      terminal: true,
+    });
+  } catch (err) {
+    console.error('Cancel QR Payment Error:', err.message);
+    res.status(500).json({ success: false, message: 'Failed to cancel QR payment' });
   }
 };
 
@@ -621,6 +813,10 @@ exports.handleRazorpayWebhook = async (req, res) => {
       }
 
       if (paymentEntity.order_id && String(paymentEntity.order_id) !== String(paymentDoc.razorpayOrderId)) {
+        await Payment.updateOne(
+          { _id: paymentDoc._id },
+          { $pull: { processedWebhookEvents: eventKey } }
+        ).catch(() => {});
         return res.status(400).json({
           success: false,
           message: 'Webhook payment order_id does not match local payment record.',
