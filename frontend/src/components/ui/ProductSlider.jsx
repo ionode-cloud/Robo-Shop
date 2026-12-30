@@ -64,15 +64,15 @@ export default function ProductSlider({
       )}
 
       {/* ── Slider Container with Left/Right Buttons ── */}
-      <div className="relative w-full">
+      <div className="relative w-full rounded-2xl border-t border-l border-gray-200 bg-white overflow-hidden">
         {/* Floating Left Arrow Button - Always Active & Clickable */}
         <button
           type="button"
           onClick={() => scrollByAmount('left')}
           aria-label="Scroll Left"
-          className="absolute left-2 top-1/2 -translate-y-1/2 z-20 w-11 h-11 rounded-full bg-white text-gray-800 shadow-xl border border-gray-200 flex items-center justify-center transition-all duration-200 hover:bg-primary-600 hover:text-white hover:border-primary-600 hover:scale-110 active:scale-95 cursor-pointer opacity-100"
+          className="absolute left-2 top-1/2 -translate-y-1/2 z-20 w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-white/95 text-gray-800 shadow-xl border border-gray-200 flex items-center justify-center transition-all duration-200 hover:bg-primary-600 hover:text-white hover:border-primary-600 hover:scale-110 active:scale-95 cursor-pointer opacity-100"
         >
-          <FiChevronLeft className="text-2xl" />
+          <FiChevronLeft className="text-xl sm:text-2xl" />
         </button>
 
         {/* Floating Right Arrow Button - Always Active & Clickable */}
@@ -80,15 +80,16 @@ export default function ProductSlider({
           type="button"
           onClick={() => scrollByAmount('right')}
           aria-label="Scroll Right"
-          className="absolute right-2 top-1/2 -translate-y-1/2 z-20 w-11 h-11 rounded-full bg-white text-gray-800 shadow-xl border border-gray-200 flex items-center justify-center transition-all duration-200 hover:bg-primary-600 hover:text-white hover:border-primary-600 hover:scale-110 active:scale-95 cursor-pointer opacity-100"
+          className="absolute right-2 top-1/2 -translate-y-1/2 z-20 w-9 h-9 sm:w-11 sm:h-11 rounded-full bg-white/95 text-gray-800 shadow-xl border border-gray-200 flex items-center justify-center transition-all duration-200 hover:bg-primary-600 hover:text-white hover:border-primary-600 hover:scale-110 active:scale-95 cursor-pointer opacity-100"
         >
-          <FiChevronRight className="text-2xl" />
+          <FiChevronRight className="text-xl sm:text-2xl" />
         </button>
 
-        {/* Horizontally Scrollable Track */}
+        {/* Horizontally Scrollable Track (native touch/swipe on mobile + arrow buttons) */}
         <div
           ref={scrollRef}
-          className="flex items-stretch gap-0 border-t border-l border-gray-200 rounded-2xl overflow-hidden bg-white no-scrollbar scroll-smooth snap-x snap-mandatory py-0 px-0"
+          style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-x pan-y' }}
+          className="flex items-stretch gap-0 overflow-x-auto overflow-y-hidden overscroll-x-contain no-scrollbar snap-x snap-proximity py-0 px-0"
         >
           {displayProducts.map((product, idx) => (
             <div
