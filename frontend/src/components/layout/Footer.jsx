@@ -2,7 +2,6 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { FiMail, FiPhone, FiMapPin } from 'react-icons/fi';
 import api from '../../lib/api';
-import { MdElectricBolt } from 'react-icons/md';
 
 const REQUIRED_POLICY_LINKS = [
   { label: 'Terms and Conditions', path: '/terms-and-conditions' },
@@ -111,13 +110,12 @@ export default function Footer() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-8">
             {/* Brand Column */}
             <div className="lg:col-span-1">
-              <Link to="/" className="flex items-center gap-2 mb-4">
-                <div className="w-9 h-9 bg-blue-cyan rounded-lg flex items-center justify-center">
-                  <MdElectricBolt className="text-white text-xl" />
-                </div>
-                <span className="font-display font-black text-xl text-white">
-                  Components<span className="text-accent">Dukan</span>
-                </span>
+              <Link to="/" className="inline-flex items-center bg-white rounded-xl px-3 py-1.5 shadow-sm mb-4">
+                <img
+                  src="/images/componentsdukan-logo.png"
+                  alt="ComponentsDukan"
+                  className="h-10 w-auto object-contain"
+                />
               </Link>
               <p className="text-gray-400 text-sm leading-relaxed mb-5">
                 {description}
@@ -221,13 +219,12 @@ export default function Footer() {
       {/* Mobile Footer */}
       <div className="mobile-footer">
         <div className="mobile-logo-section">
-          <Link to="/" className="flex items-center gap-2">
-            <div className="w-9 h-9 bg-blue-cyan rounded-lg flex items-center justify-center">
-              <MdElectricBolt className="text-white text-xl" />
-            </div>
-            <span className="font-display font-black text-xl text-white">
-              Components<span className="text-accent">Dukan</span>
-            </span>
+          <Link to="/" className="inline-flex items-center bg-white rounded-xl px-3 py-1.5 shadow-sm">
+            <img
+              src="/images/componentsdukan-logo.png"
+              alt="ComponentsDukan"
+              className="h-9 w-auto object-contain"
+            />
           </Link>
         </div>
         <p className="mobile-description">

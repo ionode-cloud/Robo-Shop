@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { FiSearch, FiPlus, FiEdit, FiTrash2, FiX } from 'react-icons/fi';
 import api from '../../lib/api';
 import AdminHeader from '../../components/admin/AdminHeader';
+import AdminPagination from '../../components/admin/AdminPagination';
 import RoboLoader from '../../components/ui/RoboLoader';
 
 export default function AdminDeliveryFees() {
@@ -10,7 +11,7 @@ export default function AdminDeliveryFees() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 50;
+  const [itemsPerPage, setItemsPerPage] = useState(25);
   
   // Modal / Form state
   const [showModal, setShowModal] = useState(false);
@@ -87,10 +88,13 @@ export default function AdminDeliveryFees() {
     f.city.toLowerCase().includes(search.toLowerCase())
   );
 
+  const totalPages = Math.max(1, Math.ceil(filtered.length / itemsPerPage));
+  const safePage = Math.min(currentPage, totalPages);
+
   return (
-    <div>
+    <div className="min-h-screen bg-gray-50/50 flex flex-col w-full">
       <AdminHeader title="Delivery Fees" />
-      <div className="p-6">
+      <div className="p-4 sm:p-6 w-full flex-1 flex flex-col">
         
         {/* Top search & Add Button */}
         <div className="flex flex-col sm:flex-row items-center justify-between gap-3 mb-5">
@@ -114,29 +118,30 @@ export default function AdminDeliveryFees() {
         </div>
 
         {/* Configurations Table */}
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden flex-1 flex flex-col w-full">
           {loading ? (
-            <div className="flex items-center justify-center py-12">
+            <div className="flex-1 flex items-center justify-center py-12">
               <RoboLoader size="lg" label="Loading delivery fees..." />
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-gray-50 border-b border-gray-100 text-xs text-gray-400 uppercase tracking-wide">
-                  <tr>
-                    {['City / Type', 'Delivery Fee (₹)', 'Status', 'Last Updated', 'Actions'].map(h => (
-                      <th key={h} className="text-left px-5 py-3.5 font-semibold">{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-50">
-                  {filtered.length === 0 ? (
+            <>
+              <div className="overflow-x-auto flex-1">
+                <table className="w-full text-sm">
+                  <thead className="bg-gray-50 border-b border-gray-100 text-xs text-gray-400 uppercase tracking-wide">
                     <tr>
-                      <td colSpan={5} className="text-center py-12 text-gray-400 text-sm">
-                        No delivery fee configurations found
-                      </td>
+                      {['City / Type', 'Delivery Fee (₹)', 'Status', 'Last Updated', 'Actions'].map(h => (
+                        <th key={h} className="text-left px-5 py-3.5 font-semibold">{h}</th>
+                      ))}
                     </tr>
-                  ) : filtered.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage).map(fee => (
+                  </thead>
+                  <tbody className="divide-y divide-gray-50">
+                    {filtered.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="text-center py-12 text-gray-400 text-sm">
+                          No delivery fee configurations found
+                        </td>
+                      </tr>
+                    ) : filtered.slice((safePage - 1) * itemsPerPage, safePage * itemsPerPage).map(fee => (
                     <motion.tr
                       key={fee._id}
                       initial={{ opacity: 0 }}
@@ -186,69 +191,17 @@ export default function AdminDeliveryFees() {
                   ))}
                 </tbody>
               </table>
+              </div>
 
-              {/* Pagination Controls */}
-              {filtered.length > itemsPerPage && (
-                <div className="flex items-center justify-between border-t border-gray-100 px-6 py-4 bg-white rounded-b-2xl flex-wrap gap-4">
-                  <div className="flex flex-1 justify-between sm:hidden">
-                    <button
-                      onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
-                      disabled={currentPage === 1}
-                      className="px-4 py-2 border border-gray-200 rounded-xl text-xs font-semibold text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
-                    >
-                      Previous
-                    </button>
-                    <button
-                      onClick={() => setCurrentPage(prev => Math.min(prev + 1, Math.ceil(filtered.length / itemsPerPage)))}
-                      disabled={currentPage === Math.ceil(filtered.length / itemsPerPage)}
-                      className="px-4 py-2 border border-gray-200 rounded-xl text-xs font-semibold text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
-                    >
-                      Next
-                    </button>
-                  </div>
-                  <div className="hidden sm:flex sm:flex-1 sm:items-center sm:justify-between">
-                    <div>
-                      <p className="text-xs text-gray-500 font-semibold">
-                        Showing <span className="text-gray-800 font-bold">{Math.min((currentPage - 1) * itemsPerPage + 1, filtered.length)}</span> to{' '}
-                        <span className="text-gray-800 font-bold">{Math.min(currentPage * itemsPerPage, filtered.length)}</span> of{' '}
-                        <span className="text-gray-800 font-bold">{filtered.length}</span> entries
-                      </p>
-                    </div>
-                    <div>
-                      <nav className="isolate inline-flex -space-x-px rounded-xl shadow-sm border border-gray-200 overflow-hidden" aria-label="Pagination">
-                        <button
-                          onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
-                          disabled={currentPage === 1}
-                          className="relative inline-flex items-center px-3 py-2 text-gray-400 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
-                        >
-                          &lt;
-                        </button>
-                        {Array.from({ length: Math.ceil(filtered.length / itemsPerPage) }, (_, i) => i + 1).map(page => (
-                          <button
-                            key={page}
-                            onClick={() => setCurrentPage(page)}
-                            className={`relative inline-flex items-center px-3.5 py-2 text-xs font-bold transition-all border-r border-gray-200 last:border-0 ${
-                              currentPage === page
-                                ? 'bg-blue-600 text-white'
-                                : 'text-gray-700 hover:bg-gray-50 bg-white'
-                            }`}
-                          >
-                            {page}
-                          </button>
-                        ))}
-                        <button
-                          onClick={() => setCurrentPage(prev => Math.min(prev + 1, Math.ceil(filtered.length / itemsPerPage)))}
-                          disabled={currentPage === Math.ceil(filtered.length / itemsPerPage)}
-                          className="relative inline-flex items-center px-3 py-2 text-gray-400 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
-                        >
-                          &gt;
-                        </button>
-                      </nav>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
+              <AdminPagination
+                currentPage={safePage}
+                totalItems={filtered.length}
+                itemsPerPage={itemsPerPage}
+                onPageChange={setCurrentPage}
+                onItemsPerPageChange={setItemsPerPage}
+                itemLabel="delivery configs"
+              />
+            </>
           )}
         </div>
 

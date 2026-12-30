@@ -104,8 +104,8 @@ const upload = multer({
     const isImage = ALLOWED_IMAGE_EXTS.includes(ext) && ALLOWED_IMAGE_MIMES.includes(file.mimetype);
     const isVideo = ALLOWED_VIDEO_EXTS.includes(ext) && ALLOWED_VIDEO_MIMES.includes(file.mimetype);
 
-    // Only admins can upload videos; regular users can only upload images (avatars / return photos)
-    const isAdmin = req.user && req.user.role === 'admin';
+    // Only admins/subadmins can upload videos; regular users can only upload images (avatars / return photos)
+    const isAdmin = req.user && (req.user.role === 'admin' || req.user.role === 'subadmin');
 
     if (isImage) {
       return cb(null, true);

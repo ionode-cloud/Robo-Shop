@@ -229,10 +229,10 @@ export default function AdminOrderDetail() {
   const activeIndex = statuses.indexOf(order.orderStatus);
 
   return (
-    <div className="min-h-screen bg-gray-50/50">
+    <div className="min-h-screen bg-gray-50/50 flex flex-col w-full">
       <AdminHeader title={`Order ${order.orderNumber || `RoBo-IND-${String(order._id || '').slice(-6).toUpperCase()}`}`} />
       
-      <div className="p-6 max-w-5xl space-y-6">
+      <div className="p-4 sm:p-6 w-full flex-1 space-y-6">
         
         {/* Back and actions toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -598,7 +598,11 @@ export default function AdminOrderDetail() {
         <div ref={invoiceRef} className="p-8 text-black bg-white space-y-8 font-sans max-w-4xl mx-auto" style={{ color: '#000' }}>
           <div className="flex justify-between items-start border-b pb-4">
             <div>
-              <h1 className="text-2xl font-black tracking-tight">ComponentsDukan</h1>
+              <img
+                src="/images/componentsdukan-logo.png"
+                alt="ComponentsDukan"
+                className="h-12 w-auto object-contain mb-1"
+              />
               <p className="text-xs text-gray-500 mt-1">Autonomous Store Automation Ltd.</p>
             </div>
             <div className="text-right">

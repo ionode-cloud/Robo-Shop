@@ -6,6 +6,11 @@
 <IfModule mod_rewrite.c>
   RewriteEngine On
   RewriteBase /
+
+  # Route social app link crawlers on /products/* to backend SSR Open Graph preview (Image -> Details -> Link)
+  RewriteCond %{HTTP_USER_AGENT} (WhatsApp|TelegramBot|facebookexternalhit|Facebot|Twitterbot|LinkedInBot|Discordbot|Slackbot|Pinterest|SkypeUriPreview|Applebot) [NC]
+  RewriteRule ^products/([^/]+)/?$ https://api.componentsdukan.com/api/products/share/$1 [R=302,L,QSA]
+
   RewriteRule ^index\.html$ - [L]
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteCond %{REQUEST_FILENAME} !-d

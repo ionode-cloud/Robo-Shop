@@ -74,16 +74,20 @@ export default function AdminLogin({ onLogin }) {
 
           {/* Logo */}
           <div className="flex flex-col items-center mb-8">
-            <motion.div
-              animate={{ rotate: [0, 5, -5, 0] }}
-              transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }}
-              className="w-16 h-16 rounded-2xl flex items-center justify-center text-3xl mb-3 shadow-lg"
-              style={{ background: 'linear-gradient(135deg, #2563EB 0%, #06B6D4 100%)' }}
-            >
-              🤖
-            </motion.div>
-            <h1 className="font-display font-black text-2xl text-gray-900">ComponentsDukan</h1>
-            <p className="text-xs text-gray-400 font-medium tracking-widest uppercase mt-0.5">Admin Panel</p>
+            <div className="flex items-center justify-center gap-2.5 mb-2 select-none">
+              <span className="w-11 h-11 rounded-full bg-white border border-gray-200/90 shadow-xs flex items-center justify-center overflow-hidden shrink-0">
+                <img
+                  src="/images/componentsdukan-circle.png"
+                  alt="ComponentsDukan"
+                  className="w-full h-full object-contain p-0.5"
+                />
+              </span>
+              <span className="font-sans font-black text-2xl tracking-tight leading-none">
+                <span style={{ color: '#0E1A30' }}>Components</span>
+                <span style={{ color: '#F86506' }}>Dukan</span>
+              </span>
+            </div>
+            <p className="text-xs text-gray-400 font-bold tracking-widest uppercase">Admin Panel</p>
           </div>
 
           {/* Heading */}

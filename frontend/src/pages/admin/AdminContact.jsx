@@ -2,6 +2,9 @@ import { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FiSearch, FiTrash2, FiMail, FiCalendar, FiUser, FiPhone, FiEye, FiX } from 'react-icons/fi';
 import AdminHeader from '../../components/admin/AdminHeader';
+import AdminPagination from '../../components/admin/AdminPagination';
+import AdminExcelExport from '../../components/admin/AdminExcelExport';
+import { downloadExcelWorkbook, formatExcelDateTime } from '../../utils/excelExport';
 import api from '../../lib/api';
 import { getSocket } from '../../lib/socket';
 import RoboLoader from '../../components/ui/RoboLoader';
@@ -14,6 +17,8 @@ export default function AdminContact() {
   const [search, setSearch] = useState('');
   const [toast, setToast] = useState(null);
   const [selectedMessage, setSelectedMessage] = useState(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [itemsPerPage, setItemsPerPage] = useState(25);
 
   const notify = (msg, type = 'success') => {
     setToast({ msg, type });
@@ -55,7 +60,11 @@ export default function AdminContact() {
   const handleDelete = async (id) => {
     if (!window.confirm('Are you sure you want to delete this submission?')) return;
     try {
-      await api.delete(`/contact/${id}`, { headers: AUTH() });
+      const { data } = await api.delete(`/contact/${id}`, { headers: AUTH() });
+      if (data?.pendingApproval) {
+        notify(data.message || 'Delete request submitted for Admin approval.');
+        return;
+      }
       notify('Submission deleted successfully');
       setContacts(prev => prev.filter(c => c._id !== id));
       if (selectedMessage?._id === id) {
@@ -78,8 +87,48 @@ export default function AdminContact() {
     );
   });
 
+  const totalPages = Math.max(1, Math.ceil(filteredContacts.length / itemsPerPage));
+  const safePage = Math.min(currentPage, totalPages);
+  const pagedContacts = filteredContacts.slice((safePage - 1) * itemsPerPage, safePage * itemsPerPage);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search]);
+
+  const handleExportContactsExcel = ({ filteredRecords, dateTag }) => {
+    const rows = filteredRecords.map((c, idx) => [
+      idx + 1,
+      formatExcelDateTime(c.createdAt),
+      c.name || '',
+      c.email || '',
+      getMobileNumber(c) || '—',
+      c.subject || '',
+      c.message || '',
+    ]);
+
+    downloadExcelWorkbook({
+      filename: `bulk_order_inquiries_${dateTag}.xlsx`,
+      sheets: [
+        {
+          name: 'Bulk Order Inquiries',
+          columns: [
+            { label: '#' },
+            { label: 'Inquiry Date' },
+            { label: 'Sender Name' },
+            { label: 'Email' },
+            { label: 'Mobile Number' },
+            { label: 'Subject' },
+            { label: 'Message' },
+          ],
+          rows,
+        },
+      ],
+    });
+    notify(`Downloaded ${filteredRecords.length} inquiries to Excel`);
+  };
+
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
+    <div className="min-h-screen bg-gray-50 flex flex-col w-full">
       <AdminHeader title="Bulk Order Inquiries" />
 
       {/* Toast Alert */}
@@ -98,7 +147,7 @@ export default function AdminContact() {
         )}
       </AnimatePresence>
 
-      <div className="flex-1 p-4 sm:p-6 w-full">
+      <div className="flex-1 flex flex-col p-4 sm:p-6 w-full">
         {/* Statistics and Toolbar */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
           <div className="flex items-center gap-4">
@@ -113,13 +162,21 @@ export default function AdminContact() {
             )}
           </div>
 
-          <div className="relative w-full md:max-w-xs">
-            <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm" />
-            <input
-              className="w-full pl-9 pr-4 py-2.5 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-200 focus:border-blue-400 transition-all shadow-sm"
-              placeholder="Search name, mobile, email, message..."
-              value={search}
-              onChange={e => setSearch(e.target.value)}
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-3 w-full md:w-auto justify-end">
+            <div className="relative flex-1 md:w-72">
+              <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm" />
+              <input
+                className="w-full pl-9 pr-4 py-2.5 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-200 focus:border-blue-400 transition-all shadow-sm"
+                placeholder="Search name, mobile, email, message..."
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+              />
+            </div>
+            <AdminExcelExport
+              records={filteredContacts}
+              getDate={c => c.createdAt}
+              onExport={handleExportContactsExcel}
+              itemLabel="inquiries"
             />
           </div>
         </div>
@@ -130,7 +187,7 @@ export default function AdminContact() {
             <RoboLoader size="lg" label="Loading inquiries..." />
           </div>
         ) : filteredContacts.length === 0 ? (
-          <div className="bg-white rounded-3xl border border-gray-100 p-16 text-center text-gray-400 shadow-sm">
+          <div className="bg-white rounded-3xl border border-gray-100 p-16 flex-1 flex flex-col items-center justify-center text-center text-gray-400 shadow-sm">
             <div className="w-16 h-16 bg-gray-50 rounded-2xl flex items-center justify-center mx-auto mb-4 text-gray-300">
               <FiMail className="text-3xl" />
             </div>
@@ -142,8 +199,8 @@ export default function AdminContact() {
             </p>
           </div>
         ) : (
-          <div className="bg-white rounded-3xl border border-gray-100 shadow-sm overflow-hidden w-full">
-            <div className="overflow-x-auto w-full">
+          <div className="bg-white rounded-3xl border border-gray-100 shadow-sm overflow-hidden w-full flex-1 flex flex-col">
+            <div className="overflow-x-auto w-full flex-1">
               <table className="w-full border-collapse text-left min-w-[850px]">
                 <thead>
                   <tr className="bg-gray-50/75 border-b border-gray-100 text-xs font-bold text-gray-500 uppercase tracking-wider">
@@ -157,7 +214,7 @@ export default function AdminContact() {
                 </thead>
                 <tbody className="divide-y divide-gray-100 text-sm text-gray-700">
                   <AnimatePresence initial={false}>
-                    {filteredContacts.map(c => {
+                    {pagedContacts.map(c => {
                       const mob = getMobileNumber(c);
                       return (
                         <motion.tr
@@ -235,6 +292,15 @@ export default function AdminContact() {
                 </tbody>
               </table>
             </div>
+
+            <AdminPagination
+              currentPage={safePage}
+              totalItems={filteredContacts.length}
+              itemsPerPage={itemsPerPage}
+              onPageChange={setCurrentPage}
+              onItemsPerPageChange={setItemsPerPage}
+              itemLabel="inquiries"
+            />
           </div>
         )}
       </div>

@@ -140,7 +140,7 @@ export default function CartDrawer({ onAuthOpen }) {
                 </div>
               ) : (
                 items.map((item) => {
-                  const itemId = item.id || item._id;
+                  const itemId = item.cartKey || item.id || item._id;
                   const maxStock = item.stockQty !== undefined ? Number(item.stockQty) : 100;
                   return (
                     <div key={itemId} className="py-4 first:pt-0 last:pb-0 flex gap-3">

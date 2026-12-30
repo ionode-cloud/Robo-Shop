@@ -1,33 +1,49 @@
+const mongoose = require('mongoose');
 const Product = require('../models/Product');
 const { emitUpdate } = require('../config/socket');
 const { escapeRegex, buildFlexibleSearchPatterns, pickFields, isValidObjectId, isSafeMediaUrl, asCleanString, sendServerError } = require('../utils/securityHelpers');
 const { generateProductSlug, isValidProductSlug } = require('../utils/productSlug');
 
 const ALLOWED_PRODUCT_FIELDS = [
-  'name', 'category', 'subcategory', 'price', 'oldPrice', 'discount',
+  'name', 'category', 'subcategory', 'mpn', 'brand', 'price', 'oldPrice', 'discount',
   'rating', 'reviews', 'image', 'gallery', 'videos', 'badge', 'badgeColor',
   'stock', 'stockQty', 'description', 'features', 'warranty', 'easyReturn',
-  'specs', 'sides', 'sideLabel', 'tags', 'isBestOffer', 'isNew', 'isFeatured', 'isActive',
+  'specs', 'sides', 'sideLabel', 'packs', 'packLabel', 'tags', 'isBestOffer', 'isNew', 'isFeatured', 'isActive',
 ];
 
 const validateProductUrls = (payload) => {
   if (payload.image && !isSafeMediaUrl(payload.image)) return false;
   if (Array.isArray(payload.gallery) && payload.gallery.some((u) => u && !isSafeMediaUrl(u))) return false;
   if (Array.isArray(payload.videos) && payload.videos.some((u) => u && !isSafeMediaUrl(u))) return false;
-  if (Array.isArray(payload.sides) && payload.sides.some((s) => s?.image && !isSafeMediaUrl(s.image))) return false;
+  if (Array.isArray(payload.sides) && payload.sides.some((s) => (
+    (s?.image && !isSafeMediaUrl(s.image)) ||
+    (Array.isArray(s?.images) && s.images.some((u) => u && !isSafeMediaUrl(u))) ||
+    (Array.isArray(s?.subVariants) && s.subVariants.some((sv) => (
+      (sv?.image && !isSafeMediaUrl(sv.image)) ||
+      (Array.isArray(sv?.images) && sv.images.some((u) => u && !isSafeMediaUrl(u)))
+    )))
+  ))) return false;
   return true;
 };
 
 /* ── GET /api/products ── */
 const getProducts = async (req, res) => {
   try {
-    const { category, search, featured, isNew, isBestOffer, page = 1, limit = 20 } = req.query;
+    const { category, search, featured, isNew, isBestOffer, ids, page = 1, limit = 20 } = req.query;
     const filter = { isActive: true };
 
     if (category && typeof category === 'string' && category !== 'All') filter.category = asCleanString(category, 80);
     if (featured === 'true') filter.isFeatured = true;
     if (isNew === 'true') filter.isNew = true;
     if (isBestOffer === 'true') filter.isBestOffer = true;
+    if (ids && typeof ids === 'string') {
+      const idList = ids
+        .split(',')
+        .map((s) => s.trim())
+        .filter((val) => isValidObjectId(val))
+        .slice(0, 50);
+      filter._id = mongoose.trusted({ $in: idList });
+    }
 
     const pageNum = Math.max(1, parseInt(page, 10) || 1);
     const limitNum = Math.min(Math.max(1, parseInt(limit, 10) || 20), 1000);
@@ -40,7 +56,7 @@ const getProducts = async (req, res) => {
       const startsWithRegex = new RegExp('^' + escaped, 'i');
       const wordBoundaryRegex = new RegExp('\\b' + escaped, 'i');
       const flexPatterns = buildFlexibleSearchPatterns(cleanTerm);
-      const searchFields = ['name', 'category', 'subcategory', 'tags', 'sides.name', 'description'];
+      const searchFields = ['name', 'category', 'subcategory', 'mpn', 'brand', 'tags', 'sides.name', 'sides.subVariants.name', 'sides.subVariants.packs.label', 'sides.packs.label', 'packs.label', 'description'];
 
       const buildFieldConditions = (term) => {
         const safeEscaped = escapeRegex(term);
@@ -203,10 +219,18 @@ const createProduct = async (req, res) => {
     if (!validateProductUrls(payload)) {
       return res.status(400).json({ success: false, message: 'Invalid media URL provided' });
     }
+    if ('mpn' in payload) {
+      payload.mpn = asCleanString(payload.mpn, 120) || 'N/A';
+    }
+    if ('brand' in payload) {
+      payload.brand = asCleanString(payload.brand, 120) || 'ComponentsDukan Pro';
+    }
 
     // Apply safe defaults so admins can create products even with minimal/partial fields
     payload.name = asCleanString(payload.name, 200) || 'Untitled Product';
     payload.category = asCleanString(payload.category, 80) || 'General';
+    payload.mpn = asCleanString(payload.mpn, 120) || 'N/A';
+    payload.brand = asCleanString(payload.brand, 120) || 'ComponentsDukan Pro';
     payload.oldPrice =
       payload.oldPrice !== undefined && payload.oldPrice !== null && payload.oldPrice !== ''
         ? Math.max(0, Number(payload.oldPrice) || 0)
@@ -246,6 +270,12 @@ const updateProduct = async (req, res) => {
     const payload = pickFields(req.body, ALLOWED_PRODUCT_FIELDS);
     if (!validateProductUrls(payload)) {
       return res.status(400).json({ success: false, message: 'Invalid media URL provided' });
+    }
+    if ('mpn' in payload) {
+      payload.mpn = asCleanString(payload.mpn, 120) || 'N/A';
+    }
+    if ('brand' in payload) {
+      payload.brand = asCleanString(payload.brand, 120) || 'ComponentsDukan Pro';
     }
     const { createLowStockNotification } = require('./notificationController');
     const { markProductRestockedAlerts } = require('./stockNotificationController');
@@ -297,4 +327,130 @@ const getCategories = async (req, res) => {
   }
 };
 
-module.exports = { getProducts, getProduct, createProduct, updateProduct, deleteProduct, getCategories };
+const escapeHtmlAttr = (str = '') =>
+  String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
+/* ── GET /api/products/share/:id (Social Link Preview: 1st Image, 2nd Details, 3rd Link) ── */
+const shareProductPreview = async (req, res) => {
+  try {
+    const rawParam = asCleanString(req.params.id, 120).toLowerCase();
+    let product = null;
+
+    if (isValidObjectId(rawParam)) {
+      product = await Product.findById(rawParam).lean();
+    } else if (isValidProductSlug(rawParam)) {
+      product = await Product.findOne({ slug: rawParam }).lean();
+    }
+
+    const frontendBase = (process.env.FRONTEND_URL || 'https://componentsdukan.com').replace(/\/+$/, '');
+    const apiBase = `${req.protocol}://${req.get('host')}`;
+
+    if (!product) {
+      return res.redirect(302, `${frontendBase}/products`);
+    }
+
+    const variantQuery = typeof req.query.variant === 'string' ? req.query.variant.trim() : '';
+    const matchedSide = variantQuery && Array.isArray(product.sides)
+      ? product.sides.find((s) => String(s?.name || '').trim().toLowerCase() === variantQuery.toLowerCase())
+      : null;
+
+    const effectivePrice = Number(matchedSide?.price ?? product.price ?? 0);
+    const effectiveOldPrice = matchedSide?.oldPrice ?? product.oldPrice;
+    const rawImg = matchedSide?.images?.[0] || matchedSide?.image || product.image || '/images/componentsdukan-icon.png';
+
+    const resolveShareImage = (src) => {
+      const val = String(src || '').trim();
+      if (!val) return `${frontendBase}/images/componentsdukan-icon.png`;
+      if (/^https?:\/\//i.test(val)) return val;
+      if (val.startsWith('/uploads/') || val.startsWith('uploads/')) {
+        return `${apiBase}/${val.replace(/^\/+/, '')}`;
+      }
+      return `${frontendBase}/${val.replace(/^\/+/, '')}`;
+    };
+
+    const imageUrl = resolveShareImage(rawImg);
+    const productSlug = product.slug || generateProductSlug(product.name) || String(product._id);
+    const productUrl = variantQuery
+      ? `${frontendBase}/products/${encodeURIComponent(productSlug)}?variant=${encodeURIComponent(variantQuery)}`
+      : `${frontendBase}/products/${encodeURIComponent(productSlug)}`;
+
+    const brand = String(product.brand || 'ComponentsDukan Pro').trim() || 'ComponentsDukan Pro';
+    const mpn = String(product.mpn || 'N/A').trim() || 'N/A';
+    const stockText =
+      product.stock === 'Out of Stock' || Number(product.stockQty) <= 0
+        ? 'Out of Stock'
+        : `In Stock (${product.stockQty ?? 0} available)`;
+
+    const priceLine = effectiveOldPrice && Number(effectiveOldPrice) > effectivePrice
+      ? `Price: Rs.${effectivePrice.toLocaleString('en-IN')} (MRP Rs.${Number(effectiveOldPrice).toLocaleString('en-IN')})`
+      : `Price: Rs.${effectivePrice.toLocaleString('en-IN')}`;
+
+    const rawDescription = matchedSide?.description || product.description || '';
+    const descSnippet = String(rawDescription).replace(/\s+/g, ' ').trim().slice(0, 140);
+    const fullTitle = matchedSide
+      ? `${product.name} (${matchedSide.name}) - Rs.${effectivePrice.toLocaleString('en-IN')} | ComponentsDukan`
+      : `${product.name} - Rs.${effectivePrice.toLocaleString('en-IN')} | ComponentsDukan`;
+
+    const fullDetails = [
+      priceLine,
+      `Brand: ${brand} | Category: ${product.category || 'Components'} | MPN: ${mpn}`,
+      `Availability: ${stockText}`,
+      descSnippet,
+    ]
+      .filter(Boolean)
+      .join(' | ');
+
+    const ua = String(req.get('user-agent') || '');
+    const isSocialCrawler = /(WhatsApp|TelegramBot|facebookexternalhit|Facebot|Twitterbot|LinkedInBot|Discordbot|Slackbot|Pinterest|SkypeUriPreview|Applebot|Googlebot|bingbot)/i.test(ua);
+
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'self'; img-src * data: https:; style-src 'unsafe-inline'"
+    );
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+
+    return res.status(200).send(`<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <!-- 1. Product Image -->
+  <meta property="og:image" content="${escapeHtmlAttr(imageUrl)}" />
+  <meta property="og:image:secure_url" content="${escapeHtmlAttr(imageUrl)}" />
+  <meta property="og:image:alt" content="${escapeHtmlAttr(product.name)}" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content="${escapeHtmlAttr(imageUrl)}" />
+  <!-- 2. Product Details -->
+  <title>${escapeHtmlAttr(fullTitle)}</title>
+  <meta name="description" content="${escapeHtmlAttr(fullDetails)}" />
+  <meta property="og:type" content="product" />
+  <meta property="og:site_name" content="ComponentsDukan" />
+  <meta property="og:title" content="${escapeHtmlAttr(fullTitle)}" />
+  <meta property="og:description" content="${escapeHtmlAttr(fullDetails)}" />
+  <meta name="twitter:title" content="${escapeHtmlAttr(fullTitle)}" />
+  <meta name="twitter:description" content="${escapeHtmlAttr(fullDetails)}" />
+  <!-- 3. Product Link -->
+  <meta property="og:url" content="${escapeHtmlAttr(productUrl)}" />
+  <link rel="canonical" href="${escapeHtmlAttr(productUrl)}" />
+  ${isSocialCrawler ? '' : `<meta http-equiv="refresh" content="0;url=${escapeHtmlAttr(productUrl)}" />`}
+</head>
+<body style="font-family:Arial,sans-serif;background:#f8fafc;color:#0f172a;margin:0;padding:24px;display:flex;justify-content:center;">
+  <main style="max-width:520px;width:100%;background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:20px;">
+    <img src="${escapeHtmlAttr(imageUrl)}" alt="${escapeHtmlAttr(product.name)}" style="width:100%;max-height:300px;object-fit:contain;border-radius:12px;background:#fff;margin-bottom:16px;" />
+    <h1 style="font-size:18px;margin:0 0 8px;">${escapeHtmlAttr(product.name)}</h1>
+    <p style="font-size:14px;color:#334155;margin:0 0 12px;line-height:1.5;">${escapeHtmlAttr(fullDetails)}</p>
+    <a href="${escapeHtmlAttr(productUrl)}" style="display:inline-block;padding:10px 16px;background:#005274;color:#fff;text-decoration:none;border-radius:10px;font-weight:bold;font-size:14px;">View Product Link</a>
+  </main>
+</body>
+</html>`);
+  } catch (error) {
+    return sendServerError(res, error, 'Failed to build product share preview');
+  }
+};
+
+module.exports = { getProducts, getProduct, createProduct, updateProduct, deleteProduct, getCategories, shareProductPreview };

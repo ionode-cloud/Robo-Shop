@@ -157,7 +157,7 @@ export default function Cart() {
             {/* ── LEFT: Items List ── */}
             <div className="lg:col-span-8 bg-white rounded-xl shadow-sm border border-gray-200/70 overflow-hidden divide-y divide-gray-100">
               {items.map((item) => {
-                const itemId = item.id || item._id;
+                const itemId = item.cartKey || item.id || item._id;
                 const maxStock = item.stockQty !== undefined ? Number(item.stockQty) : 100;
                 return (
                   <div key={itemId} className="p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">

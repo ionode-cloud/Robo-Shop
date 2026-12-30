@@ -1,10 +1,21 @@
 import { createSlice } from '@reduxjs/toolkit';
 
 /* Normalise product → always give it a string `id` regardless of whether
-   it comes from MongoDB (_id) or was already shaped with `id`. */
+   it comes from MongoDB (_id) or was already shaped with `id`, plus a
+   unique `cartKey` per selected Side / Sub-Variant / Pack combination. */
+export function getCartItemKey(product) {
+  const id = String(product?._id || product?.id || '');
+  const side = String(product?.side || '').trim();
+  const subVariant = String(product?.subVariant || '').trim();
+  const pack = String(product?.pack || '').trim();
+  if (!side && !subVariant && !pack) return id;
+  return `${id}::${side}::${subVariant}::${pack}`;
+}
+
 function normalise(product) {
   const id = String(product._id || product.id || '');
-  return { ...product, id, _id: id };
+  const cartKey = getCartItemKey({ ...product, id });
+  return { ...product, id, _id: id, cartKey };
 }
 
 const cartSlice = createSlice({
@@ -22,10 +33,12 @@ const cartSlice = createSlice({
       const addQty = Number(action.payload.quantity) || 1;
       const maxStock = product.stockQty !== undefined ? Number(product.stockQty) : 9999;
 
-      const existing = state.items.find(item => item.id === product.id);
+      const existing = state.items.find(
+        item => (item.cartKey || getCartItemKey(item)) === product.cartKey
+      );
       if (existing) {
-        const newQty = existing.quantity + addQty;
-        existing.quantity = Math.min(maxStock, newQty);
+        existing.cartKey = product.cartKey;
+        existing.quantity = Math.min(maxStock, existing.quantity + addQty);
         existing.stockQty = maxStock;
       } else {
         state.items.push({ ...product, quantity: Math.min(maxStock, addQty), stockQty: maxStock });
@@ -33,17 +46,22 @@ const cartSlice = createSlice({
     },
 
     removeFromCart: (state, action) => {
-      const id = String(action.payload);
-      state.items = state.items.filter(item => item.id !== id);
+      const targetKey = String(action.payload || '');
+      state.items = state.items.filter(
+        item => (item.cartKey || getCartItemKey(item)) !== targetKey && item.id !== targetKey
+      );
     },
 
     updateQuantity: (state, action) => {
-      const id = String(action.payload.id);
+      const targetKey = String(action.payload.cartKey || action.payload.id || '');
       const { quantity } = action.payload;
-      const item = state.items.find(i => i.id === id);
+      const item = state.items.find(
+        i => (i.cartKey || getCartItemKey(i)) === targetKey || i.id === targetKey
+      );
       if (item) {
+        const lineKey = item.cartKey || getCartItemKey(item);
         if (quantity <= 0) {
-          state.items = state.items.filter(i => i.id !== id);
+          state.items = state.items.filter(i => (i.cartKey || getCartItemKey(i)) !== lineKey);
         } else {
           const maxStock = item.stockQty !== undefined ? Number(item.stockQty) : 9999;
           item.quantity = Math.min(maxStock, quantity);
@@ -58,8 +76,11 @@ const cartSlice = createSlice({
         const addQty = Number(rawProd.quantity) || 1;
         const maxStock = product.stockQty !== undefined ? Number(product.stockQty) : 9999;
 
-        const existing = state.items.find(item => item.id === product.id);
+        const existing = state.items.find(
+          item => (item.cartKey || getCartItemKey(item)) === product.cartKey
+        );
         if (existing) {
+          existing.cartKey = product.cartKey;
           existing.quantity = Math.min(maxStock, existing.quantity + addQty);
           existing.stockQty = maxStock;
         } else {

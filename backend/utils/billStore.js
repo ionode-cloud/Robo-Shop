@@ -1,6 +1,7 @@
 const fs = require('fs');
 const fsp = require('fs/promises');
 const path = require('path');
+const mongoose = require('mongoose');
 
 const BILL_FILE_PATH = path.join(__dirname, '..', 'bill.json');
 
@@ -191,7 +192,7 @@ const syncAllBillsFromDatabase = async (filePath = BILL_FILE_PATH) => {
       .populate('user', 'fullName email mobile')
       .sort({ createdAt: -1 })
       .lean(),
-    Payment.find({ order: { $ne: null } })
+    Payment.find({ order: mongoose.trusted({ $ne: null }) })
       .select('order paymentMethod razorpayOrderId razorpayPaymentId transactionTimestamp')
       .lean()
       .catch(() => []),

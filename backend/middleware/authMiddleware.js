@@ -62,7 +62,7 @@ const protect = async (req, res, next) => {
 
     req.user = user;
     req.authSource = source;
-    req.authScope = decoded.scope || (user.role === 'admin' ? 'admin' : 'user');
+    req.authScope = decoded.scope || (user.role === 'admin' || user.role === 'subadmin' ? 'admin' : 'user');
     next();
   } catch (error) {
     return res.status(401).json({ success: false, message: 'Not authorized — invalid token' });
@@ -86,7 +86,7 @@ const optionalProtect = async (req, res, next) => {
 
     req.user = user;
     req.authSource = source;
-    req.authScope = decoded.scope || (user.role === 'admin' ? 'admin' : 'user');
+    req.authScope = decoded.scope || (user.role === 'admin' || user.role === 'subadmin' ? 'admin' : 'user');
     return next();
   } catch {
     return next();

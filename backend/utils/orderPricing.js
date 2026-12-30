@@ -83,11 +83,35 @@ async function computeAuthoritativeOrderPricing({
     }
 
     let authoritativePrice = Number(prod.price);
+    let matchingSide = null;
+    let matchingSubVariant = null;
     if (item.side || item.variant) {
       const variantName = item.side || item.variant;
-      const matchingSide = (prod.sides || []).find((s) => s.name === variantName);
+      matchingSide = (prod.sides || []).find((s) => s.name === variantName);
       if (matchingSide && matchingSide.price !== undefined && matchingSide.price !== null) {
         authoritativePrice = Number(matchingSide.price);
+      }
+      if (item.subVariant && matchingSide && Array.isArray(matchingSide.subVariants)) {
+        const subName = String(item.subVariant).trim();
+        matchingSubVariant = matchingSide.subVariants.find((sv) => sv.name === subName) || null;
+        if (matchingSubVariant && matchingSubVariant.price !== undefined && matchingSubVariant.price !== null) {
+          authoritativePrice = Number(matchingSubVariant.price);
+        }
+      }
+    }
+    if (item.pack) {
+      const packVal = String(item.pack).trim();
+      const packPool =
+        matchingSubVariant && Array.isArray(matchingSubVariant.packs) && matchingSubVariant.packs.length > 0
+          ? matchingSubVariant.packs
+          : matchingSide && Array.isArray(matchingSide.packs) && matchingSide.packs.length > 0
+            ? matchingSide.packs
+            : (prod.packs || []);
+      const matchingPack = packPool.find(
+        (p) => p.label === packVal || String(p.packQty) === packVal
+      );
+      if (matchingPack && matchingPack.price !== undefined && matchingPack.price !== null) {
+        authoritativePrice = Number(matchingPack.price);
       }
     }
 

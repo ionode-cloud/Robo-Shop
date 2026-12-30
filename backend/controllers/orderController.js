@@ -293,9 +293,10 @@ const getOrder = async (req, res) => {
 
     if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
 
-    // Only admin or owner can see it
+    // Only admin/subadmin or owner can see it
     const orderUserId = order.user?._id ? order.user._id.toString() : (order.user ? order.user.toString() : null);
-    if (!orderUserId || (orderUserId !== req.user._id.toString() && req.user.role !== 'admin')) {
+    const isAdminOrSubAdmin = req.user.role === 'admin' || (req.user.role === 'subadmin' && (req.user.allowedTabs?.includes('orders') || req.user.allowedTabs?.includes('revenue')));
+    if (!orderUserId || (orderUserId !== req.user._id.toString() && !isAdminOrSubAdmin)) {
       return res.status(403).json({ success: false, message: 'Not authorized to view this order' });
     }
 
@@ -333,7 +334,7 @@ const updateOrderStatus = async (req, res) => {
       }
     } else if (orderStatus === 'Cancelled') {
       order.cancelledDate = new Date();
-      order.cancelledBy = req.user?.role === 'admin' ? 'Admin' : 'Customer';
+      order.cancelledBy = req.user?.role === 'admin' || req.user?.role === 'subadmin' ? 'Admin' : 'Customer';
       if (cancellationReason || notes) {
         order.cancellationReason = cancellationReason || notes;
       }

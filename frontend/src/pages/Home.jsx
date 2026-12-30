@@ -18,7 +18,7 @@ import api, { getMediaUrl } from '../lib/api';
 import { getProductPath } from '../utils/productUrl';
 import { getEffectiveProductDisplay } from '../utils/searchMatch';
 import { getSocket } from '../lib/socket';
-import { getRecentlyViewed } from '../lib/recentlyViewed';
+import { getRecentlyViewed, syncRecentlyViewed } from '../lib/recentlyViewed';
 
 /* ── Static Fallback Hero Slides ── */
 const heroSlides = [
@@ -245,6 +245,9 @@ export default function Home() {
       setTrendingProducts(allProds.slice(0, 30));
 
       setRecentlyViewed(getRecentlyViewed());
+      syncRecentlyViewed().then((fresh) => {
+        if (Array.isArray(fresh)) setRecentlyViewed(fresh);
+      });
 
       const dbHomeData = contentRes?.data?.data || {};
       if (dbHomeData.heroTag) setHeroTag(dbHomeData.heroTag);
@@ -283,15 +286,26 @@ export default function Home() {
   useEffect(() => {
     loadHomeData();
     const socket = getSocket();
+    const handleProductsUpdate = (payload) => {
+      loadHomeData();
+      syncRecentlyViewed(true).then((fresh) => {
+        if (Array.isArray(fresh)) setRecentlyViewed(fresh);
+      });
+      if (payload?.action === 'delete' && payload?.productId) {
+        setRecentlyViewed((prev) => prev.filter((p) => String(p._id || p.id) !== String(payload.productId)));
+      }
+    };
     const handleUpdate = () => loadHomeData();
-    socket.on('products_update', handleUpdate);
+    const handleRecentlyViewed = () => setRecentlyViewed(getRecentlyViewed());
+    socket.on('products_update', handleProductsUpdate);
     socket.on('categories_update', handleUpdate);
     socket.on('site_content_update', handleUpdate);
-    window.addEventListener('recentlyViewedUpdated', () => setRecentlyViewed(getRecentlyViewed()));
+    window.addEventListener('recentlyViewedUpdated', handleRecentlyViewed);
     return () => {
-      socket.off('products_update', handleUpdate);
+      socket.off('products_update', handleProductsUpdate);
       socket.off('categories_update', handleUpdate);
       socket.off('site_content_update', handleUpdate);
+      window.removeEventListener('recentlyViewedUpdated', handleRecentlyViewed);
     };
   }, []);
 

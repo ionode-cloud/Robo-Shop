@@ -8,6 +8,9 @@ import {
 import api, { getMediaUrl } from '../../lib/api';
 import { getSocket } from '../../lib/socket';
 import AdminHeader from '../../components/admin/AdminHeader';
+import AdminPagination from '../../components/admin/AdminPagination';
+import AdminExcelExport from '../../components/admin/AdminExcelExport';
+import { downloadExcelWorkbook, formatExcelDateTime } from '../../utils/excelExport';
 import RoboLoader from '../../components/ui/RoboLoader';
 import { matchesFlexibleSearch } from '../../utils/searchMatch';
 
@@ -21,6 +24,8 @@ export default function AdminRestock() {
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
   const [sortBy, setSortBy] = useState('stock_asc'); // 'stock_asc' | 'stock_desc' | 'price_asc' | 'price_desc' | 'name_asc'
+  const [currentPage, setCurrentPage] = useState(1);
+  const [itemsPerPage, setItemsPerPage] = useState(25);
 
   // Draft edits tracking: { [productId]: { stockQty, price, oldPrice, discount, isDirty, saving, success } }
   const [edits, setEdits] = useState({});
@@ -191,7 +196,16 @@ export default function AdminRestock() {
 
       const res = await api.put(`/products/${product._id}`, payload);
 
-      if (res.data.success) {
+      if (res.data?.pendingApproval) {
+        setEdits(prev => ({
+          ...prev,
+          [product._id]: { ...prev[product._id], saving: false }
+        }));
+        showToast(res.data.message || 'Update submitted for Admin approval.');
+        return;
+      }
+
+      if (res.data.success && res.data.product) {
         const updatedProduct = res.data.product;
 
         // Update main product list
@@ -308,12 +322,21 @@ export default function AdminRestock() {
   }, [products, edits, activeTab, categoryFilter, search, sortBy]);
 
   // Select all visible logic
-  const isAllSelected = filteredProducts.length > 0 && filteredProducts.every(p => selectedIds.includes(p._id));
+  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / itemsPerPage));
+  const safePage = Math.min(currentPage, totalPages);
+  const pagedProducts = filteredProducts.slice((safePage - 1) * itemsPerPage, safePage * itemsPerPage);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [activeTab, categoryFilter, search, sortBy]);
+
+  const isAllSelected = pagedProducts.length > 0 && pagedProducts.every(p => selectedIds.includes(p._id));
   const toggleSelectAll = () => {
     if (isAllSelected) {
-      setSelectedIds([]);
+      const pageIds = new Set(pagedProducts.map(p => p._id));
+      setSelectedIds(prev => prev.filter(id => !pageIds.has(id)));
     } else {
-      setSelectedIds(filteredProducts.map(p => p._id));
+      setSelectedIds(prev => Array.from(new Set([...prev, ...pagedProducts.map(p => p._id)])));
     }
   };
 
@@ -323,8 +346,64 @@ export default function AdminRestock() {
 
   const hasDirtyItems = Object.values(edits).some(e => e?.isDirty);
 
+  const handleExportRestockExcel = ({ filteredRecords, dateTag }) => {
+    const rows = filteredRecords.map((p, idx) => {
+      const edit = edits[p._id] || {};
+      const qty = Number(edit.stockQty ?? p.stockQty ?? 0);
+      const price = Number(edit.price ?? p.price ?? 0);
+      const mrp = Number(edit.oldPrice ?? p.oldPrice ?? price);
+      const discount = Number(edit.discount ?? p.discount ?? 0);
+      const status = qty === 0 ? 'Out of Stock' : qty < 10 ? 'Low Stock' : 'In Stock';
+      const variantSummary = (edit.sides || p.sides || [])
+        .map(s => `${s.name}: ₹${s.price} (${s.stockQty ?? 0} qty)`)
+        .join(' | ');
+
+      return [
+        idx + 1,
+        p.name || '',
+        p.category || '',
+        p.subcategory || '',
+        status,
+        qty,
+        price,
+        mrp,
+        discount,
+        Math.round(qty * price * 100) / 100,
+        variantSummary,
+        formatExcelDateTime(p.createdAt),
+        formatExcelDateTime(p.updatedAt),
+      ];
+    });
+
+    downloadExcelWorkbook({
+      filename: `restock_${activeTab}_${dateTag}.xlsx`,
+      sheets: [
+        {
+          name: 'Restock Inventory',
+          columns: [
+            { label: '#' },
+            { label: 'Product Name' },
+            { label: 'Category' },
+            { label: 'Subcategory' },
+            { label: 'Stock Status' },
+            { label: 'Stock Qty' },
+            { label: 'Selling Price (INR)' },
+            { label: 'MRP (INR)' },
+            { label: 'Discount (%)' },
+            { label: 'Stock Valuation (INR)' },
+            { label: 'Variants Stock Summary' },
+            { label: 'Created Date' },
+            { label: 'Updated Date' },
+          ],
+          rows,
+        },
+      ],
+    });
+    showToast(`Exported ${filteredRecords.length} restock items to Excel`);
+  };
+
   return (
-    <div className="min-h-screen bg-gray-50/60 pb-20">
+    <div className="min-h-screen bg-gray-50/60 flex flex-col w-full">
       <AdminHeader title="Restock & Inventory Management" />
 
       {/* Toast Alert */}
@@ -348,7 +427,7 @@ export default function AdminRestock() {
         )}
       </AnimatePresence>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+      <div className="w-full flex-1 flex flex-col px-4 sm:px-6 py-6 space-y-6">
 
         {/* ── Page Header Title & Subtitle ── */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -364,7 +443,16 @@ export default function AdminRestock() {
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <AdminExcelExport
+              records={filteredProducts}
+              dateFieldOptions={[
+                { key: 'updated', label: 'Updated Date', getDate: p => p.updatedAt || p.createdAt },
+                { key: 'created', label: 'Created Date', getDate: p => p.createdAt },
+              ]}
+              onExport={handleExportRestockExcel}
+              itemLabel="products"
+            />
             <button
               onClick={fetchInitialData}
               className="flex items-center gap-2 px-4 py-2.5 bg-white border border-gray-200 text-gray-700 hover:text-primary-600 hover:border-primary-200 text-xs font-bold rounded-xl shadow-sm transition-all"
@@ -633,14 +721,14 @@ export default function AdminRestock() {
         </div>
 
         {/* ── Products Restock & Pricing Table ── */}
-        <div className="bg-white rounded-2xl border border-gray-200/80 shadow-sm overflow-hidden">
+        <div className="bg-white rounded-2xl border border-gray-200/80 shadow-sm overflow-hidden flex-1 flex flex-col w-full">
 
           {loading ? (
-            <div className="p-12 flex items-center justify-center">
+            <div className="p-12 flex-1 flex items-center justify-center">
               <RoboLoader size="lg" label="Loading catalog inventory..." />
             </div>
           ) : filteredProducts.length === 0 ? (
-            <div className="p-16 text-center space-y-3">
+            <div className="p-16 flex-1 flex flex-col items-center justify-center text-center space-y-3">
               <div className="w-14 h-14 bg-gray-100 rounded-2xl flex items-center justify-center text-gray-400 mx-auto">
                 <FiBox className="text-2xl" />
               </div>
@@ -648,7 +736,8 @@ export default function AdminRestock() {
               <p className="text-xs text-gray-400">Try switching tabs or clearing your search filter.</p>
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <>
+            <div className="overflow-x-auto flex-1">
               <table className="w-full text-left border-collapse min-w-[900px]">
                 <thead>
                   <tr className="bg-gray-50/80 border-b border-gray-200/80 text-[11px] font-black uppercase tracking-wider text-gray-500">
@@ -668,7 +757,7 @@ export default function AdminRestock() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100 text-xs font-semibold">
-                  {filteredProducts.map(product => {
+                  {pagedProducts.map(product => {
                     const edit = edits[product._id] || {
                       stockQty: product.stockQty || 0,
                       price: product.price || 0,
@@ -895,6 +984,16 @@ export default function AdminRestock() {
                 </tbody>
               </table>
             </div>
+
+            <AdminPagination
+              currentPage={safePage}
+              totalItems={filteredProducts.length}
+              itemsPerPage={itemsPerPage}
+              onPageChange={setCurrentPage}
+              onItemsPerPageChange={setItemsPerPage}
+              itemLabel="products"
+            />
+            </>
           )}
 
         </div>

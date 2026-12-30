@@ -22,6 +22,16 @@ const productSchema = new mongoose.Schema(
       type: String,
       default: '',
     },
+    mpn: {
+      type: String,
+      trim: true,
+      default: 'N/A',
+    },
+    brand: {
+      type: String,
+      trim: true,
+      default: 'ComponentsDukan Pro',
+    },
     price: {
       type: Number,
       required: [true, 'Price is required'],
@@ -102,12 +112,71 @@ const productSchema = new mongoose.Schema(
         price: { type: Number, required: true },
         oldPrice: { type: Number, default: null },
         stockQty: { type: Number, default: 50 },
-        image: { type: String, default: '' }
+        image: { type: String, default: '' },
+        images: { type: [String], default: [] },
+        description: { type: String, default: '' },
+        features: { type: [String], default: [] },
+        specs: {
+          type: Map,
+          of: String,
+          default: {},
+        },
+        packLabel: { type: String, default: 'Pack size' },
+        packs: [
+          {
+            label: { type: String, required: true, trim: true },
+            packQty: { type: Number, required: true, min: 1 },
+            price: { type: Number, required: true, min: 0 },
+            oldPrice: { type: Number, default: null },
+            stockQty: { type: Number, default: 50, min: 0 },
+          },
+        ],
+        subVariantLabel: { type: String, default: 'Select Option' },
+        subVariants: [
+          {
+            name: { type: String, required: true, trim: true },
+            price: { type: Number, required: true, min: 0 },
+            oldPrice: { type: Number, default: null },
+            stockQty: { type: Number, default: 50, min: 0 },
+            image: { type: String, default: '' },
+            images: { type: [String], default: [] },
+            description: { type: String, default: '' },
+            features: { type: [String], default: [] },
+            specs: {
+              type: Map,
+              of: String,
+              default: {},
+            },
+            packLabel: { type: String, default: 'Pack size' },
+            packs: [
+              {
+                label: { type: String, required: true, trim: true },
+                packQty: { type: Number, required: true, min: 1 },
+                price: { type: Number, required: true, min: 0 },
+                oldPrice: { type: Number, default: null },
+                stockQty: { type: Number, default: 50, min: 0 },
+              },
+            ],
+          },
+        ],
       }
     ],
     sideLabel: {
       type: String,
       default: 'Select Side / Size Option',
+    },
+    packs: [
+      {
+        label: { type: String, required: true },
+        packQty: { type: Number, required: true, min: 1 },
+        price: { type: Number, required: true },
+        oldPrice: { type: Number, default: null },
+        stockQty: { type: Number, default: 50 },
+      }
+    ],
+    packLabel: {
+      type: String,
+      default: 'Pack size',
     },
     tags: {
       type: [String],

@@ -153,10 +153,48 @@ const AUTH_NO_REFRESH_PATHS = [
   '/auth/mfa/verify-login',
 ];
 
+const showPendingApprovalToast = (message) => {
+  if (typeof document === 'undefined') return;
+  const text = String(message || 'Modification submitted to Admin for permission.');
+  window.dispatchEvent(new CustomEvent('subadminPendingApproval', { detail: { message: text } }));
+
+  const existing = document.getElementById('subadmin-approval-toast');
+  if (existing) existing.remove();
+
+  const el = document.createElement('div');
+  el.id = 'subadmin-approval-toast';
+  el.setAttribute('role', 'status');
+  el.style.cssText = [
+    'position:fixed',
+    'bottom:24px',
+    'right:24px',
+    'z-index:99999',
+    'max-width:420px',
+    'background:#0E1A30',
+    'color:#ffffff',
+    'padding:14px 18px',
+    'border-radius:14px',
+    'border-left:4px solid #F86506',
+    'box-shadow:0 16px 40px rgba(14,26,48,0.28)',
+    'font-family:system-ui,-apple-system,sans-serif',
+    'font-size:13px',
+    'line-height:1.45',
+    'font-weight:600',
+  ].join(';');
+  el.textContent = text;
+  document.body.appendChild(el);
+  setTimeout(() => {
+    if (el.parentNode) el.remove();
+  }, 5000);
+};
+
 api.interceptors.response.use(
   (response) => {
     if (response?.data?.csrfToken) {
       setCsrfToken(response.data.csrfToken);
+    }
+    if (response?.data?.pendingApproval) {
+      showPendingApprovalToast(response.data.message);
     }
     return response;
   },

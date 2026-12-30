@@ -55,13 +55,13 @@ export default function AdminDeliverySettings() {
   const f = (k, v) => setSettings(prev => ({ ...prev, [k]: v }));
 
   return (
-    <div className="min-h-screen bg-gray-50/50">
+    <div className="min-h-screen bg-gray-50/50 flex flex-col w-full">
       <AdminHeader title="Delivery Settings" />
-      <div className="p-6 max-w-2xl">
+      <div className="p-4 sm:p-6 w-full flex-1 flex flex-col">
         <motion.div
           initial={{ opacity: 0, y: 15 }}
           animate={{ opacity: 1, y: 0 }}
-          className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden"
+          className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden flex-1 flex flex-col w-full"
         >
           <div className="px-6 py-4 border-b border-gray-100 flex items-center gap-2">
             <FiSettings className="text-primary-600 text-lg" />

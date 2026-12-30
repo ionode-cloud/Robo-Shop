@@ -1,11 +1,12 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   FiShoppingCart, FiHeart, FiShare2, FiCheck,
   FiMinus, FiPlus, FiTruck, FiShield, FiRefreshCw,
-  FiChevronRight, FiChevronLeft, FiMail, FiZoomIn, FiMapPin, FiClock, FiHelpCircle, FiThumbsUp, FiBell
+  FiChevronRight, FiChevronLeft, FiChevronDown, FiMail, FiZoomIn, FiMapPin, FiClock, FiHelpCircle, FiThumbsUp, FiBell,
+  FiX, FiCopy, FiExternalLink
 } from 'react-icons/fi';
 import { addToCart, openDrawer } from '../store/cartSlice';
 import { toggleWishlist, selectIsWishlisted } from '../store/wishlistSlice';
@@ -13,7 +14,8 @@ import ProductCard from '../components/ui/ProductCard';
 import ProductSlider from '../components/ui/ProductSlider';
 import RoboLoader from '../components/ui/RoboLoader';
 import api, { getMediaUrl, handleMediaError } from '../lib/api';
-import { addRecentlyViewed, getRecentlyViewed } from '../lib/recentlyViewed';
+import { getSocket } from '../lib/socket';
+import { addRecentlyViewed, getRecentlyViewed, removeRecentlyViewed, syncRecentlyViewed } from '../lib/recentlyViewed';
 import { useRestockSubscription } from '../lib/restockNotifications';
 import { getProductPath } from '../utils/productUrl';
 import { matchesFlexibleSearch } from '../utils/searchMatch';
@@ -34,6 +36,8 @@ export default function ProductDetail() {
   // Gallery & Hover Zoom states
   const [activeMediaIndex, setActiveMediaIndex] = useState(0);
   const [zoomed, setZoomed] = useState(false);
+  const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [sharingViaApp, setSharingViaApp] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
   const [mousePos, setMousePos] = useState({ x: 50, y: 50 });
 
@@ -44,10 +48,24 @@ export default function ProductDetail() {
     setMousePos({ x, y });
   };
 
-  // Quantity & Validation & Side selection
+  // Quantity & Validation & Side/Sub-Variant/Pack selection
   const [quantity, setQuantity] = useState(1);
   const [selectedSideIndex, setSelectedSideIndex] = useState(0);
+  const [selectedSubVariantIndex, setSelectedSubVariantIndex] = useState(0);
+  const [selectedPackIndex, setSelectedPackIndex] = useState(0);
+  const [openDropdown, setOpenDropdown] = useState(null);
+  const dropdownGroupRef = useRef(null);
   const [qtyError, setQtyError] = useState('');
+
+  useEffect(() => {
+    const handleOutsideClick = (event) => {
+      if (dropdownGroupRef.current && !dropdownGroupRef.current.contains(event.target)) {
+        setOpenDropdown(null);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, []);
   const [addedToCart, setAddedToCart] = useState(false);
 
   // Tabs
@@ -65,9 +83,24 @@ export default function ProductDetail() {
   const [votedReviews, setVotedReviews] = useState({});
 
   const hookActiveSide = product?.sides?.length > 0 ? product.sides[selectedSideIndex] : null;
-  const hookMaxStock = hookActiveSide && hookActiveSide.stockQty !== undefined
-    ? Number(hookActiveSide.stockQty)
-    : (product?.stockQty !== undefined ? Number(product.stockQty) : (product?.stock === 'Out of Stock' ? 0 : 9999));
+  const hookActiveSubVariants = Array.isArray(hookActiveSide?.subVariants) ? hookActiveSide.subVariants : [];
+  const hookActiveSubVariant = hookActiveSubVariants.length > 0
+    ? (hookActiveSubVariants[selectedSubVariantIndex] || hookActiveSubVariants[0])
+    : null;
+  const hookActivePacks =
+    hookActiveSubVariant && Array.isArray(hookActiveSubVariant.packs) && hookActiveSubVariant.packs.length > 0
+      ? hookActiveSubVariant.packs
+      : hookActiveSide && Array.isArray(hookActiveSide.packs) && hookActiveSide.packs.length > 0
+        ? hookActiveSide.packs
+        : (product?.packs || []);
+  const hookActivePack = hookActivePacks.length > 0 ? (hookActivePacks[selectedPackIndex] || hookActivePacks[0]) : null;
+  const hookMaxStock = hookActivePack && hookActivePack.stockQty !== undefined
+    ? Number(hookActivePack.stockQty)
+    : hookActiveSubVariant && hookActiveSubVariant.stockQty !== undefined
+      ? Number(hookActiveSubVariant.stockQty)
+      : hookActiveSide && hookActiveSide.stockQty !== undefined
+        ? Number(hookActiveSide.stockQty)
+        : (product?.stockQty !== undefined ? Number(product.stockQty) : (product?.stock === 'Out of Stock' ? 0 : 9999));
   const hookOutOfStock = Boolean(product && (product.stock === 'Out of Stock' || hookMaxStock <= 0));
   const { subscribed: isNotifySubscribed, submitting: notifySubmitting, requestNotify } = useRestockSubscription(
     product?._id || product?.id || '',
@@ -88,6 +121,9 @@ export default function ProductDetail() {
           const prod = data.product;
           setProduct(prod);
           setSelectedSideIndex(0);
+          setSelectedSubVariantIndex(0);
+          setSelectedPackIndex(0);
+          setOpenDropdown(null);
           setActiveMediaIndex(0);
 
           if (prod.slug && id !== prod.slug) {
@@ -95,9 +131,19 @@ export default function ProductDetail() {
             navigate(`${getProductPath(prod)}${variantSuffix}`, { replace: true });
           }
 
-          // Track in recently viewed
-          addRecentlyViewed(prod);
-          setRecentlyViewed(getRecentlyViewed().filter(p => String(p._id || p.id) !== String(prod._id || prod.id)));
+          // Track in recently viewed (remove if product was deleted/deactivated)
+          if (prod.isActive === false) {
+            removeRecentlyViewed(prod._id || prod.id);
+          } else {
+            addRecentlyViewed(prod);
+          }
+          const currentId = String(prod._id || prod.id);
+          setRecentlyViewed(getRecentlyViewed().filter(p => String(p._id || p.id) !== currentId));
+          syncRecentlyViewed().then((fresh) => {
+            if (Array.isArray(fresh)) {
+              setRecentlyViewed(fresh.filter(p => String(p._id || p.id) !== currentId));
+            }
+          });
 
           // Fetch Related & Frequently bought
           try {
@@ -119,10 +165,37 @@ export default function ProductDetail() {
   }, [id, navigate, requestedVariant]);
 
   useEffect(() => {
+    const socket = getSocket();
+    const handleProductsUpdate = (payload) => {
+      const currentId = String(product?._id || product?.id || '');
+      if (payload?.action === 'delete' && payload?.productId) {
+        const updated = removeRecentlyViewed(payload.productId);
+        setRecentlyViewed(updated.filter((p) => String(p._id || p.id) !== currentId));
+        return;
+      }
+      syncRecentlyViewed(true).then((fresh) => {
+        if (Array.isArray(fresh)) {
+          setRecentlyViewed(fresh.filter((p) => String(p._id || p.id) !== currentId));
+        }
+      });
+    };
+    socket.on('products_update', handleProductsUpdate);
+    return () => {
+      socket.off('products_update', handleProductsUpdate);
+    };
+  }, [product?._id, product?.id]);
+
+  useEffect(() => {
     if (!product) return;
 
     const sides = Array.isArray(product.sides) ? product.sides : [];
-    const sideImages = sides.map((s) => s?.image).filter(Boolean);
+    const sideImages = sides.flatMap((s) => [
+      s?.image,
+      ...(Array.isArray(s?.images) ? s.images : []),
+      ...(Array.isArray(s?.subVariants)
+        ? s.subVariants.flatMap((sv) => [sv?.image, ...(Array.isArray(sv?.images) ? sv.images : [])])
+        : []),
+    ]).filter(Boolean);
     const mergedRaw = [product.image, ...(product.gallery || []), ...sideImages].filter(Boolean);
     const nonPlaceholder = mergedRaw.filter((u) => u !== '/favicon.svg');
     const galleryList = Array.from(
@@ -142,7 +215,7 @@ export default function ProductDetail() {
     }
 
     setSelectedSideIndex(targetIdx);
-    const sideImg = sides[targetIdx]?.image;
+    const sideImg = sides[targetIdx]?.images?.[0] || sides[targetIdx]?.image;
     if (sideImg) {
       const foundImgIdx = galleryList.indexOf(getMediaUrl(sideImg));
       if (foundImgIdx !== -1) {
@@ -152,6 +225,91 @@ export default function ProductDetail() {
     }
     setActiveMediaIndex(0);
   }, [product, requestedVariant]);
+
+  // Keep dynamic Open Graph & Twitter preview tags synced for shared links (1st Image -> Details -> Link)
+  useEffect(() => {
+    if (!product) return undefined;
+
+    const sides = Array.isArray(product.sides) ? product.sides : [];
+    const currentSide = sides.length > 0 ? (sides[selectedSideIndex] || sides[0]) : null;
+    const subVariants = Array.isArray(currentSide?.subVariants) ? currentSide.subVariants : [];
+    const currentSub = subVariants.length > 0 ? (subVariants[selectedSubVariantIndex] || subVariants[0]) : null;
+    const packs =
+      currentSub && Array.isArray(currentSub.packs) && currentSub.packs.length > 0
+        ? currentSub.packs
+        : currentSide && Array.isArray(currentSide.packs) && currentSide.packs.length > 0
+          ? currentSide.packs
+          : (product.packs || []);
+    const currentPack = packs.length > 0 ? (packs[selectedPackIndex] || packs[0]) : null;
+
+    const metaPrice = currentPack
+      ? Number(currentPack.price)
+      : currentSub
+        ? Number(currentSub.price)
+        : currentSide
+          ? Number(currentSide.price)
+          : Number(product.price || 0);
+    const metaOldPrice = currentPack
+      ? (currentPack.oldPrice ? Number(currentPack.oldPrice) : null)
+      : currentSub
+        ? (currentSub.oldPrice ? Number(currentSub.oldPrice) : null)
+        : currentSide
+          ? (currentSide.oldPrice ? Number(currentSide.oldPrice) : null)
+          : (product.oldPrice ? Number(product.oldPrice) : null);
+
+    const rawImg =
+      currentSub?.images?.[0] ||
+      currentSub?.image ||
+      currentSide?.images?.[0] ||
+      currentSide?.image ||
+      product.image ||
+      '/images/componentsdukan-icon.png';
+    const resolvedImg = getMediaUrl(rawImg);
+    const absImg = /^https?:\/\//i.test(resolvedImg)
+      ? resolvedImg
+      : `${window.location.origin}${resolvedImg.startsWith('/') ? '' : '/'}${resolvedImg}`;
+
+    const canonicalUrl = `${window.location.origin}${getProductPath(product)}`;
+    const priceLabel = metaOldPrice && metaOldPrice > metaPrice
+      ? `₹${metaPrice.toLocaleString('en-IN')} (MRP ₹${metaOldPrice.toLocaleString('en-IN')})`
+      : `₹${metaPrice.toLocaleString('en-IN')}`;
+    const metaTitle = `${product.name} - ${priceLabel} | ComponentsDukan`;
+    const metaDesc = [
+      `Price: ${priceLabel}`,
+      `Brand: ${product.brand?.trim() || 'ComponentsDukan Pro'}`,
+      `Category: ${product.category || 'Components'}`,
+      `MPN: ${product.mpn?.trim() || 'N/A'}`,
+      String(currentSub?.description || currentSide?.description || product.description || '').replace(/\s+/g, ' ').trim().slice(0, 140),
+    ].filter(Boolean).join(' | ');
+
+    const prevTitle = document.title;
+    document.title = metaTitle;
+
+    const setMetaTag = (attrName, attrValue, content) => {
+      let tag = document.head.querySelector(`meta[${attrName}="${attrValue}"]`);
+      if (!tag) {
+        tag = document.createElement('meta');
+        tag.setAttribute(attrName, attrValue);
+        document.head.appendChild(tag);
+      }
+      tag.setAttribute('content', content);
+    };
+
+    setMetaTag('property', 'og:type', 'product');
+    setMetaTag('property', 'og:image', absImg);
+    setMetaTag('property', 'og:image:alt', product.name);
+    setMetaTag('property', 'og:title', metaTitle);
+    setMetaTag('property', 'og:description', metaDesc);
+    setMetaTag('property', 'og:url', canonicalUrl);
+    setMetaTag('name', 'twitter:card', 'summary_large_image');
+    setMetaTag('name', 'twitter:image', absImg);
+    setMetaTag('name', 'twitter:title', metaTitle);
+    setMetaTag('name', 'twitter:description', metaDesc);
+
+    return () => {
+      document.title = prevTitle || 'ComponentsDukan';
+    };
+  }, [product, selectedSideIndex, selectedSubVariantIndex, selectedPackIndex]);
 
   const handleCheckDelivery = async () => {
     if (!pincode || pincode.length !== 6) {
@@ -203,7 +361,15 @@ export default function ProductDetail() {
     );
   }
 
-  const sideImages = (product.sides || []).map((s) => s?.image).filter(Boolean);
+  const sideImages = (product.sides || [])
+    .flatMap((s) => [
+      s?.image,
+      ...(Array.isArray(s?.images) ? s.images : []),
+      ...(Array.isArray(s?.subVariants)
+        ? s.subVariants.flatMap((sv) => [sv?.image, ...(Array.isArray(sv?.images) ? sv.images : [])])
+        : []),
+    ])
+    .filter(Boolean);
   const mergedGallery = [product.image, ...(product.gallery || []), ...sideImages].filter(Boolean);
   const nonPlaceholderImages = mergedGallery.filter((u) => u !== '/favicon.svg');
   const rawImages = Array.from(
@@ -212,14 +378,64 @@ export default function ProductDetail() {
   const images = rawImages.length > 0 ? rawImages : ['/favicon.svg'];
 
   const activeSide = product.sides && product.sides.length > 0 ? product.sides[selectedSideIndex] : null;
+  const activeSubVariants = Array.isArray(activeSide?.subVariants) ? activeSide.subVariants : [];
+  const activeSubVariant = activeSubVariants.length > 0
+    ? (activeSubVariants[selectedSubVariantIndex] || activeSubVariants[0])
+    : null;
+  const activePacks =
+    activeSubVariant && Array.isArray(activeSubVariant.packs) && activeSubVariant.packs.length > 0
+      ? activeSubVariant.packs
+      : activeSide && Array.isArray(activeSide.packs) && activeSide.packs.length > 0
+        ? activeSide.packs
+        : (product.packs || []);
+  const activePack = activePacks.length > 0 ? (activePacks[selectedPackIndex] || activePacks[0]) : null;
+  const activePackSectionLabel =
+    (activeSubVariant && Array.isArray(activeSubVariant.packs) && activeSubVariant.packs.length > 0
+      ? activeSubVariant.packLabel
+      : activeSide && Array.isArray(activeSide.packs) && activeSide.packs.length > 0
+        ? activeSide.packLabel
+        : product.packLabel) || 'Pack size';
+  const activePackLabel = activePack ? (activePack.label || `Pack of ${activePack.packQty}`) : '';
 
-  const maxStock = activeSide && activeSide.stockQty !== undefined
-    ? Number(activeSide.stockQty)
-    : (product.stockQty !== undefined ? Number(product.stockQty) : (product.stock === 'Out of Stock' ? 0 : 9999));
+  const maxStock = activePack && activePack.stockQty !== undefined
+    ? Number(activePack.stockQty)
+    : activeSubVariant && activeSubVariant.stockQty !== undefined
+      ? Number(activeSubVariant.stockQty)
+      : activeSide && activeSide.stockQty !== undefined
+        ? Number(activeSide.stockQty)
+        : (product.stockQty !== undefined ? Number(product.stockQty) : (product.stock === 'Out of Stock' ? 0 : 9999));
   const isOutOfStock = product.stock === 'Out of Stock' || maxStock <= 0;
 
-  const displayPrice = activeSide ? Number(activeSide.price) : Number(product.price);
-  const displayOldPrice = activeSide ? (activeSide.oldPrice ? Number(activeSide.oldPrice) : null) : (product.oldPrice ? Number(product.oldPrice) : null);
+  const displayPrice = activePack
+    ? Number(activePack.price)
+    : activeSubVariant
+      ? Number(activeSubVariant.price)
+      : activeSide
+        ? Number(activeSide.price)
+        : Number(product.price);
+  const displayOldPrice = activePack
+    ? (activePack.oldPrice ? Number(activePack.oldPrice) : null)
+    : activeSubVariant
+      ? (activeSubVariant.oldPrice ? Number(activeSubVariant.oldPrice) : null)
+      : activeSide
+        ? (activeSide.oldPrice ? Number(activeSide.oldPrice) : null)
+        : (product.oldPrice ? Number(product.oldPrice) : null);
+
+  const displayDescription = activeSubVariant?.description && String(activeSubVariant.description).trim()
+    ? activeSubVariant.description
+    : activeSide?.description && String(activeSide.description).trim()
+      ? activeSide.description
+      : product.description;
+  const displaySpecs = activeSubVariant?.specs && Object.keys(activeSubVariant.specs).length > 0
+    ? activeSubVariant.specs
+    : activeSide?.specs && Object.keys(activeSide.specs).length > 0
+      ? activeSide.specs
+      : product.specs;
+  const displayFeatures = Array.isArray(activeSubVariant?.features) && activeSubVariant.features.length > 0
+    ? activeSubVariant.features
+    : Array.isArray(activeSide?.features) && activeSide.features.length > 0
+      ? activeSide.features
+      : product.features;
 
 
   const addProductToCart = (shouldOpenDrawer = true) => {
@@ -234,11 +450,22 @@ export default function ProductDetail() {
     }
     setQtyError('');
     setQuantity(finalQty);
+    const variantTags = [activeSide?.name, activeSubVariant?.name, activePackLabel].filter(Boolean);
+    const selectedVariantImg =
+      activeSubVariant?.images?.[0] ||
+      activeSubVariant?.image ||
+      activeSide?.images?.[0] ||
+      activeSide?.image;
     const itemToAdd = {
       ...product,
-      image: activeSide?.image ? activeSide.image : product.image,
-      name: activeSide ? `${product.name} (${activeSide.name})` : product.name,
+      image: selectedVariantImg ? selectedVariantImg : product.image,
+      name: variantTags.length > 0 ? `${product.name} (${variantTags.join(' · ')})` : product.name,
+      side: activeSide?.name,
+      subVariant: activeSubVariant?.name,
+      pack: activePackLabel || undefined,
       price: displayPrice,
+      oldPrice: displayOldPrice,
+      stockQty: maxStock,
       quantity: finalQty
     };
     dispatch(addToCart(itemToAdd));
@@ -273,12 +500,145 @@ export default function ProductDetail() {
     }
   };
 
+  const buildSharePayload = () => {
+    const productPath = getProductPath(product);
+    const variantParam = activeSide?.name ? `?variant=${encodeURIComponent(activeSide.name)}` : '';
+    const productUrl = `${window.location.origin}${productPath}${variantParam}`;
+    const rawPreviewImg =
+      activeSubVariant?.images?.[0] ||
+      activeSubVariant?.image ||
+      activeSide?.images?.[0] ||
+      activeSide?.image ||
+      images[0] ||
+      '/images/componentsdukan-icon.png';
+    const mediaUrl = getMediaUrl(rawPreviewImg);
+    const imageUrl = /^https?:\/\//i.test(mediaUrl)
+      ? mediaUrl
+      : `${window.location.origin}${mediaUrl.startsWith('/') ? '' : '/'}${mediaUrl}`;
+
+    const variantLine = [activeSide?.name, activeSubVariant?.name, activePackLabel]
+      .filter(Boolean)
+      .join(' · ');
+    const discountPct =
+      displayOldPrice && displayOldPrice > displayPrice
+        ? Math.round(((displayOldPrice - displayPrice) / displayOldPrice) * 100)
+        : 0;
+    const priceText =
+      displayOldPrice && displayOldPrice > displayPrice
+        ? `₹${Number(displayPrice).toLocaleString('en-IN')} (MRP: ₹${Number(displayOldPrice).toLocaleString('en-IN')}${discountPct > 0 ? ` • ${discountPct}% OFF` : ''})`
+        : `₹${Number(displayPrice).toLocaleString('en-IN')}`;
+    const stockText = isOutOfStock
+      ? 'Out of Stock'
+      : maxStock <= 10
+        ? `Limited Stock (${maxStock} left)`
+        : `In Stock (${maxStock} available)`;
+    const shortDesc = String(displayDescription || '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 160);
+
+    const detailLines = [
+      `*${product.name}*${variantLine ? ` (${variantLine})` : ''}`,
+      `Price: ${priceText}`,
+      `Brand: ${product.brand?.trim() || 'ComponentsDukan Pro'} | Category: ${product.category || 'Components'}`,
+      `MPN: ${product.mpn?.trim() || 'N/A'} | Availability: ${stockText}`,
+      shortDesc || null,
+    ].filter(Boolean);
+
+    const detailsText = detailLines.join('\n');
+    const fullShareText = `${detailsText}\n\nProduct Link:\n${productUrl}`;
+
+    return {
+      productUrl,
+      imageUrl,
+      variantLine,
+      priceText,
+      stockText,
+      shortDesc,
+      detailsText,
+      fullShareText,
+    };
+  };
+
   const handleShare = () => {
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(window.location.href);
+    setShareModalOpen(true);
+  };
+
+  const shareViaSystemApps = async () => {
+    const { productUrl, imageUrl, fullShareText } = buildSharePayload();
+    if (typeof navigator === 'undefined' || typeof navigator.share !== 'function') {
+      copyShareDetailsAndLink();
+      return;
+    }
+
+    setSharingViaApp(true);
+    try {
+      let imageFile = null;
+      if (typeof navigator.canShare === 'function' && imageUrl) {
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 3000);
+          const resp = await fetch(imageUrl, { mode: 'cors', signal: controller.signal });
+          clearTimeout(timer);
+          if (resp.ok) {
+            const blob = await resp.blob();
+            if (blob && blob.type.startsWith('image/')) {
+              const ext = blob.type.split('/')[1]?.split('+')[0] || 'png';
+              const candidate = new File([blob], `${product.slug || 'product'}.${ext}`, { type: blob.type });
+              if (navigator.canShare({ files: [candidate] })) {
+                imageFile = candidate;
+              }
+            }
+          }
+        } catch {
+          // Proceed cleanly with details + link if image fetch/CORS is unavailable
+        }
+      }
+
+      if (imageFile) {
+        await navigator.share({
+          files: [imageFile],
+          title: product.name,
+          text: fullShareText,
+        });
+      } else {
+        await navigator.share({
+          title: product.name,
+          text: fullShareText,
+          url: productUrl,
+        });
+      }
+      setShareModalOpen(false);
+    } catch (err) {
+      if (err?.name !== 'AbortError') {
+        copyShareDetailsAndLink();
+      }
+    } finally {
+      setSharingViaApp(false);
+    }
+  };
+
+  const copyShareDetailsAndLink = async () => {
+    const { fullShareText } = buildSharePayload();
+    try {
+      await navigator.clipboard.writeText(fullShareText);
+      window.dispatchEvent(new CustomEvent('showToast', {
+        detail: { type: 'success', message: 'Product details & link copied!' }
+      }));
+    } catch {
+      // Clipboard blocked
+    }
+  };
+
+  const copyShareLinkOnly = async () => {
+    const { productUrl } = buildSharePayload();
+    try {
+      await navigator.clipboard.writeText(productUrl);
       window.dispatchEvent(new CustomEvent('showToast', {
         detail: { type: 'success', message: 'Product link copied to clipboard!' }
       }));
+    } catch {
+      // Clipboard blocked
     }
   };
 
@@ -305,11 +665,11 @@ export default function ProductDetail() {
         </nav>
 
         {/* ════ MAIN PRODUCT SECTION ════ */}
-        <div className="bg-white rounded-3xl shadow-xs border border-gray-100 overflow-hidden mb-6 sm:mb-8">
+        <div className="bg-white rounded-3xl shadow-xs border border-gray-100 mb-6 sm:mb-8">
           <div className="grid grid-cols-1 lg:grid-cols-12">
 
             {/* ── LEFT: Product Image Gallery ── */}
-            <div className="lg:col-span-6 p-4 sm:p-6 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-gray-100">
+            <div className="lg:col-span-6 p-4 sm:p-6 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-gray-100 rounded-t-3xl lg:rounded-tr-none lg:rounded-l-3xl">
               {/* Main Image Frame with Mouse Hover Magnifier */}
               <div
                 onMouseEnter={() => setIsHovered(true)}
@@ -437,9 +797,9 @@ export default function ProductDetail() {
                   </p>
 
                   {/* Product Specifications List */}
-                  <div className="mb-4 sm:mb-5 space-y-1.5 text-xs text-gray-700 bg-gray-50/60 p-3 sm:p-4 rounded-2xl border border-gray-100">
-                    {product.specs && Object.keys(product.specs).length > 0 ? (
-                      Object.entries(product.specs).slice(0, 8).map(([key, val], idx) => (
+                  <div className="mb-4 sm:mb-6 space-y-1.5 text-xs text-gray-700 bg-gray-50/60 p-3 sm:p-4 rounded-2xl border border-gray-100">
+                    {displaySpecs && Object.keys(displaySpecs).length > 0 ? (
+                      Object.entries(displaySpecs).slice(0, 8).map(([key, val], idx) => (
                         <p key={idx} className="font-medium">
                           <strong className="text-gray-900 font-bold">{idx + 1}. {key}:</strong> {val}
                         </p>
@@ -453,95 +813,215 @@ export default function ProductDetail() {
                       </>
                     )}
                   </div>
-
-                  {/* MPN / Brand / Category Meta */}
-                  <div className="mb-4 sm:mb-6 space-y-1 text-xs text-gray-600 font-medium">
-                    <div className="grid grid-cols-12 gap-2">
-                      <span className="col-span-4 sm:col-span-3 text-gray-800 font-bold">MPN</span>
-                      <span className="col-span-1">:</span>
-                      <span className="col-span-7 sm:col-span-8 text-gray-600">N/A</span>
-                    </div>
-                    <div className="grid grid-cols-12 gap-2">
-                      <span className="col-span-4 sm:col-span-3 text-gray-800 font-bold">Brand</span>
-                      <span className="col-span-1">:</span>
-                      <span className="col-span-7 sm:col-span-8 text-[#005274] font-bold">ComponentsDukan Pro</span>
-                    </div>
-                    <div className="grid grid-cols-12 gap-2">
-                      <span className="col-span-4 sm:col-span-3 text-gray-800 font-bold">Category</span>
-                      <span className="col-span-1">:</span>
-                      <span className="col-span-7 sm:col-span-8 text-[#005274] font-bold">{product.category}</span>
-                    </div>
-                  </div>
                 </div>
 
-                {/* Side / Size Variants Selection (Amazon-style swatch grid) */}
-                {product.sides && product.sides.length > 0 && (
-                  <div className="mb-5 space-y-2.5">
-                    <div className="flex items-center gap-1.5 text-xs sm:text-sm">
-                      <span className="text-gray-600 font-semibold">
-                        {product.sideLabel || 'Select Side / Size Option'}:
-                      </span>
-                      <span className="font-bold text-gray-900">
-                        {activeSide?.name}
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2.5">
-                      {product.sides.map((sideItem, idx) => {
-                        const isSelected = selectedSideIndex === idx;
-                        const variantRawImg = sideItem.image || product.image;
-                        const hasOldPrice = sideItem.oldPrice && Number(sideItem.oldPrice) > Number(sideItem.price);
-                        const sideOutOfStock = sideItem.stockQty !== undefined && Number(sideItem.stockQty) <= 0;
+                {/* Side / Sub-Variant / Pack Size Dropdown Selectors in One Row */}
+                {((product.sides && product.sides.length > 0 && activeSide) || activeSubVariants.length > 0 || activePacks.length > 0) && (() => {
+                  const renderOptionDropdown = ({ dropdownKey, label, items, selectedIdx, onSelect, showImage = false }) => {
+                    if (!items || items.length === 0) return null;
+                    const safeIdx = Math.min(selectedIdx, items.length - 1);
+                    const selectedItem = items[safeIdx];
+                    const isOpen = openDropdown === dropdownKey;
+                    const selectedHasOld = selectedItem.oldPrice && Number(selectedItem.oldPrice) > Number(selectedItem.price);
+                    const selectedOut = selectedItem.stockQty !== undefined && Number(selectedItem.stockQty) <= 0;
 
-                        return (
-                          <button
-                            key={idx}
-                            type="button"
-                            onClick={() => {
-                              setSelectedSideIndex(idx);
-                              if (sideItem.image) {
-                                const resolvedSideImg = getMediaUrl(sideItem.image);
-                                const targetIdx = images.indexOf(resolvedSideImg);
-                                if (targetIdx !== -1) setActiveMediaIndex(targetIdx);
-                              }
-                            }}
-                            className={`flex flex-col rounded-xl overflow-hidden text-left transition-all bg-white ${
-                              isSelected
-                                ? 'border-2 border-[#005274] ring-2 ring-[#005274]/15 shadow-sm'
-                                : 'border border-gray-200 hover:border-[#005274]/60 hover:shadow-xs'
-                            }`}
-                          >
-                            <div className="w-full h-16 bg-white border-b border-gray-100 flex items-center justify-center p-1.5 overflow-hidden">
-                              <img
-                                src={getMediaUrl(variantRawImg) || '/favicon.svg'}
-                                alt={sideItem.name}
-                                onError={(e) => handleMediaError(e, variantRawImg)}
-                                className="w-full h-full object-contain"
-                              />
-                            </div>
-                            <div className="p-1.5 w-full space-y-0.5">
-                              <p className={`text-[11px] font-bold leading-tight line-clamp-1 ${isSelected ? 'text-[#005274]' : 'text-gray-900'}`}>
-                                {sideItem.name}
+                    return (
+                      <div className="flex-1 min-w-0 space-y-1.5 relative">
+                        <p className="text-[11px] font-bold text-gray-600 truncate" title={label}>
+                          {label}
+                        </p>
+
+                        <button
+                          type="button"
+                          aria-expanded={isOpen}
+                          onClick={() => setOpenDropdown(prev => (prev === dropdownKey ? null : dropdownKey))}
+                          className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-white text-left transition-all cursor-pointer border ${
+                            isOpen
+                              ? 'border-[#005274] ring-2 ring-[#005274]/20 shadow-sm'
+                              : 'border-gray-300 hover:border-[#005274]/70'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 min-w-0 flex-1">
+                            {showImage && (
+                              <div className="w-9 h-9 rounded-lg border border-gray-200 bg-gray-50 flex items-center justify-center p-0.5 shrink-0 overflow-hidden">
+                                <img
+                                  src={getMediaUrl(selectedItem.thumb) || '/favicon.svg'}
+                                  alt={selectedItem.title}
+                                  onError={(e) => handleMediaError(e, selectedItem.thumb)}
+                                  className="w-full h-full object-contain"
+                                />
+                              </div>
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <p className="text-xs font-bold text-gray-900 truncate">
+                                {selectedItem.title}
                               </p>
-                              <p className="text-xs font-extrabold text-gray-900 leading-tight">
-                                ₹{Number(sideItem.price).toLocaleString('en-IN')}
-                              </p>
-                              {hasOldPrice && (
-                                <p className="text-[10px] text-gray-400 line-through leading-tight">
-                                  ₹{Number(sideItem.oldPrice).toLocaleString('en-IN')}
-                                </p>
-                              )}
-                              {sideOutOfStock && (
-                                <span className="inline-block text-[9px] font-bold text-rose-600 leading-tight">
-                                  Out of stock
+                              <div className="flex items-baseline gap-1.5 mt-0.5 flex-wrap">
+                                <span className="text-[11px] font-extrabold text-[#005274]">
+                                  ₹{Number(selectedItem.price || 0).toLocaleString('en-IN')}
                                 </span>
-                              )}
+                                {selectedHasOld && (
+                                  <span className="text-[10px] text-gray-400 line-through">
+                                    ₹{Number(selectedItem.oldPrice).toLocaleString('en-IN')}
+                                  </span>
+                                )}
+                                {selectedOut && (
+                                  <span className="text-[9px] font-bold text-rose-600">
+                                    Out of stock
+                                  </span>
+                                )}
+                              </div>
                             </div>
-                          </button>
-                        );
+                          </div>
+                          <FiChevronDown
+                            className={`text-gray-500 text-base shrink-0 transition-transform duration-200 ${
+                              isOpen ? 'rotate-180 text-[#005274]' : ''
+                            }`}
+                          />
+                        </button>
+
+                        {isOpen && (
+                          <div className="absolute left-0 right-0 w-full mt-1.5 bg-white border border-gray-200 rounded-2xl shadow-2xl z-50 max-h-64 overflow-y-auto divide-y divide-gray-100 py-1">
+                            {items.map((opt, idx) => {
+                              const isSelected = safeIdx === idx;
+                              const optHasOld = opt.oldPrice && Number(opt.oldPrice) > Number(opt.price);
+                              const optOut = opt.stockQty !== undefined && Number(opt.stockQty) <= 0;
+
+                              return (
+                                <button
+                                  key={idx}
+                                  type="button"
+                                  onClick={() => {
+                                    onSelect(idx, opt);
+                                    setOpenDropdown(null);
+                                  }}
+                                  className={`w-full flex items-center justify-between gap-3 px-3 py-2 text-left transition-colors cursor-pointer ${
+                                    isSelected ? 'bg-sky-50/70' : 'hover:bg-gray-50'
+                                  }`}
+                                >
+                                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                    {showImage && (
+                                      <div className="w-9 h-9 rounded-lg border border-gray-200 bg-white flex items-center justify-center p-0.5 shrink-0 overflow-hidden">
+                                        <img
+                                          src={getMediaUrl(opt.thumb) || '/favicon.svg'}
+                                          alt={opt.title}
+                                          onError={(e) => handleMediaError(e, opt.thumb)}
+                                          className="w-full h-full object-contain"
+                                        />
+                                      </div>
+                                    )}
+                                    <div className="min-w-0 flex-1">
+                                      <p className={`text-xs font-bold truncate ${isSelected ? 'text-[#005274]' : 'text-gray-900'}`}>
+                                        {opt.title}
+                                      </p>
+                                      <div className="flex items-baseline gap-1.5 mt-0.5 flex-wrap">
+                                        <span className="text-[11px] font-extrabold text-gray-900">
+                                          ₹{Number(opt.price || 0).toLocaleString('en-IN')}
+                                        </span>
+                                        {optHasOld && (
+                                          <span className="text-[10px] text-gray-400 line-through">
+                                            ₹{Number(opt.oldPrice).toLocaleString('en-IN')}
+                                          </span>
+                                        )}
+                                        {optOut && (
+                                          <span className="text-[9px] font-bold text-rose-600">
+                                            Out of stock
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+                                  </div>
+                                  {isSelected && (
+                                    <FiCheck className="text-[#005274] text-sm shrink-0" />
+                                  )}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  };
+
+                  const sideItems = (product.sides || []).map((sideItem) => ({
+                    title: sideItem.name,
+                    price: sideItem.price,
+                    oldPrice: sideItem.oldPrice,
+                    stockQty: sideItem.stockQty,
+                    thumb: (sideItem.images?.[0] || sideItem.image) || product.image,
+                    rawImg: sideItem.images?.[0] || sideItem.image,
+                  }));
+
+                  const subItems = activeSubVariants.map((subItem) => ({
+                    title: subItem.name,
+                    price: subItem.price,
+                    oldPrice: subItem.oldPrice,
+                    stockQty: subItem.stockQty,
+                    thumb: (subItem.images?.[0] || subItem.image) || (activeSide?.images?.[0] || activeSide?.image) || product.image,
+                    rawImg: subItem.images?.[0] || subItem.image,
+                  }));
+
+                  const packItems = activePacks.map((packItem) => ({
+                    title: packItem.label || `Pack of ${packItem.packQty}`,
+                    price: packItem.price,
+                    oldPrice: packItem.oldPrice,
+                    stockQty: packItem.stockQty,
+                    thumb: (activeSubVariant?.images?.[0] || activeSubVariant?.image) || (activeSide?.images?.[0] || activeSide?.image) || product.image,
+                  }));
+
+                  return (
+                    <div ref={dropdownGroupRef} className="mb-5 flex flex-col sm:flex-row items-stretch gap-2.5">
+                      {sideItems.length > 0 && renderOptionDropdown({
+                        dropdownKey: 'side',
+                        label: product.sideLabel || 'Select Side / Size Option',
+                        items: sideItems,
+                        selectedIdx: selectedSideIndex,
+                        showImage: true,
+                        onSelect: (idx, opt) => {
+                          setSelectedSideIndex(idx);
+                          setSelectedSubVariantIndex(0);
+                          setSelectedPackIndex(0);
+                          setQtyError('');
+                          if (opt.rawImg) {
+                            const resolved = getMediaUrl(opt.rawImg);
+                            const targetIdx = images.indexOf(resolved);
+                            if (targetIdx !== -1) setActiveMediaIndex(targetIdx);
+                          }
+                        },
+                      })}
+
+                      {subItems.length > 0 && renderOptionDropdown({
+                        dropdownKey: 'sub',
+                        label: activeSide?.subVariantLabel || 'Select Option',
+                        items: subItems,
+                        selectedIdx: selectedSubVariantIndex,
+                        showImage: true,
+                        onSelect: (idx, opt) => {
+                          setSelectedSubVariantIndex(idx);
+                          setSelectedPackIndex(0);
+                          setQtyError('');
+                          if (opt.rawImg) {
+                            const resolved = getMediaUrl(opt.rawImg);
+                            const targetIdx = images.indexOf(resolved);
+                            if (targetIdx !== -1) setActiveMediaIndex(targetIdx);
+                          }
+                        },
+                      })}
+
+                      {packItems.length > 0 && renderOptionDropdown({
+                        dropdownKey: 'pack',
+                        label: activePackSectionLabel,
+                        items: packItems,
+                        selectedIdx: selectedPackIndex,
+                        showImage: true,
+                        onSelect: (idx) => {
+                          setSelectedPackIndex(idx);
+                          setQtyError('');
+                        },
                       })}
                     </div>
-                  </div>
-                )}
+                  );
+                })()}
 
                 {/* Bottom Action Controls Row */}
                 <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 pt-2">
@@ -624,6 +1104,17 @@ export default function ProductDetail() {
                     <FiRefreshCw className="text-base" />
                   </button>
 
+                  {/* Share Button */}
+                  <button
+                    type="button"
+                    onClick={handleShare}
+                    className="p-2.5 sm:p-3 rounded-xl border border-gray-300 bg-white text-gray-600 hover:bg-blue-50 hover:text-[#005274] hover:border-blue-200 transition"
+                    title="Share Product"
+                    aria-label="Share Product"
+                  >
+                    <FiShare2 className="text-base" />
+                  </button>
+
                   {isOutOfStock ? (
                     <button
                       type="button"
@@ -689,16 +1180,35 @@ export default function ProductDetail() {
 
           <div className="p-6 sm:p-8">
             {activeTab === 'description' && (
-              <div className="max-w-3xl space-y-4 text-sm text-gray-700 leading-relaxed">
-                <p>{product.description || 'No description available.'}</p>
+              <div className="max-w-3xl space-y-5 text-sm text-gray-700 leading-relaxed">
+                <p>{displayDescription || 'No description available.'}</p>
                 <p>All items sold on ComponentsDukan are tested for quality before dispatch. Includes standard pins and manufacturer headers.</p>
+
+                {/* MPN / Brand / Category Meta */}
+                <div className="max-w-md bg-gray-50/70 border border-gray-100 rounded-2xl p-4 space-y-2 text-xs text-gray-600 font-medium">
+                  <div className="grid grid-cols-12 gap-2">
+                    <span className="col-span-4 text-gray-800 font-bold">MPN</span>
+                    <span className="col-span-1">:</span>
+                    <span className="col-span-7 text-gray-600">{product.mpn?.trim() || 'N/A'}</span>
+                  </div>
+                  <div className="grid grid-cols-12 gap-2">
+                    <span className="col-span-4 text-gray-800 font-bold">Brand</span>
+                    <span className="col-span-1">:</span>
+                    <span className="col-span-7 text-[#005274] font-bold">{product.brand?.trim() || 'ComponentsDukan Pro'}</span>
+                  </div>
+                  <div className="grid grid-cols-12 gap-2">
+                    <span className="col-span-4 text-gray-800 font-bold">Category</span>
+                    <span className="col-span-1">:</span>
+                    <span className="col-span-7 text-[#005274] font-bold">{product.category}</span>
+                  </div>
+                </div>
               </div>
             )}
 
             {activeTab === 'specs' && (
               <div className="max-w-2xl border border-gray-100 rounded-2xl overflow-hidden divide-y divide-gray-100 text-xs">
-                {product.specs && Object.keys(product.specs).length > 0 ? (
-                  Object.entries(product.specs).map(([k, v]) => (
+                {displaySpecs && Object.keys(displaySpecs).length > 0 ? (
+                  Object.entries(displaySpecs).map(([k, v]) => (
                     <div key={k} className="flex px-4 py-3 bg-white odd:bg-gray-50">
                       <span className="w-40 font-bold text-gray-700 shrink-0">{k}</span>
                       <span className="text-gray-600">{v}</span>
@@ -712,8 +1222,8 @@ export default function ProductDetail() {
 
             {activeTab === 'features' && (
               <ul className="space-y-2.5 text-xs font-semibold text-gray-700 max-w-xl">
-                {product.features && product.features.length > 0 ? (
-                  product.features.map((feat, idx) => (
+                {displayFeatures && displayFeatures.length > 0 ? (
+                  displayFeatures.map((feat, idx) => (
                     <li key={idx} className="flex items-start gap-2 bg-emerald-50/50 p-2.5 rounded-xl border border-emerald-100/60">
                       <span className="text-emerald-600 font-bold shrink-0">✓</span>
                       <span className="text-gray-800 font-medium">{feat}</span>
@@ -821,6 +1331,148 @@ export default function ProductDetail() {
             />
           </motion.div>
         )}
+      </AnimatePresence>
+
+      {/* Share Product Modal (1st Image -> 2nd Details -> 3rd Product Link) */}
+      <AnimatePresence>
+        {shareModalOpen && (() => {
+          const {
+            productUrl,
+            imageUrl,
+            variantLine,
+            priceText,
+            stockText,
+            shortDesc,
+            fullShareText,
+          } = buildSharePayload();
+          const waUrl = `https://wa.me/?text=${encodeURIComponent(fullShareText)}`;
+          const tgUrl = `https://t.me/share/url?url=${encodeURIComponent(productUrl)}&text=${encodeURIComponent(fullShareText)}`;
+
+          return (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setShareModalOpen(false)}
+              className="fixed inset-0 bg-black/55 backdrop-blur-xs z-50 flex items-center justify-center p-4"
+            >
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95, y: 12 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95, y: 12 }}
+                onClick={(e) => e.stopPropagation()}
+                className="bg-white rounded-2xl border border-gray-100 shadow-2xl w-full max-w-md overflow-hidden"
+              >
+                <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 bg-gray-50/70">
+                  <div className="flex items-center gap-2">
+                    <span className="w-8 h-8 rounded-xl bg-blue-50 text-[#005274] flex items-center justify-center">
+                      <FiShare2 />
+                    </span>
+                    <div>
+                      <h3 className="font-display font-bold text-sm text-gray-900">Share Product</h3>
+                      <p className="text-[11px] text-gray-500">Shares image, details, and product link</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShareModalOpen(false)}
+                    className="w-8 h-8 rounded-xl bg-gray-100 text-gray-500 hover:bg-gray-200 flex items-center justify-center transition-colors"
+                  >
+                    <FiX />
+                  </button>
+                </div>
+
+                <div className="p-5 space-y-4">
+                  {/* Preview Card: 1st Image -> 2nd Details -> 3rd Product Link */}
+                  <div className="rounded-2xl border border-gray-200 bg-gray-50/60 overflow-hidden">
+                    <div className="bg-white p-3 flex items-center justify-center border-b border-gray-100">
+                      <img
+                        src={imageUrl}
+                        alt={product.name}
+                        onError={(e) => handleMediaError(e, imageUrl)}
+                        className="h-36 w-full object-contain"
+                      />
+                    </div>
+                    <div className="p-3.5 space-y-1.5 text-xs">
+                      <p className="font-bold text-gray-900 text-sm leading-snug">
+                        {product.name}
+                        {variantLine && <span className="text-gray-500 font-semibold"> ({variantLine})</span>}
+                      </p>
+                      <p className="font-extrabold text-[#005274]">{priceText}</p>
+                      <p className="text-gray-600 font-medium">
+                        Brand: {product.brand?.trim() || 'ComponentsDukan Pro'} • Category: {product.category || 'Components'}
+                      </p>
+                      <p className="text-gray-500">
+                        MPN: {product.mpn?.trim() || 'N/A'} • {stockText}
+                      </p>
+                      {shortDesc && (
+                        <p className="text-gray-500 line-clamp-2 pt-0.5">{shortDesc}</p>
+                      )}
+                      <div className="pt-2 border-t border-gray-200/70">
+                        <p className="text-[11px] font-mono text-blue-700 truncate">{productUrl}</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Share Actions */}
+                  <div className="space-y-2.5">
+                    {typeof navigator !== 'undefined' && typeof navigator.share === 'function' && (
+                      <button
+                        type="button"
+                        onClick={shareViaSystemApps}
+                        disabled={sharingViaApp}
+                        className="w-full py-2.5 px-4 rounded-xl bg-[#005274] hover:bg-[#00415c] text-white text-xs font-bold flex items-center justify-center gap-2 transition-all shadow-xs disabled:opacity-60"
+                      >
+                        <FiShare2 className="text-sm" />
+                        <span>{sharingViaApp ? 'Preparing Image & Details...' : 'Share via Any App (Image + Details + Link)'}</span>
+                      </button>
+                    )}
+
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <a
+                        href={waUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+                      >
+                        <FiExternalLink className="text-xs" />
+                        <span>WhatsApp</span>
+                      </a>
+                      <a
+                        href={tgUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="py-2.5 px-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+                      >
+                        <FiExternalLink className="text-xs" />
+                        <span>Telegram</span>
+                      </a>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={copyShareDetailsAndLink}
+                        className="py-2 px-3 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+                      >
+                        <FiCopy className="text-xs" />
+                        <span>Copy Details &amp; Link</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={copyShareLinkOnly}
+                        className="py-2 px-3 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+                      >
+                        <FiCopy className="text-xs" />
+                        <span>Copy Link Only</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </motion.div>
+            </motion.div>
+          );
+        })()}
       </AnimatePresence>
     </div>
   );

@@ -4,12 +4,15 @@ import { FiSearch, FiPlus, FiEdit, FiTrash2, FiX, FiCheck, FiAlertCircle, FiLink
 import api from '../../lib/api';
 import { getSocket } from '../../lib/socket';
 import AdminHeader from '../../components/admin/AdminHeader';
+import AdminPagination from '../../components/admin/AdminPagination';
 import RoboLoader from '../../components/ui/RoboLoader';
 
 export default function AdminCouriers() {
   const [couriers, setCouriers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [itemsPerPage, setItemsPerPage] = useState(25);
   
   // Modal / Form state
   const [showModal, setShowModal] = useState(false);
@@ -102,10 +105,14 @@ export default function AdminCouriers() {
     c.name.toLowerCase().includes(search.toLowerCase())
   );
 
+  const totalPages = Math.max(1, Math.ceil(filtered.length / itemsPerPage));
+  const safePage = Math.min(currentPage, totalPages);
+  const currentCouriers = filtered.slice((safePage - 1) * itemsPerPage, safePage * itemsPerPage);
+
   return (
-    <div className="min-h-screen bg-gray-50/50">
+    <div className="min-h-screen bg-gray-50/50 flex flex-col w-full">
       <AdminHeader title="Courier Management" />
-      <div className="p-6">
+      <div className="p-4 sm:p-6 w-full flex-1 flex flex-col">
         
         {/* Toolbar */}
         <div className="flex flex-col sm:flex-row items-center justify-between gap-3 mb-5">
@@ -115,7 +122,7 @@ export default function AdminCouriers() {
               className="w-full pl-9 pr-4 py-2.5 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary-500/20 focus:border-primary-500 transition-all shadow-sm"
               placeholder="Search courier partners..."
               value={search}
-              onChange={e => setSearch(e.target.value)}
+              onChange={e => { setSearch(e.target.value); setCurrentPage(1); }}
             />
           </div>
           
@@ -129,29 +136,30 @@ export default function AdminCouriers() {
         </div>
 
         {/* Courier Table */}
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden flex-1 flex flex-col w-full">
           {loading ? (
-            <div className="flex items-center justify-center py-12">
+            <div className="flex-1 flex items-center justify-center py-12">
               <RoboLoader size="lg" label="Loading courier partners..." />
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-gray-50 border-b border-gray-100 text-xs text-gray-400 uppercase tracking-wide">
-                  <tr>
-                    {['Courier Name', 'Contact Info', 'Website', 'Tracking Base URL', 'Status', 'Actions'].map(h => (
-                      <th key={h} className="text-left px-5 py-3.5 font-semibold">{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-50">
-                  {filtered.length === 0 ? (
+            <>
+              <div className="overflow-x-auto flex-1">
+                <table className="w-full text-sm">
+                  <thead className="bg-gray-50 border-b border-gray-100 text-xs text-gray-400 uppercase tracking-wide">
                     <tr>
-                      <td colSpan={6} className="text-center py-12 text-gray-400 text-sm">
-                        No courier partners found
-                      </td>
+                      {['Courier Name', 'Contact Info', 'Website', 'Tracking Base URL', 'Status', 'Actions'].map(h => (
+                        <th key={h} className="text-left px-5 py-3.5 font-semibold">{h}</th>
+                      ))}
                     </tr>
-                  ) : filtered.map(courier => (
+                  </thead>
+                  <tbody className="divide-y divide-gray-50">
+                    {filtered.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="text-center py-12 text-gray-400 text-sm">
+                          No courier partners found
+                        </td>
+                      </tr>
+                    ) : currentCouriers.map(courier => (
                     <motion.tr
                       key={courier._id}
                       initial={{ opacity: 0 }}
@@ -201,9 +209,19 @@ export default function AdminCouriers() {
                       </td>
                     </motion.tr>
                   ))}
-                </tbody>
-              </table>
-            </div>
+                  </tbody>
+                </table>
+              </div>
+
+              <AdminPagination
+                currentPage={safePage}
+                totalItems={filtered.length}
+                itemsPerPage={itemsPerPage}
+                onPageChange={setCurrentPage}
+                onItemsPerPageChange={setItemsPerPage}
+                itemLabel="courier partners"
+              />
+            </>
           )}
         </div>
       </div>

@@ -5,6 +5,13 @@ import { useNavigate } from 'react-router-dom';
 import api from '../../lib/api';
 import { getSocket } from '../../lib/socket';
 import AdminHeader from '../../components/admin/AdminHeader';
+import AdminPagination from '../../components/admin/AdminPagination';
+import AdminExcelExport from '../../components/admin/AdminExcelExport';
+import {
+  downloadExcelWorkbook,
+  formatExcelDateOnly,
+  formatExcelDateTime,
+} from '../../utils/excelExport';
 import RoboLoader from '../../components/ui/RoboLoader';
 
 const STATUS_STYLE = {
@@ -33,7 +40,7 @@ export default function AdminOrders({ status }) {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 25;
+  const [itemsPerPage, setItemsPerPage] = useState(25);
 
   const fetchOrders = useCallback(async () => {
     setLoading(true);
@@ -100,14 +107,132 @@ export default function AdminOrders({ status }) {
     return Math.ceil(diff / (1000 * 60 * 60 * 24));
   };
 
-  const totalPages = Math.ceil(filtered.length / itemsPerPage);
-  const currentOrders = filtered.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / itemsPerPage));
+  const safePage = Math.min(currentPage, totalPages);
+  const currentOrders = filtered.slice((safePage - 1) * itemsPerPage, safePage * itemsPerPage);
+
+  const handleExportOrdersExcel = ({ filteredRecords, dateTag }) => {
+    const statusSlug = status ? status.toLowerCase().replace(/\s+/g, '_') : 'all';
+    const orderRows = filteredRecords.map((o, idx) => {
+      const orderId = o.orderNumber || `RoBo-IND-${String(o._id || '').slice(-6).toUpperCase()}`;
+      const customerName = o.user?.fullName || o.shippingAddress?.fullName || 'Guest User';
+      const customerPhone = o.user?.mobile || o.shippingAddress?.mobile || 'N/A';
+      const customerEmail = o.user?.email || '—';
+      const itemsSummary = (o.items || []).map(i => `${i.name} (x${i.quantity})`).join(', ');
+      const totalQty = (o.items || []).reduce((s, i) => s + (Number(i.quantity) || 0), 0);
+
+      return [
+        idx + 1,
+        orderId,
+        formatExcelDateTime(o.orderDate || o.createdAt),
+        customerName,
+        customerPhone,
+        customerEmail,
+        itemsSummary,
+        totalQty,
+        Number(o.subtotal) || 0,
+        o.couponCode || '—',
+        Number(o.couponDiscount) || 0,
+        Number(o.shippingCharge) || 0,
+        Number(o.extraFeesTotal) || 0,
+        Number(o.totalAmount) || 0,
+        o.paymentMethod || 'COD',
+        o.paymentStatus || 'Pending',
+        o.razorpayPaymentId || '—',
+        o.orderStatus || 'Placed',
+        o.courierPartner || 'Not Assigned',
+        o.trackingNumber || '—',
+        o.shippingAddress?.city || o.city || 'N/A',
+        o.shippingAddress?.state || o.state || 'N/A',
+        o.shippingAddress?.pincode || o.customerPincode || 'N/A',
+        o.estimatedDeliveryDate ? formatExcelDateOnly(o.estimatedDeliveryDate) : 'N/A',
+        o.deliveredDate ? formatExcelDateTime(o.deliveredDate) : '—',
+      ];
+    });
+
+    const itemRows = [];
+    filteredRecords.forEach(o => {
+      const orderId = o.orderNumber || `RoBo-IND-${String(o._id || '').slice(-6).toUpperCase()}`;
+      const customerName = o.user?.fullName || o.shippingAddress?.fullName || 'Guest User';
+      const dateStr = formatExcelDateTime(o.orderDate || o.createdAt);
+      (o.items || []).forEach(item => {
+        const qty = Number(item.quantity) || 0;
+        const unitPrice = Number(item.price) || 0;
+        itemRows.push([
+          orderId,
+          dateStr,
+          customerName,
+          item.name || '',
+          unitPrice,
+          qty,
+          Math.round(unitPrice * qty * 100) / 100,
+          o.orderStatus || 'Placed',
+        ]);
+      });
+    });
+
+    const sheets = [
+      {
+        name: 'Orders',
+        columns: [
+          { label: '#' },
+          { label: 'Order ID' },
+          { label: 'Order Date' },
+          { label: 'Customer Name' },
+          { label: 'Mobile' },
+          { label: 'Email' },
+          { label: 'Items Summary' },
+          { label: 'Total Qty' },
+          { label: 'Subtotal (INR)' },
+          { label: 'Coupon Code' },
+          { label: 'Coupon Discount (INR)' },
+          { label: 'Shipping Charge (INR)' },
+          { label: 'Extra Fees (INR)' },
+          { label: 'Total Amount (INR)' },
+          { label: 'Payment Method' },
+          { label: 'Payment Status' },
+          { label: 'Razorpay Payment ID' },
+          { label: 'Order Status' },
+          { label: 'Courier Partner' },
+          { label: 'Tracking Number' },
+          { label: 'City' },
+          { label: 'State' },
+          { label: 'PIN Code' },
+          { label: 'Target Delivery Date' },
+          { label: 'Delivered Date' },
+        ],
+        rows: orderRows,
+      },
+    ];
+
+    if (itemRows.length > 0) {
+      sheets.push({
+        name: 'Order Items',
+        columns: [
+          { label: 'Order ID' },
+          { label: 'Order Date' },
+          { label: 'Customer Name' },
+          { label: 'Product Name' },
+          { label: 'Unit Price (INR)' },
+          { label: 'Quantity' },
+          { label: 'Line Total (INR)' },
+          { label: 'Order Status' },
+        ],
+        rows: itemRows,
+      });
+    }
+
+    downloadExcelWorkbook({
+      filename: `${statusSlug}_orders_${dateTag}.xlsx`,
+      sheets,
+    });
+  };
 
   return (
-    <div className="min-h-screen bg-gray-50/50">
+    <div className="min-h-screen bg-gray-50/50 flex flex-col w-full">
       <AdminHeader title={status ? `${status} Orders` : 'All Orders & Logistics'} />
 
-      <div className="p-4 sm:p-6 max-w-[1600px] mx-auto space-y-5">
+      <div className="p-4 sm:p-6 w-full flex-1 flex flex-col space-y-5">
         
         {/* Top Control Bar: Search + Stats Badges */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-gray-200/80 shadow-xs">
@@ -130,8 +255,8 @@ export default function AdminOrders({ status }) {
             )}
           </div>
 
-          {/* Stat Pills */}
-          <div className="flex items-center gap-2.5 overflow-x-auto pb-1 sm:pb-0 shrink-0">
+          {/* Stat Pills & Excel Export */}
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 text-blue-700 text-xs font-bold border border-blue-100">
               <FiShoppingBag className="text-sm" />
               Total: {orders.length}
@@ -144,19 +269,29 @@ export default function AdminOrders({ status }) {
               <FiClock className="text-sm" />
               Pending: {orders.filter(o => o.orderStatus === 'Placed' || o.orderStatus === 'Processing').length}
             </span>
+            <AdminExcelExport
+              records={filtered}
+              dateFieldOptions={[
+                { key: 'orderDate', label: 'Order Date', getDate: o => o.orderDate || o.createdAt },
+                { key: 'updatedAt', label: 'Updated Date', getDate: o => o.updatedAt || o.createdAt },
+              ]}
+              onExport={handleExportOrdersExcel}
+              itemLabel="orders"
+            />
           </div>
         </div>
 
         {/* Orders Table Container */}
-        <div className="bg-white rounded-2xl border border-gray-200/80 shadow-xs overflow-hidden">
+        <div className="bg-white rounded-2xl border border-gray-200/80 shadow-xs overflow-hidden flex-1 flex flex-col w-full">
           {loading ? (
-            <div className="flex items-center justify-center py-16">
+            <div className="flex-1 flex items-center justify-center py-16">
               <RoboLoader size="lg" label="Loading orders data..." />
             </div>
           ) : (
-            <div className="overflow-x-auto overflow-y-auto w-full max-h-[350px] admin-sidebar-scroll">
-              <table className="w-full text-left border-collapse">
-                <thead className="sticky top-0 z-10 bg-gray-50/95 backdrop-blur-xs shadow-xs">
+            <>
+              <div className="overflow-x-auto w-full flex-1">
+                <table className="w-full text-left border-collapse">
+                  <thead className="sticky top-0 z-10 bg-gray-50/95 backdrop-blur-xs shadow-xs">
                   <tr className="border-b border-gray-200/80 text-[11px] font-black text-gray-500 uppercase tracking-wider">
                     <th className="px-3 py-3.5 align-middle text-left whitespace-nowrap">Order ID</th>
                     <th className="px-3 py-3.5 align-middle text-left whitespace-nowrap">Customer</th>
@@ -296,50 +431,17 @@ export default function AdminOrders({ status }) {
                   })}
                 </tbody>
               </table>
+              </div>
 
-              {/* Pagination Controls */}
-              {totalPages > 1 && (
-                <div className="flex items-center justify-between border-t border-gray-200/80 px-6 py-4 bg-gray-50/50 flex-wrap gap-4">
-                  <p className="text-xs text-gray-500 font-semibold">
-                    Showing <span className="text-gray-900 font-bold">{(currentPage - 1) * itemsPerPage + 1}</span> to{' '}
-                    <span className="text-gray-900 font-bold">{Math.min(currentPage * itemsPerPage, filtered.length)}</span> of{' '}
-                    <span className="text-gray-900 font-bold">{filtered.length}</span> orders
-                  </p>
-
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
-                      disabled={currentPage === 1}
-                      className="px-3 py-1.5 rounded-lg border border-gray-200 text-xs font-bold text-gray-700 bg-white hover:bg-gray-100 disabled:opacity-40 transition-all shadow-xs"
-                    >
-                      Prev
-                    </button>
-                    
-                    {Array.from({ length: totalPages }, (_, i) => i + 1).map(page => (
-                      <button
-                        key={page}
-                        onClick={() => setCurrentPage(page)}
-                        className={`w-8 h-8 rounded-lg text-xs font-bold transition-all ${
-                          currentPage === page
-                            ? 'bg-primary-600 text-white shadow-xs'
-                            : 'bg-white border border-gray-200 text-gray-700 hover:bg-gray-100'
-                        }`}
-                      >
-                        {page}
-                      </button>
-                    ))}
-
-                    <button
-                      onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
-                      disabled={currentPage === totalPages}
-                      className="px-3 py-1.5 rounded-lg border border-gray-200 text-xs font-bold text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-40 transition-all shadow-xs"
-                    >
-                      Next
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
+              <AdminPagination
+                currentPage={safePage}
+                totalItems={filtered.length}
+                itemsPerPage={itemsPerPage}
+                onPageChange={setCurrentPage}
+                onItemsPerPageChange={setItemsPerPage}
+                itemLabel="orders"
+              />
+            </>
           )}
         </div>
       </div>

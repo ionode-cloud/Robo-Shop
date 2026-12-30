@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { FiCheck, FiAlertTriangle } from 'react-icons/fi';
 import api, { setCsrfToken, refreshAuthSession, setAdminSessionReadyPromise } from './lib/api';
 import { loadUserSessionOnAppInit } from './lib/authSession';
+import { isAdminPanelUser, canAccessTab, getFirstAllowedAdminPath, isFullAdmin } from './config/adminTabs';
 
 /* ── Scroll To Top On Navigation ── */
 function ScrollToTop() {
@@ -61,6 +62,7 @@ const AdminPriceDetails = React.lazy(() => import('./pages/admin/AdminPriceDetai
 const AdminOrderDetail = React.lazy(() => import('./pages/admin/AdminOrderDetail'));
 const AdminRevenue = React.lazy(() => import('./pages/admin/AdminRevenue'));
 const AdminRestock = React.lazy(() => import('./pages/admin/AdminRestock'));
+const AdminSubAdminAccess = React.lazy(() => import('./pages/admin/AdminSubAdminAccess'));
 import AdminSidebar     from './components/admin/AdminSidebar';
 
 /* ════════════════════════════════════
@@ -84,10 +86,22 @@ function AdminLayout({ children, adminUser, onAdminLogout }) {
   return (
     <div className="flex min-h-screen bg-gray-50">
       <AdminSidebar user={adminUser} onLogout={onAdminLogout} />
-      <main className="flex-1 min-h-screen relative w-full lg:ml-64">
+      <main className="flex-1 min-w-0 min-h-screen flex flex-col relative w-full lg:ml-64">
         {children}
       </main>
     </div>
+  );
+}
+
+function AdminRouteGuard({ adminUser, onAdminLogout, tabKey = null, fullAdminOnly = false, children }) {
+  const allowed = fullAdminOnly ? isFullAdmin(adminUser) : (!tabKey || canAccessTab(adminUser, tabKey));
+  if (!allowed) {
+    return <Navigate to={getFirstAllowedAdminPath(adminUser)} replace />;
+  }
+  return (
+    <AdminLayout adminUser={adminUser} onAdminLogout={onAdminLogout}>
+      {children}
+    </AdminLayout>
   );
 }
 
@@ -211,7 +225,7 @@ function App() {
       localStorage.removeItem('user_token');
       const user = localStorage.getItem('admin_user');
       const parsed = user ? JSON.parse(user) : null;
-      return parsed && parsed.role === 'admin' ? { user: parsed } : null;
+      return parsed && isAdminPanelUser(parsed) ? { user: parsed } : null;
     } catch { return null; }
   });
 
@@ -230,13 +244,13 @@ function App() {
         startupAdminVerifyPromise = api
           .get('/auth/session', { headers: { 'X-Auth-Scope': 'admin' } })
           .then(async ({ data }) => {
-            if (data?.authenticated && data?.user?.role === 'admin') {
+            if (data?.authenticated && isAdminPanelUser(data?.user)) {
               return data.user;
             }
             if (data?.canRefresh) {
               if (data.csrfToken) setCsrfToken(data.csrfToken);
               const refreshData = await refreshAuthSession('admin');
-              return refreshData?.user?.role === 'admin' ? refreshData.user : null;
+              return isAdminPanelUser(refreshData?.user) ? refreshData.user : null;
             }
             return null;
           })
@@ -286,7 +300,7 @@ function App() {
         if (verifiedUser) {
           localStorage.setItem('user_profile', JSON.stringify(verifiedUser));
           window.dispatchEvent(new Event('userProfileUpdate'));
-          if (verifiedUser.role === 'admin') {
+          if (isAdminPanelUser(verifiedUser)) {
             localStorage.setItem('admin_user', JSON.stringify(verifiedUser));
             setAdminAuth({ user: verifiedUser });
           }
@@ -304,7 +318,7 @@ function App() {
       try {
         const user = localStorage.getItem('admin_user');
         const parsed = user ? JSON.parse(user) : null;
-        if (parsed && parsed.role === 'admin') setAdminAuth({ user: parsed });
+        if (parsed && isAdminPanelUser(parsed)) setAdminAuth({ user: parsed });
         else setAdminAuth(null);
       } catch (error) {
         console.warn('Failed to parse admin user during sync:', error);
@@ -404,7 +418,7 @@ function App() {
               path="/admin/login"
               element={
                 adminAuth
-                  ? <Navigate to="/admin/dashboard" replace />
+                  ? <Navigate to={getFirstAllowedAdminPath(adminAuth.user)} replace />
                   : <StoreLayout onAuthOpen={openAuth}>
                       <AdminLoginRedirect onAuthOpen={openAuth}>
                         <Home onAuthOpen={openAuth} />
@@ -416,161 +430,179 @@ function App() {
             {/* Protected Admin Pages */}
             {adminAuth ? (
               <>
-                <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
-                <Route path="/admin/dashboard" element={
+                <Route path="/admin" element={<Navigate to={getFirstAllowedAdminPath(adminAuth.user)} replace />} />
+                <Route path="/admin/no-access" element={
                   <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
-                    <AdminDashboard />
+                    <div className="min-h-screen flex items-center justify-center p-6">
+                      <div className="bg-white rounded-2xl border border-gray-200 p-8 max-w-md text-center shadow-sm">
+                        <h2 className="font-display font-bold text-lg text-gray-900">No Admin Tabs Assigned</h2>
+                        <p className="text-sm text-gray-500 mt-2">
+                          Your Sub Admin account currently does not have any selected admin tabs. Please ask the Full Admin to assign tab access in Admin Roles.
+                        </p>
+                      </div>
+                    </div>
                   </AdminLayout>
+                } />
+                <Route path="/admin/dashboard" element={
+                  <AdminRouteGuard adminUser={adminAuth.user} onAdminLogout={handleAdminLogout} tabKey="dashboard">
+                    <AdminDashboard />
+                  </AdminRouteGuard>
                 } />
                 <Route path="/admin/revenue" element={
-                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                  <AdminRouteGuard adminUser={adminAuth.user} onAdminLogout={handleAdminLogout} tabKey="revenue">
                     <AdminRevenue />
-                  </AdminLayout>
+                  </AdminRouteGuard>
                 } />
                 <Route path="/admin/products" element={
-                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                  <AdminRouteGuard adminUser={adminAuth.user} onAdminLogout={handleAdminLogout} tabKey="products">
                     <AdminProducts />
-                  </AdminLayout>
+                  </AdminRouteGuard>
                 } />
                 <Route path="/admin/best-offers" element={
-                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                  <AdminRouteGuard adminUser={adminAuth.user} onAdminLogout={handleAdminLogout} tabKey="best-offers">
                     <AdminProducts filter="best-offers" />
-                  </AdminLayout>
+                  </AdminRouteGuard>
                 } />
                 <Route path="/admin/new-arrivals" element={
-                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                  <AdminRouteGuard adminUser={adminAuth.user} onAdminLogout={handleAdminLogout} tabKey="new-arrivals">
                     <AdminProducts filter="new-arrivals" />
-                  </AdminLayout>
+                  </AdminRouteGuard>
                 } />
                 <Route path="/admin/featured" element={
-                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                  <AdminRouteGuard adminUser={adminAuth.user} onAdminLogout={handleAdminLogout} tabKey="featured">
                     <AdminProducts filter="featured" />
-                  </AdminLayout>
+                  </AdminRouteGuard>
                 } />
                 <Route path="/admin/restock" element={
-                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                  <AdminRouteGuard adminUser={adminAuth.user} onAdminLogout={handleAdminLogout} tabKey="restock">
                     <AdminRestock />
-                  </AdminLayout>
+                  </AdminRouteGuard>
                 } />
                 <Route path="/admin/categories" element={
-                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                  <AdminRouteGuard adminUser={adminAuth.user} onAdminLogout={handleAdminLogout} tabKey="categories">
                     <AdminCategories />
-                  </AdminLayout>
+                  </AdminRouteGuard>
                 } />
                 <Route path="/admin/orders" element={
-                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                  <AdminRouteGuard adminUser={adminAuth.user} onAdminLogout={handleAdminLogout} tabKey="orders">
                     <AdminOrders />
-                  </AdminLayout>
+                  </AdminRouteGuard>
                 } />
                 <Route path="/admin/orders/pending" element={
-                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                  <AdminRouteGuard adminUser={adminAuth.user} onAdminLogout={handleAdminLogout} tabKey="orders">
                     <AdminOrders status="Pending" />
-                  </AdminLayout>
+                  </AdminRouteGuard>
                 } />
                 <Route path="/admin/orders/processing" element={
-                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                  <AdminRouteGuard adminUser={adminAuth.user} onAdminLogout={handleAdminLogout} tabKey="orders">
                     <AdminOrders status="Processing" />
-                  </AdminLayout>
+                  </AdminRouteGuard>
                 } />
                 <Route path="/admin/orders/packed" element={
-                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                  <AdminRouteGuard adminUser={adminAuth.user} onAdminLogout={handleAdminLogout} tabKey="orders">
                     <AdminOrders status="Packed" />
-                  </AdminLayout>
+                  </AdminRouteGuard>
                 } />
                 <Route path="/admin/orders/shipped" element={
-                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                  <AdminRouteGuard adminUser={adminAuth.user} onAdminLogout={handleAdminLogout} tabKey="orders">
                     <AdminOrders status="Shipped" />
-                  </AdminLayout>
+                  </AdminRouteGuard>
                 } />
                 <Route path="/admin/orders/out-for-delivery" element={
-                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                  <AdminRouteGuard adminUser={adminAuth.user} onAdminLogout={handleAdminLogout} tabKey="orders">
                     <AdminOrders status="Out for Delivery" />
-                  </AdminLayout>
+                  </AdminRouteGuard>
                 } />
                 <Route path="/admin/orders/delivered" element={
-                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                  <AdminRouteGuard adminUser={adminAuth.user} onAdminLogout={handleAdminLogout} tabKey="orders">
                     <AdminOrders status="Delivered" />
-                  </AdminLayout>
+                  </AdminRouteGuard>
                 } />
                 <Route path="/admin/orders/delayed" element={
-                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                  <AdminRouteGuard adminUser={adminAuth.user} onAdminLogout={handleAdminLogout} tabKey="orders">
                     <AdminOrders status="Delayed" />
-                  </AdminLayout>
+                  </AdminRouteGuard>
                 } />
                 <Route path="/admin/orders/cancelled" element={
-                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                  <AdminRouteGuard adminUser={adminAuth.user} onAdminLogout={handleAdminLogout} tabKey="orders">
                     <AdminOrders status="Cancelled" />
-                  </AdminLayout>
+                  </AdminRouteGuard>
                 } />
                 <Route path="/admin/orders/returned" element={
-                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                  <AdminRouteGuard adminUser={adminAuth.user} onAdminLogout={handleAdminLogout} tabKey="orders">
                     <AdminOrders status="Returned" />
-                  </AdminLayout>
+                  </AdminRouteGuard>
                 } />
                 <Route path="/admin/orders/detail/:id" element={
-                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                  <AdminRouteGuard adminUser={adminAuth.user} onAdminLogout={handleAdminLogout} tabKey="orders">
                     <AdminOrderDetail />
-                  </AdminLayout>
+                  </AdminRouteGuard>
                 } />
                 <Route path="/admin/delivery-fees" element={
-                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                  <AdminRouteGuard adminUser={adminAuth.user} onAdminLogout={handleAdminLogout} tabKey="delivery-zones">
                     <AdminDeliveryFees />
-                  </AdminLayout>
+                  </AdminRouteGuard>
                 } />
                 <Route path="/admin/delivery-settings" element={
-                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                  <AdminRouteGuard adminUser={adminAuth.user} onAdminLogout={handleAdminLogout} tabKey="delivery-zones">
                     <AdminDeliverySettings />
-                  </AdminLayout>
+                  </AdminRouteGuard>
                 } />
                 <Route path="/admin/delivery-zones" element={
-                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                  <AdminRouteGuard adminUser={adminAuth.user} onAdminLogout={handleAdminLogout} tabKey="delivery-zones">
                     <AdminDeliveryZones />
-                  </AdminLayout>
+                  </AdminRouteGuard>
                 } />
                 <Route path="/admin/courier-partners" element={
-                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                  <AdminRouteGuard adminUser={adminAuth.user} onAdminLogout={handleAdminLogout} tabKey="delivery-zones">
                     <AdminCouriers />
-                  </AdminLayout>
+                  </AdminRouteGuard>
                 } />
                 <Route path="/admin/discounts" element={
-                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                  <AdminRouteGuard adminUser={adminAuth.user} onAdminLogout={handleAdminLogout} tabKey="discounts">
                     <AdminDiscounts />
-                  </AdminLayout>
+                  </AdminRouteGuard>
                 } />
                 <Route path="/admin/price-details" element={
-                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                  <AdminRouteGuard adminUser={adminAuth.user} onAdminLogout={handleAdminLogout} tabKey="price-details">
                     <AdminPriceDetails />
-                  </AdminLayout>
+                  </AdminRouteGuard>
                 } />
                 <Route path="/admin/users" element={
-                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                  <AdminRouteGuard adminUser={adminAuth.user} onAdminLogout={handleAdminLogout} tabKey="users">
                     <AdminUsers />
-                  </AdminLayout>
+                  </AdminRouteGuard>
                 } />
                 <Route path="/admin/credentials" element={
-                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                  <AdminRouteGuard adminUser={adminAuth.user} onAdminLogout={handleAdminLogout} fullAdminOnly>
                     <AdminCredentials />
-                  </AdminLayout>
+                  </AdminRouteGuard>
                 } />
+                <Route path="/admin/subadmin-access" element={
+                  <AdminRouteGuard adminUser={adminAuth.user} onAdminLogout={handleAdminLogout} fullAdminOnly>
+                    <AdminSubAdminAccess />
+                  </AdminRouteGuard>
+                } />
+                <Route path="/admin/subadmin-history" element={<Navigate to="/admin/subadmin-access?tab=history" replace />} />
                 <Route path="/admin/contact" element={
-                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                  <AdminRouteGuard adminUser={adminAuth.user} onAdminLogout={handleAdminLogout} tabKey="contact">
                     <AdminContact />
-                  </AdminLayout>
+                  </AdminRouteGuard>
                 } />
                 <Route path="/admin/edit-home" element={
-                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                  <AdminRouteGuard adminUser={adminAuth.user} onAdminLogout={handleAdminLogout} tabKey="pages">
                     <AdminEditHome />
-                  </AdminLayout>
+                  </AdminRouteGuard>
                 } />
                 <Route path="/admin/edit-contact" element={
-                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                  <AdminRouteGuard adminUser={adminAuth.user} onAdminLogout={handleAdminLogout} tabKey="pages">
                     <AdminEditContact />
-                  </AdminLayout>
+                  </AdminRouteGuard>
                 } />
                 <Route path="/admin/edit-header-footer" element={
-                  <AdminLayout adminUser={adminAuth.user} onAdminLogout={handleAdminLogout}>
+                  <AdminRouteGuard adminUser={adminAuth.user} onAdminLogout={handleAdminLogout} tabKey="pages">
                     <AdminEditHeaderFooter />
-                  </AdminLayout>
+                  </AdminRouteGuard>
                 } />
               </>
             ) : (

@@ -6,8 +6,8 @@ import {
   FiX, FiMail, FiLock, FiEye, FiEyeOff, FiArrowRight,
   FiUser, FiPhone, FiCheck, FiAlertCircle,
 } from 'react-icons/fi';
-import { MdElectricBolt } from 'react-icons/md';
 import api, { setCsrfToken } from '../../lib/api';
+import { isAdminPanelUser, getFirstAllowedAdminPath } from '../../config/adminTabs';
 import { handleUserLoginSession } from '../../lib/authSession';
 import { closeDrawer } from '../../store/cartSlice';
 
@@ -284,12 +284,19 @@ function LoginForm({ onSwitch, onClose, onUserAuthenticated, onGoogleCredential,
     localStorage.removeItem('admin_token');
     localStorage.removeItem('user_token');
 
-    if (data.user?.role === 'admin') {
+    if (isAdminPanelUser(data.user)) {
       localStorage.setItem('admin_user', JSON.stringify(data.user));
       window.dispatchEvent(new Event('adminLogin'));
-      window.dispatchEvent(new CustomEvent('showToast', { detail: { type: 'success', message: 'Welcome back Admin! Logged in successfully.' } }));
+      window.dispatchEvent(new CustomEvent('showToast', {
+        detail: {
+          type: 'success',
+          message: data.user.role === 'subadmin'
+            ? 'Welcome back Sub Admin! Logged in successfully.'
+            : 'Welcome back Admin! Logged in successfully.',
+        },
+      }));
       onClose();
-      navigate('/admin/dashboard');
+      navigate(getFirstAllowedAdminPath(data.user));
     } else {
       localStorage.setItem('user_profile', JSON.stringify(data.user));
       handleUserLoginSession(data.user);
@@ -765,12 +772,19 @@ export default function AuthModal({ isOpen, onClose, defaultTab = 'login', redir
       localStorage.removeItem('admin_token');
       localStorage.removeItem('user_token');
 
-      if (data.user?.role === 'admin') {
+      if (isAdminPanelUser(data.user)) {
         localStorage.setItem('admin_user', JSON.stringify(data.user));
         window.dispatchEvent(new Event('adminLogin'));
-        window.dispatchEvent(new CustomEvent('showToast', { detail: { type: 'success', message: 'Welcome back Admin! Logged in successfully.' } }));
+        window.dispatchEvent(new CustomEvent('showToast', {
+          detail: {
+            type: 'success',
+            message: data.user.role === 'subadmin'
+              ? 'Welcome back Sub Admin! Logged in successfully.'
+              : 'Welcome back Admin! Logged in successfully.',
+          },
+        }));
         onClose();
-        navigate('/admin/dashboard');
+        navigate(getFirstAllowedAdminPath(data.user));
       } else {
         localStorage.setItem('user_profile', JSON.stringify(data.user));
         handleUserLoginSession(data.user);
@@ -851,14 +865,12 @@ export default function AuthModal({ isOpen, onClose, defaultTab = 'login', redir
                   style={{ backgroundImage: 'radial-gradient(circle, #ffffff 1px, transparent 1px)', backgroundSize: '24px 24px' }} />
 
                 {/* Logo */}
-                <div className="relative z-10 flex items-center gap-2 mb-8">
-                  <div className="w-8 h-8 rounded-lg flex items-center justify-center shadow-lg"
-                    style={{ background: 'linear-gradient(135deg, #2563EB 0%, #06B6D4 100%)' }}>
-                    <MdElectricBolt className="text-white text-base" />
-                  </div>
-                  <span className="font-display font-black text-lg text-white">
-                    Components<span className="text-[#06B6D4]">Dukan</span>
-                  </span>
+                <div className="relative z-10 inline-flex items-center self-start bg-white rounded-xl px-3 py-1.5 shadow-md mb-8">
+                  <img
+                    src="/images/componentsdukan-logo.png"
+                    alt="ComponentsDukan"
+                    className="h-9 w-auto object-contain"
+                  />
                 </div>
 
                 {/* Dynamic heading based on tab */}
@@ -922,13 +934,11 @@ export default function AuthModal({ isOpen, onClose, defaultTab = 'login', redir
 
                 {/* Mobile logo */}
                 <div className="sm:hidden flex items-center gap-2 px-5 pt-5">
-                  <div className="w-7 h-7 rounded-lg flex items-center justify-center"
-                    style={{ background: 'linear-gradient(135deg, #2563EB 0%, #06B6D4 100%)' }}>
-                    <MdElectricBolt className="text-white text-xs" />
-                  </div>
-                  <span className="font-display font-black text-base text-[#0F172A]">
-                    Components<span className="text-[#2563eb]">Dukan</span>
-                  </span>
+                  <img
+                    src="/images/componentsdukan-logo.png"
+                    alt="ComponentsDukan"
+                    className="h-9 w-auto object-contain mix-blend-multiply"
+                  />
                 </div>
 
                 {/* Tab pills */}

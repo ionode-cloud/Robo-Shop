@@ -4,6 +4,9 @@ import { FiSearch, FiPlus, FiEdit, FiTrash2, FiX, FiMapPin, FiClock, FiDollarSig
 import api from '../../lib/api';
 import { getSocket } from '../../lib/socket';
 import AdminHeader from '../../components/admin/AdminHeader';
+import AdminPagination from '../../components/admin/AdminPagination';
+import AdminExcelExport from '../../components/admin/AdminExcelExport';
+import { downloadExcelWorkbook, formatExcelDateTime } from '../../utils/excelExport';
 import RoboLoader from '../../components/ui/RoboLoader';
 
 export default function AdminDeliveryZones({ embedded = false }) {
@@ -28,7 +31,7 @@ export default function AdminDeliveryZones({ embedded = false }) {
   
   // Pagination
   const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 25;
+  const [itemsPerPage, setItemsPerPage] = useState(25);
 
   const fetchZones = async () => {
     setLoading(true);
@@ -118,14 +121,54 @@ export default function AdminDeliveryZones({ embedded = false }) {
     (z.state || '').toLowerCase().includes(search.toLowerCase())
   );
 
-  const totalPages = Math.ceil(filtered.length / itemsPerPage);
-  const currentZones = filtered.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / itemsPerPage));
+  const safePage = Math.min(currentPage, totalPages);
+  const currentZones = filtered.slice((safePage - 1) * itemsPerPage, safePage * itemsPerPage);
+
+  const handleExportZonesExcel = ({ filteredRecords, dateTag }) => {
+    const rows = filteredRecords.map((z, idx) => [
+      idx + 1,
+      z.country || 'India',
+      z.state || '',
+      z.district || z.city || '',
+      z.city || '',
+      z.pincode || '',
+      Number(z.deliveryFee ?? 0),
+      Number(z.deliveryDays ?? 3),
+      z.isActive ? 'Active' : 'Disabled',
+      formatExcelDateTime(z.createdAt),
+      formatExcelDateTime(z.updatedAt),
+    ]);
+
+    downloadExcelWorkbook({
+      filename: `district_delivery_zones_${dateTag}.xlsx`,
+      sheets: [
+        {
+          name: 'District Delivery & Fees',
+          columns: [
+            { label: '#' },
+            { label: 'Country' },
+            { label: 'State' },
+            { label: 'District' },
+            { label: 'City' },
+            { label: 'PIN Code' },
+            { label: 'Delivery Fee (INR)' },
+            { label: 'Estimated Delivery (Days)' },
+            { label: 'Status' },
+            { label: 'Created Date' },
+            { label: 'Updated Date' },
+          ],
+          rows,
+        },
+      ],
+    });
+  };
 
   return (
-    <div className={embedded ? '' : 'min-h-screen bg-gray-50/50'}>
+    <div className={embedded ? 'flex-1 flex flex-col w-full' : 'min-h-screen bg-gray-50/50 flex flex-col w-full'}>
       {!embedded && <AdminHeader title="District Delivery & Fees Management" />}
 
-      <div className={embedded ? 'space-y-5' : 'p-4 sm:p-6 max-w-[1600px] mx-auto space-y-5'}>
+      <div className={embedded ? 'space-y-5 flex-1 flex flex-col w-full' : 'p-4 sm:p-6 w-full flex-1 flex flex-col space-y-5'}>
         
         {/* Top Control Bar */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-gray-200/80 shadow-xs">
@@ -148,10 +191,19 @@ export default function AdminDeliveryZones({ embedded = false }) {
             )}
           </div>
           
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
             <span className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 text-blue-700 text-xs font-bold border border-blue-100">
               <FiGlobe className="text-sm" /> Total Districts: {zones.length}
             </span>
+            <AdminExcelExport
+              records={filtered}
+              dateFieldOptions={[
+                { key: 'created', label: 'Created Date', getDate: z => z.createdAt },
+                { key: 'updated', label: 'Updated Date', getDate: z => z.updatedAt || z.createdAt },
+              ]}
+              onExport={handleExportZonesExcel}
+              itemLabel="district zones"
+            />
             <button
               onClick={openAddModal}
               className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-white text-xs font-bold transition-all hover:opacity-90 shadow-xs"
@@ -163,13 +215,13 @@ export default function AdminDeliveryZones({ embedded = false }) {
         </div>
 
         {/* Zone Registry Table */}
-        <div className="bg-white rounded-2xl border border-gray-200/80 shadow-xs overflow-hidden">
+        <div className="bg-white rounded-2xl border border-gray-200/80 shadow-xs overflow-hidden flex-1 flex flex-col w-full">
           {loading ? (
-            <div className="flex items-center justify-center py-16">
+            <div className="flex-1 flex items-center justify-center py-16">
               <RoboLoader size="lg" label="Loading district delivery data..." />
             </div>
           ) : (
-            <div className="overflow-x-auto overflow-y-auto w-full max-h-[420px] admin-sidebar-scroll">
+            <div className="overflow-x-auto w-full flex-1">
               <table className="w-full text-left border-collapse min-w-[900px]">
                 <thead className="sticky top-0 z-10 bg-gray-50/95 backdrop-blur-xs shadow-xs">
                   <tr className="border-b border-gray-200/80 text-[11px] font-black text-gray-500 uppercase tracking-wider">
@@ -266,48 +318,14 @@ export default function AdminDeliveryZones({ embedded = false }) {
             </div>
           )}
 
-          {/* Pagination Controls */}
-          {totalPages > 1 && (
-            <div className="flex items-center justify-between border-t border-gray-200/80 px-6 py-4 bg-gray-50/50 flex-wrap gap-4">
-              <p className="text-xs text-gray-500 font-semibold">
-                Showing <span className="text-gray-900 font-bold">{(currentPage - 1) * itemsPerPage + 1}</span> to{' '}
-                <span className="text-gray-900 font-bold">{Math.min(currentPage * itemsPerPage, filtered.length)}</span> of{' '}
-                <span className="text-gray-900 font-bold">{filtered.length}</span> district zones
-              </p>
-
-              <div className="flex items-center gap-1.5">
-                <button
-                  onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
-                  disabled={currentPage === 1}
-                  className="px-3 py-1.5 rounded-lg border border-gray-200 text-xs font-bold text-gray-700 bg-white hover:bg-gray-100 disabled:opacity-40 transition-all shadow-xs"
-                >
-                  Prev
-                </button>
-                
-                {Array.from({ length: totalPages }, (_, i) => i + 1).map(page => (
-                  <button
-                    key={page}
-                    onClick={() => setCurrentPage(page)}
-                    className={`w-8 h-8 rounded-lg text-xs font-bold transition-all ${
-                      currentPage === page
-                        ? 'bg-primary-600 text-white shadow-xs'
-                        : 'bg-white border border-gray-200 text-gray-700 hover:bg-gray-100'
-                    }`}
-                  >
-                    {page}
-                  </button>
-                ))}
-
-                <button
-                  onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
-                  disabled={currentPage === totalPages}
-                  className="px-3 py-1.5 rounded-lg border border-gray-200 text-xs font-bold text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-40 transition-all shadow-xs"
-                >
-                  Next
-                </button>
-              </div>
-            </div>
-          )}
+          <AdminPagination
+            currentPage={safePage}
+            totalItems={filtered.length}
+            itemsPerPage={itemsPerPage}
+            onPageChange={setCurrentPage}
+            onItemsPerPageChange={setItemsPerPage}
+            itemLabel="district zones"
+          />
         </div>
       </div>
 

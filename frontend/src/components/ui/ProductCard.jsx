@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { motion } from 'framer-motion';
 import { FiHeart, FiMinus, FiPlus, FiBell, FiCheck } from 'react-icons/fi';
-import { addToCart, updateQuantity, removeFromCart, openDrawer } from '../../store/cartSlice';
+import { addToCart, updateQuantity, openDrawer, getCartItemKey } from '../../store/cartSlice';
 import { toggleWishlist, selectIsWishlisted } from '../../store/wishlistSlice';
 import { getMediaUrl, handleMediaError } from '../../lib/api';
 import { getProductPath } from '../../utils/productUrl';
@@ -15,8 +15,16 @@ export default function ProductCard({ product }) {
   const prodId = String(product._id || product.id);
   const productUrl = getProductPath(product);
   const isWishlisted = useSelector(selectIsWishlisted(prodId));
+  const { activeSide, activeSubVariant, activePack, price: unitPrice, oldPrice: unitOldPrice, image: displayImage, stockQty: effectiveStockQty } = getEffectiveProductDisplay(product);
+  const packLabelText = activePack ? (activePack.label || `Pack of ${activePack.packQty}`) : '';
+  const targetCartKey = getCartItemKey({
+    _id: prodId,
+    side: activeSide?.name,
+    subVariant: activeSubVariant?.name,
+    pack: packLabelText,
+  });
   const cartItems = useSelector(state => state.cart.items);
-  const existingInCart = cartItems.find(i => i.id === prodId);
+  const existingInCart = cartItems.find(i => (i.cartKey || getCartItemKey(i)) === targetCartKey);
 
   const [quantity, setQuantity] = useState(existingInCart ? existingInCart.quantity : 1);
   const [addedToCart, setAddedToCart] = useState(false);
@@ -27,7 +35,6 @@ export default function ProductCard({ product }) {
     }
   }, [existingInCart]);
 
-  const { activeSide, price: unitPrice, oldPrice: unitOldPrice, image: displayImage, stockQty: effectiveStockQty } = getEffectiveProductDisplay(product);
   const maxStock = effectiveStockQty !== undefined ? effectiveStockQty : (product.stock === 'Out of Stock' ? 0 : 9999);
   const isOutOfStock = product.stock === 'Out of Stock' || maxStock <= 0;
   const { subscribed: isNotifySubscribed, submitting: notifySubmitting, requestNotify } = useRestockSubscription(prodId, isOutOfStock);
@@ -60,7 +67,7 @@ export default function ProductCard({ product }) {
     if (isOutOfStock) return;
 
     if (existingInCart) {
-      dispatch(updateQuantity({ id: prodId, quantity: quantity }));
+      dispatch(updateQuantity({ id: existingInCart.cartKey || prodId, cartKey: existingInCart.cartKey, quantity: quantity }));
       setAddedToCart(true);
       setTimeout(() => setAddedToCart(false), 1500);
       dispatch(openDrawer());
@@ -68,10 +75,13 @@ export default function ProductCard({ product }) {
         detail: { type: 'success', message: `Updated '${product.name}' quantity in cart to ${quantity}.` }
       }));
     } else {
+      const variantParts = [activeSide?.name, activeSubVariant?.name, packLabelText].filter(Boolean);
       dispatch(addToCart({
         ...product,
-        name: activeSide ? `${product.name} (${activeSide.name})` : product.name,
+        name: variantParts.length > 0 ? `${product.name} (${variantParts.join(' · ')})` : product.name,
         side: activeSide?.name,
+        subVariant: activeSubVariant?.name,
+        pack: packLabelText || undefined,
         price: unitPrice,
         oldPrice: unitOldPrice,
         image: displayImage,

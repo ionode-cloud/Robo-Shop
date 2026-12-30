@@ -1,9 +1,12 @@
 import { useState, useEffect } from 'react';
-import { FiDollarSign, FiTrendingUp, FiCornerUpLeft, FiClock, FiSearch, FiEye, FiDownload, FiFileText, FiX } from 'react-icons/fi';
+import { FiDollarSign, FiTrendingUp, FiCornerUpLeft, FiClock, FiSearch, FiEye, FiFileText, FiX } from 'react-icons/fi';
 import { useNavigate } from 'react-router-dom';
 import api from '../../lib/api';
 import { getSocket } from '../../lib/socket';
 import AdminHeader from '../../components/admin/AdminHeader';
+import AdminPagination from '../../components/admin/AdminPagination';
+import AdminExcelExport from '../../components/admin/AdminExcelExport';
+import { downloadExcelWorkbook, formatExcelDateTime } from '../../utils/excelExport';
 import RoboLoader from '../../components/ui/RoboLoader';
 
 export default function AdminRevenue() {
@@ -13,7 +16,7 @@ export default function AdminRevenue() {
   const [activeTab, setActiveTab] = useState('all'); // 'all' | 'returns'
   const [search, setSearch] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 25;
+  const [itemsPerPage, setItemsPerPage] = useState(25);
 
   const fetchRevenueData = async () => {
     setLoading(true);
@@ -38,26 +41,6 @@ export default function AdminRevenue() {
     };
   }, []);
 
-  const downloadCSVReport = () => {
-    const list = activeTab === 'all' ? (data?.payments || []) : (data?.returns || []);
-    if (!list || list.length === 0) return alert('No financial records available to export');
-
-    let csv = 'data:text/csv;charset=utf-8,Order ID,Customer,Mobile,Payment Method,Payment Status,Order Status,Amount (INR),Date\n';
-    list.forEach(o => {
-      const cust = o.user?.fullName || o.shippingAddress?.fullName || 'Guest';
-      const mob = o.user?.mobile || o.shippingAddress?.mobile || 'N/A';
-      const oid = o.orderNumber || `RoBo-IND-${o._id.slice(-6).toUpperCase()}`;
-      csv += `"${oid}","${cust}","${mob}","${o.paymentMethod}","${o.paymentStatus}","${o.orderStatus}",${o.totalAmount},"${new Date(o.createdAt).toLocaleDateString('en-IN')}"\n`;
-    });
-
-    const link = document.createElement('a');
-    link.href = encodeURI(csv);
-    link.download = `roboshop_revenue_${activeTab}_report.csv`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  };
-
   const listToFilter = activeTab === 'all' ? (data?.payments || []) : (data?.returns || []);
 
   const filtered = listToFilter.filter(o => {
@@ -71,8 +54,90 @@ export default function AdminRevenue() {
     return id.includes(term) || cust.includes(term) || mob.includes(term) || method.includes(term) || status.includes(term);
   });
 
-  const totalPages = Math.ceil(filtered.length / itemsPerPage);
-  const currentList = filtered.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / itemsPerPage));
+  const safePage = Math.min(currentPage, totalPages);
+  const currentList = filtered.slice((safePage - 1) * itemsPerPage, safePage * itemsPerPage);
+
+  const handleExportRevenueExcel = ({ filteredRecords, dateTag }) => {
+    const billRows = filteredRecords.map((o, idx) => {
+      const oid = o.orderNumber || `RoBo-IND-${String(o._id || '').slice(-6).toUpperCase()}`;
+      const cust = o.user?.fullName || o.shippingAddress?.fullName || 'Guest User';
+      const mob = o.user?.mobile || o.shippingAddress?.mobile || 'N/A';
+      const email = o.user?.email || '—';
+
+      return [
+        idx + 1,
+        oid,
+        formatExcelDateTime(o.orderDate || o.createdAt),
+        cust,
+        mob,
+        email,
+        o.paymentMethod || 'COD',
+        o.paymentStatus || 'Pending',
+        o.razorpayPaymentId || '—',
+        o.orderStatus || 'Placed',
+        Number(o.subtotal ?? o.totalAmount ?? 0),
+        Number(o.couponDiscount ?? 0),
+        Number(o.shippingCharge ?? 0),
+        Number(o.extraFeesTotal ?? 0),
+        Number(o.totalAmount ?? 0),
+      ];
+    });
+
+    const totalBillAmount = filteredRecords.reduce((s, o) => s + (Number(o.totalAmount) || 0), 0);
+    const paidAmount = filteredRecords
+      .filter(o => o.paymentStatus === 'Paid')
+      .reduce((s, o) => s + (Number(o.totalAmount) || 0), 0);
+    const pendingAmount = filteredRecords
+      .filter(o => (o.paymentStatus || 'Pending') === 'Pending')
+      .reduce((s, o) => s + (Number(o.totalAmount) || 0), 0);
+    const refundedAmount = filteredRecords
+      .filter(o => o.paymentStatus === 'Refunded' || o.orderStatus === 'Returned')
+      .reduce((s, o) => s + (Number(o.totalAmount) || 0), 0);
+
+    downloadExcelWorkbook({
+      filename: `revenue_${activeTab}_bills_${dateTag}.xlsx`,
+      sheets: [
+        {
+          name: activeTab === 'returns' ? 'Returned & Refund Bills' : 'Financial Bills',
+          columns: [
+            { label: '#' },
+            { label: 'Bill / Order ID' },
+            { label: 'Transaction Date' },
+            { label: 'Customer Name' },
+            { label: 'Mobile' },
+            { label: 'Email' },
+            { label: 'Payment Method' },
+            { label: 'Payment Status' },
+            { label: 'Razorpay Payment ID' },
+            { label: 'Order Status' },
+            { label: 'Subtotal (INR)' },
+            { label: 'Coupon Discount (INR)' },
+            { label: 'Shipping Charge (INR)' },
+            { label: 'Extra Fees (INR)' },
+            { label: 'Bill Amount (INR)' },
+          ],
+          rows: billRows,
+        },
+        {
+          name: 'Revenue Summary',
+          columns: [
+            { label: 'Metric' },
+            { label: 'Value' },
+          ],
+          rows: [
+            ['Report Scope', activeTab === 'returns' ? 'Returned & Refund Bills' : 'All Payments & Bills'],
+            ['Date Range Tag', dateTag],
+            ['Total Bills Count', filteredRecords.length],
+            ['Total Bill Value (INR)', Math.round(totalBillAmount * 100) / 100],
+            ['Paid Bills Value (INR)', Math.round(paidAmount * 100) / 100],
+            ['Pending Payment Value (INR)', Math.round(pendingAmount * 100) / 100],
+            ['Refunded / Returned Value (INR)', Math.round(refundedAmount * 100) / 100],
+          ],
+        },
+      ],
+    });
+  };
 
   const stats = data?.stats || {
     grossRevenue: 0,
@@ -86,10 +151,10 @@ export default function AdminRevenue() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50/50">
+    <div className="min-h-screen bg-gray-50/50 flex flex-col w-full">
       <AdminHeader title="Revenue & Financial Bills Management" />
 
-      <div className="p-4 sm:p-6 max-w-[1600px] mx-auto space-y-6">
+      <div className="p-4 sm:p-6 w-full flex-1 flex flex-col space-y-6">
 
         {/* Top Financial Stat Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
@@ -187,9 +252,9 @@ export default function AdminRevenue() {
             </button>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             {/* Search Input */}
-            <div className="relative flex-1 max-w-xs">
+            <div className="relative flex-1 min-w-[200px] sm:w-64">
               <FiSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 text-sm" />
               <input
                 type="text"
@@ -205,25 +270,29 @@ export default function AdminRevenue() {
               )}
             </div>
 
-            {/* CSV Export */}
-            <button
-              onClick={downloadCSVReport}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-gray-900 hover:bg-black text-white text-xs font-bold rounded-xl transition-all shadow-xs shrink-0"
-            >
-              <FiDownload className="text-xs" /> Export Report (.CSV)
-            </button>
+            {/* Excel Export with Calendar Date Range */}
+            <AdminExcelExport
+              records={filtered}
+              dateFieldOptions={[
+                { key: 'transactionDate', label: 'Transaction Date', getDate: o => o.orderDate || o.createdAt },
+                { key: 'updatedAt', label: 'Updated Date', getDate: o => o.updatedAt || o.createdAt },
+              ]}
+              onExport={handleExportRevenueExcel}
+              itemLabel="financial bills"
+              buttonClassName="py-2"
+            />
           </div>
 
         </div>
 
         {/* Transactions Table */}
-        <div className="bg-white rounded-2xl border border-gray-200/80 shadow-xs overflow-hidden">
+        <div className="bg-white rounded-2xl border border-gray-200/80 shadow-xs overflow-hidden flex-1 flex flex-col w-full">
           {loading ? (
-            <div className="flex items-center justify-center py-16">
+            <div className="flex-1 flex items-center justify-center py-16">
               <RoboLoader size="lg" label="Loading financial statement logs..." />
             </div>
           ) : (
-            <div className="overflow-x-auto overflow-y-auto w-full max-h-[420px] admin-sidebar-scroll">
+            <div className="overflow-x-auto w-full flex-1">
               <table className="w-full text-left border-collapse min-w-[1000px]">
                 <thead className="sticky top-0 z-10 bg-gray-50/95 backdrop-blur-xs shadow-xs">
                   <tr className="border-b border-gray-200/80 text-[11px] font-black text-gray-500 uppercase tracking-wider">
@@ -324,48 +393,14 @@ export default function AdminRevenue() {
             </div>
           )}
 
-          {/* Pagination */}
-          {totalPages > 1 && (
-            <div className="flex items-center justify-between border-t border-gray-200/80 px-6 py-4 bg-gray-50/50 flex-wrap gap-4">
-              <p className="text-xs text-gray-500 font-semibold">
-                Showing <span className="text-gray-900 font-bold">{(currentPage - 1) * itemsPerPage + 1}</span> to{' '}
-                <span className="text-gray-900 font-bold">{Math.min(currentPage * itemsPerPage, filtered.length)}</span> of{' '}
-                <span className="text-gray-900 font-bold">{filtered.length}</span> financial bills
-              </p>
-
-              <div className="flex items-center gap-1.5">
-                <button
-                  onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
-                  disabled={currentPage === 1}
-                  className="px-3 py-1.5 rounded-lg border border-gray-200 text-xs font-bold text-gray-700 bg-white hover:bg-gray-100 disabled:opacity-40 transition-all shadow-xs"
-                >
-                  Prev
-                </button>
-                
-                {Array.from({ length: totalPages }, (_, i) => i + 1).map(page => (
-                  <button
-                    key={page}
-                    onClick={() => setCurrentPage(page)}
-                    className={`w-8 h-8 rounded-lg text-xs font-bold transition-all ${
-                      currentPage === page
-                        ? 'bg-primary-600 text-white shadow-xs'
-                        : 'bg-white border border-gray-200 text-gray-700 hover:bg-gray-100'
-                    }`}
-                  >
-                    {page}
-                  </button>
-                ))}
-
-                <button
-                  onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
-                  disabled={currentPage === totalPages}
-                  className="px-3 py-1.5 rounded-lg border border-gray-200 text-xs font-bold text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-40 transition-all shadow-xs"
-                >
-                  Next
-                </button>
-              </div>
-            </div>
-          )}
+          <AdminPagination
+            currentPage={safePage}
+            totalItems={filtered.length}
+            itemsPerPage={itemsPerPage}
+            onPageChange={setCurrentPage}
+            onItemsPerPageChange={setItemsPerPage}
+            itemLabel="financial bills"
+          />
         </div>
 
       </div>

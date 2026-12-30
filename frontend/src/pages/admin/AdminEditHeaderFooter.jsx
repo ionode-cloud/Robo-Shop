@@ -2,11 +2,115 @@ import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FiSave, FiInfo, FiSliders, FiRefreshCw, FiFacebook, FiTwitter, FiGithub, FiYoutube, FiInstagram, FiLinkedin } from 'react-icons/fi';
 import AdminHeader from '../../components/admin/AdminHeader';
+import AdminPagination from '../../components/admin/AdminPagination';
 import PagesManagementTabs from '../../components/admin/PagesManagementTabs';
 import api from '../../lib/api';
 import RoboLoader from '../../components/ui/RoboLoader';
 
 const AUTH = () => ({ 'X-Auth-Scope': 'admin' });
+
+function LinkListEditor({ title, list, setList }) {
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(5);
+
+  const handleUpdate = (index, key, val) => {
+    const updated = [...list];
+    updated[index] = { ...updated[index], [key]: val };
+    setList(updated);
+  };
+
+  const handleAdd = () => {
+    const next = [...list, { label: '', path: '' }];
+    setList(next);
+    setPage(Math.max(1, Math.ceil(next.length / perPage)));
+  };
+
+  const handleRemove = (index) => {
+    setList(list.filter((_, idx) => idx !== index));
+  };
+
+  const totalPages = Math.max(1, Math.ceil(list.length / perPage));
+  const safePage = Math.min(page, totalPages);
+  const start = (safePage - 1) * perPage;
+  const pagedList = list.slice(start, start + perPage);
+
+  return (
+    <div className="bg-white rounded-3xl border border-gray-100 p-6 shadow-sm flex flex-col space-y-4">
+      <div className="flex items-center justify-between border-b border-gray-50 pb-3">
+        <h3 className="text-gray-800 text-sm font-bold flex items-center gap-1.5">
+          <span className="w-1.5 h-3 bg-blue-600 rounded-full"></span>
+          {title}
+        </h3>
+        <button
+          type="button"
+          onClick={handleAdd}
+          className="px-3 py-1 bg-blue-50 text-blue-600 hover:bg-blue-100 rounded-xl text-[11px] font-extrabold transition-all"
+        >
+          + Add Link
+        </button>
+      </div>
+
+      {list.length === 0 ? (
+        <p className="text-xs text-gray-400 italic py-2">No links added. Click "+ Add Link" to add one.</p>
+      ) : (
+        <div className="space-y-3 flex-1 flex flex-col">
+          <div className="space-y-3">
+            {pagedList.map((item, offsetIdx) => {
+              const idx = start + offsetIdx;
+              return (
+                <div key={idx} className="flex items-center gap-3 bg-gray-50/50 p-3 rounded-2xl border border-gray-100">
+                  <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">Link Label</label>
+                      <input
+                        type="text"
+                        value={item.label}
+                        onChange={e => handleUpdate(idx, 'label', e.target.value)}
+                        required
+                        className="w-full pl-3 pr-3 py-1.5 bg-white border border-gray-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 mt-1"
+                        placeholder="e.g. Arduino"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">Path / URL</label>
+                      <input
+                        type="text"
+                        value={item.path}
+                        onChange={e => handleUpdate(idx, 'path', e.target.value)}
+                        required
+                        className="w-full pl-3 pr-3 py-1.5 bg-white border border-gray-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 mt-1"
+                        placeholder="e.g. /products?category=Arduino"
+                      />
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleRemove(idx)}
+                    className="p-2 text-red-500 hover:bg-red-50 rounded-xl transition-all self-end mb-0.5"
+                    title="Remove Link"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+
+          <AdminPagination
+            currentPage={safePage}
+            totalItems={list.length}
+            itemsPerPage={perPage}
+            onPageChange={setPage}
+            onItemsPerPageChange={setPerPage}
+            itemLabel="links"
+            pageSizeOptions={[5, 10, 25]}
+            className="rounded-2xl border border-gray-200/80"
+          />
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function AdminEditHeaderFooter() {
   const [loading, setLoading] = useState(true);
@@ -146,83 +250,6 @@ export default function AdminEditHeaderFooter() {
     } finally {
       setSaving(false);
     }
-  };
-
-  const renderLinkListEditor = (title, list, setList) => {
-    const handleUpdate = (index, key, val) => {
-      const updated = [...list];
-      updated[index] = { ...updated[index], [key]: val };
-      setList(updated);
-    };
-
-    const handleAdd = () => {
-      setList([...list, { label: '', path: '' }]);
-    };
-
-    const handleRemove = (index) => {
-      setList(list.filter((_, idx) => idx !== index));
-    };
-
-    return (
-      <div className="bg-white rounded-3xl border border-gray-100 p-6 shadow-sm space-y-4">
-        <div className="flex items-center justify-between border-b border-gray-50 pb-3">
-          <h3 className="text-gray-800 text-sm font-bold flex items-center gap-1.5">
-            <span className="w-1.5 h-3 bg-blue-600 rounded-full"></span>
-            {title}
-          </h3>
-          <button
-            type="button"
-            onClick={handleAdd}
-            className="px-3 py-1 bg-blue-50 text-blue-600 hover:bg-blue-100 rounded-xl text-[11px] font-extrabold transition-all"
-          >
-            + Add Link
-          </button>
-        </div>
-        
-        {list.length === 0 ? (
-          <p className="text-xs text-gray-400 italic py-2">No links added. Click "+ Add Link" to add one.</p>
-        ) : (
-          <div className="space-y-3 max-h-[300px] overflow-y-auto pr-1">
-            {list.map((item, idx) => (
-              <div key={idx} className="flex items-center gap-3 bg-gray-50/50 p-3 rounded-2xl border border-gray-100">
-                <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">Link Label</label>
-                    <input
-                      type="text"
-                      value={item.label}
-                      onChange={e => handleUpdate(idx, 'label', e.target.value)}
-                      required
-                      className="w-full pl-3 pr-3 py-1.5 bg-white border border-gray-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 mt-1"
-                      placeholder="e.g. Arduino"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">Path / URL</label>
-                    <input
-                      type="text"
-                      value={item.path}
-                      onChange={e => handleUpdate(idx, 'path', e.target.value)}
-                      required
-                      className="w-full pl-3 pr-3 py-1.5 bg-white border border-gray-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 mt-1"
-                      placeholder="e.g. /products?category=Arduino"
-                    />
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleRemove(idx)}
-                  className="p-2 text-red-500 hover:bg-red-50 rounded-xl transition-all self-end mb-0.5"
-                  title="Remove Link"
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    );
   };
 
   return (
@@ -590,10 +617,10 @@ export default function AdminEditHeaderFooter() {
 
                 {/* Footer Navigation Lists */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  {renderLinkListEditor('Categories Links', categoriesLinks, setCategoriesLinks)}
-                  {renderLinkListEditor('Useful Links', usefulLinks, setUsefulLinks)}
-                  {renderLinkListEditor('Customer Service Links', customerServiceLinks, setCustomerServiceLinks)}
-                  {renderLinkListEditor('Bottom Bar Links (Privacy, Terms, Sitemap)', bottomLinks, setBottomLinks)}
+                  <LinkListEditor title="Categories Links" list={categoriesLinks} setList={setCategoriesLinks} />
+                  <LinkListEditor title="Useful Links" list={usefulLinks} setList={setUsefulLinks} />
+                  <LinkListEditor title="Customer Service Links" list={customerServiceLinks} setList={setCustomerServiceLinks} />
+                  <LinkListEditor title="Bottom Bar Links (Privacy, Terms, Sitemap)" list={bottomLinks} setList={setBottomLinks} />
                 </div>
               </div>
             )}

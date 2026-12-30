@@ -8,6 +8,7 @@ import {
 import api from '../../lib/api';
 import { getSocket } from '../../lib/socket';
 import AdminHeader from '../../components/admin/AdminHeader';
+import AdminPagination from '../../components/admin/AdminPagination';
 import AdminDeliveryZones from './AdminDeliveryZones';
 import { computeExtraFees } from '../../utils/extraFees';
 import RoboLoader from '../../components/ui/RoboLoader';
@@ -40,6 +41,8 @@ export default function AdminPriceDetails() {
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [errorMsg, setErrorMsg] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [itemsPerPage, setItemsPerPage] = useState(25);
 
   const fetchFees = useCallback(async () => {
     setLoading(true);
@@ -164,6 +167,14 @@ export default function AdminPriceDetails() {
     (f.description || '').toLowerCase().includes(search.toLowerCase())
   );
 
+  const totalPages = Math.max(1, Math.ceil(filtered.length / itemsPerPage));
+  const safePage = Math.min(currentPage, totalPages);
+  const pagedFees = filtered.slice((safePage - 1) * itemsPerPage, safePage * itemsPerPage);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [activeTab, search]);
+
   const activeFees = scopedFees.filter((f) => f.isActive !== false);
   const { breakdown: sampleBreakdown, total: sampleExtraTotal } = computeExtraFees(
     Number(previewSubtotal) || 0,
@@ -180,9 +191,9 @@ export default function AdminPriceDetails() {
   };
 
   return (
-    <div>
+    <div className="min-h-screen bg-gray-50/50 flex flex-col w-full">
       <AdminHeader title="Price Details & Fees" />
-      <div className="p-6 space-y-5">
+      <div className="p-4 sm:p-6 w-full flex-1 flex flex-col space-y-5">
         {/* Sub-navigation tabs matching PagesManagementTabs */}
         <div className="bg-white rounded-2xl border border-gray-100 p-2 shadow-sm flex items-center gap-2 overflow-x-auto scrollbar-none">
           <button
@@ -335,13 +346,13 @@ export default function AdminPriceDetails() {
         </div>
 
         {/* Table */}
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden flex-1 flex flex-col w-full">
           {loading ? (
-            <div className="py-12 flex items-center justify-center">
+            <div className="py-12 flex-1 flex items-center justify-center">
               <RoboLoader size="lg" label={`Loading ${isCodTab ? 'COD fees' : 'extra fees'}...`} />
             </div>
           ) : filtered.length === 0 ? (
-            <div className="p-10 text-center text-gray-400 text-sm">
+            <div className="p-10 flex-1 flex items-center justify-center text-center text-gray-400 text-sm">
               {search
                 ? `No ${isCodTab ? 'COD fees' : 'extra fees'} match your search.`
                 : isCodTab
@@ -349,7 +360,8 @@ export default function AdminPriceDetails() {
                   : 'No extra fees configured yet. Click "Add Extra Fee" to create Platform Fee or other charges.'}
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <>
+            <div className="overflow-x-auto flex-1">
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-gray-50/70 text-[11px] font-bold text-gray-500 uppercase tracking-wider border-b border-gray-100">
@@ -362,7 +374,7 @@ export default function AdminPriceDetails() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100 text-sm">
-                  {filtered.map((fee) => (
+                  {pagedFees.map((fee) => (
                     <tr key={fee._id} className="hover:bg-blue-50/30 transition-colors">
                       <td className="px-5 py-3.5">
                         <p className="font-bold text-gray-800">{fee.name}</p>
@@ -419,6 +431,16 @@ export default function AdminPriceDetails() {
                 </tbody>
               </table>
             </div>
+
+            <AdminPagination
+              currentPage={safePage}
+              totalItems={filtered.length}
+              itemsPerPage={itemsPerPage}
+              onPageChange={setCurrentPage}
+              onItemsPerPageChange={setItemsPerPage}
+              itemLabel={isCodTab ? 'COD fees' : 'extra fees'}
+            />
+            </>
           )}
         </div>
           </>

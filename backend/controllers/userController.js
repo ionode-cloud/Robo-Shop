@@ -148,7 +148,7 @@ const getDashboardStats = async (req, res) => {
         .select('orderNumber user totalAmount orderStatus createdAt')
         .populate('user', 'fullName email')
         .sort({ createdAt: -1 })
-        .limit(5)
+        .limit(50)
         .lean(),
       Order.aggregate([{ $group: { _id: '$orderStatus', count: { $sum: 1 } } }]),
       Order.aggregate([
@@ -217,10 +217,12 @@ const getDashboardStats = async (req, res) => {
   }
 };
 
-/* ── GET /api/admin/credentials (Admin list — never expose plaintext passwords) ── */
+const { isAdminPanelRole, sanitizeAllowedTabs } = require('../config/adminPermissions');
+
+/* ── GET /api/admin/credentials (Admin & SubAdmin list — never expose plaintext passwords) ── */
 const getAllAdmins = async (req, res) => {
   try {
-    const admins = await User.find({ role: 'admin' })
+    const admins = await User.find({ role: mongoose.trusted({ $in: ['admin', 'subadmin'] }) })
       .select('-password -plainPassword -refreshTokens -mfaSecret -mfaPendingSecret -mfaBackupCodes')
       .sort({ createdAt: -1 })
       .lean();
@@ -230,13 +232,15 @@ const getAllAdmins = async (req, res) => {
   }
 };
 
-/* ── POST /api/admin/credentials (Create Admin) ── */
+/* ── POST /api/admin/credentials (Create Admin or Sub Admin) ── */
 const createAdmin = async (req, res) => {
   try {
     const fullName = asCleanString(req.body.fullName, 100);
     const cleanEmail = asCleanString(req.body.email, 254).toLowerCase();
     const mobile = asCleanString(req.body.mobile, 20);
     const password = typeof req.body.password === 'string' ? req.body.password : '';
+    const requestedRole = req.body.role === 'subadmin' ? 'subadmin' : 'admin';
+    const allowedTabs = requestedRole === 'subadmin' ? sanitizeAllowedTabs(req.body.allowedTabs) : [];
 
     if (!fullName || !cleanEmail || !password) {
       return res.status(400).json({ success: false, message: 'Provide name, email, and password' });
@@ -247,15 +251,18 @@ const createAdmin = async (req, res) => {
     if (password.length < 6) {
       return res.status(400).json({ success: false, message: 'Password must be at least 6 characters long' });
     }
+    if (requestedRole === 'subadmin' && allowedTabs.length === 0) {
+      return res.status(400).json({ success: false, message: 'Select at least one Admin tab for Sub Admin' });
+    }
 
     const existing = await User.findOne({ email: cleanEmail });
     if (existing) {
       return res.status(400).json({
         success: false,
         message:
-          existing.role === 'admin'
-            ? 'An admin account with this email already exists'
-            : 'Email already registered as a user. Promote them to Admin from the Users tab.',
+          isAdminPanelRole(existing.role)
+            ? 'An admin/sub-admin account with this email already exists'
+            : 'Email already registered as a user. Promote them from the Users tab.',
       });
     }
 
@@ -264,7 +271,8 @@ const createAdmin = async (req, res) => {
       email: cleanEmail,
       password,
       mobile,
-      role: 'admin',
+      role: requestedRole,
+      allowedTabs,
       isActive: true,
     });
 
@@ -275,16 +283,18 @@ const createAdmin = async (req, res) => {
   }
 };
 
-/* ── PUT /api/admin/credentials/:id (Update Admin) ── */
+/* ── PUT /api/admin/credentials/:id (Update Admin or Sub Admin) ── */
 const updateAdmin = async (req, res) => {
   try {
     if (!isValidObjectId(req.params.id)) {
       return res.status(400).json({ success: false, message: 'Invalid admin ID' });
     }
     const admin = await User.findById(req.params.id);
-    if (!admin || admin.role !== 'admin') {
-      return res.status(404).json({ success: false, message: 'Admin not found' });
+    if (!admin || !isAdminPanelRole(admin.role)) {
+      return res.status(404).json({ success: false, message: 'Admin account not found' });
     }
+
+    let sessionShouldRefresh = false;
 
     if (req.body.fullName !== undefined) {
       const cleanName = asCleanString(req.body.fullName, 100);
@@ -303,12 +313,42 @@ const updateAdmin = async (req, res) => {
       admin.email = cleanEmail;
     }
     if (req.body.mobile !== undefined) admin.mobile = asCleanString(req.body.mobile, 20);
+
+    if (req.body.role !== undefined && (req.body.role === 'admin' || req.body.role === 'subadmin')) {
+      if (admin._id.toString() === req.user._id.toString() && req.body.role !== 'admin') {
+        return res.status(400).json({ success: false, message: 'You cannot downgrade your own Full Admin account' });
+      }
+      if (admin.role !== req.body.role) {
+        admin.role = req.body.role;
+        sessionShouldRefresh = true;
+      }
+    }
+
+    if (admin.role === 'subadmin') {
+      if (req.body.allowedTabs !== undefined) {
+        const cleanTabs = sanitizeAllowedTabs(req.body.allowedTabs);
+        if (cleanTabs.length === 0) {
+          return res.status(400).json({ success: false, message: 'Select at least one Admin tab for Sub Admin' });
+        }
+        admin.allowedTabs = cleanTabs;
+        sessionShouldRefresh = true;
+      } else if (!Array.isArray(admin.allowedTabs) || admin.allowedTabs.length === 0) {
+        return res.status(400).json({ success: false, message: 'Select at least one Admin tab for Sub Admin' });
+      }
+    } else {
+      admin.allowedTabs = [];
+    }
+
     if (typeof req.body.password === 'string' && req.body.password.length > 0) {
       if (req.body.password.length < 6) {
         return res.status(400).json({ success: false, message: 'Password must be at least 6 characters long' });
       }
       admin.password = req.body.password; // Pre-save middleware hashes with bcrypt
       admin.plainPassword = '';
+      sessionShouldRefresh = true;
+    }
+
+    if (sessionShouldRefresh) {
       admin.tokenVersion = (admin.tokenVersion || 0) + 1;
       admin.refreshTokens = [];
     }
@@ -321,15 +361,15 @@ const updateAdmin = async (req, res) => {
   }
 };
 
-/* ── DELETE /api/admin/credentials/:id (Delete Admin) ── */
+/* ── DELETE /api/admin/credentials/:id (Delete Admin or Sub Admin) ── */
 const deleteAdmin = async (req, res) => {
   try {
     if (!isValidObjectId(req.params.id)) {
       return res.status(400).json({ success: false, message: 'Invalid admin ID' });
     }
     const admin = await User.findById(req.params.id);
-    if (!admin || admin.role !== 'admin') {
-      return res.status(404).json({ success: false, message: 'Admin not found' });
+    if (!admin || !isAdminPanelRole(admin.role)) {
+      return res.status(404).json({ success: false, message: 'Admin account not found' });
     }
 
     // Prevent deleting oneself
@@ -397,8 +437,8 @@ const deleteUser = async (req, res) => {
     const user = await User.findById(req.params.id);
     if (!user) return res.status(404).json({ success: false, message: 'User not found' });
     
-    if (user.role === 'admin') {
-      return res.status(400).json({ success: false, message: 'Admins cannot be deleted from this section' });
+    if (isAdminPanelRole(user.role)) {
+      return res.status(400).json({ success: false, message: 'Admins/Sub-Admins cannot be deleted from this section' });
     }
 
     await User.findByIdAndDelete(req.params.id);

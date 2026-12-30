@@ -4,6 +4,7 @@ import { FiUsers, FiBox, FiShoppingBag, FiDollarSign, FiClock, FiDownload, FiTre
 import api from '../../lib/api';
 import { getSocket } from '../../lib/socket';
 import AdminHeader from '../../components/admin/AdminHeader';
+import AdminPagination from '../../components/admin/AdminPagination';
 import RoboLoader from '../../components/ui/RoboLoader';
 
 const STATUS_COLORS = {
@@ -306,6 +307,8 @@ export default function AdminDashboard() {
   const [stats, setStats] = useState(null);
   const [recentOrders, setRecentOrders] = useState([]);
   const [loadingOrders, setLoadingOrders] = useState(true);
+  const [recentPage, setRecentPage] = useState(1);
+  const [recentPerPage, setRecentPerPage] = useState(10);
 
   // Split states & loadings for independent month filters
   const [monthlyRevenue, setMonthlyRevenue] = useState([]);
@@ -412,10 +415,17 @@ export default function AdminDashboard() {
     { icon: FiDollarSign,   label: 'Total Revenue',   value: stats ? `₹${stats.totalRevenue.toLocaleString('en-IN')}` : '—', sub: 'Gross sales', gradient: 'linear-gradient(135deg,#10b981,#6ee7b7)', delay: 0.15 },
   ];
 
+  const recentTotalPages = Math.max(1, Math.ceil(recentOrders.length / recentPerPage));
+  const safeRecentPage = Math.min(recentPage, recentTotalPages);
+  const pagedRecentOrders = recentOrders.slice(
+    (safeRecentPage - 1) * recentPerPage,
+    safeRecentPage * recentPerPage
+  );
+
   return (
-    <div>
+    <div className="min-h-screen bg-gray-50/50 flex flex-col w-full">
       <AdminHeader title="Dashboard" />
-      <div className="p-6 space-y-6">
+      <div className="p-4 sm:p-6 space-y-6 w-full flex-1 flex flex-col">
         
         {/* Stat Cards Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
@@ -444,45 +454,57 @@ export default function AdminDashboard() {
         {/* Recent Orders Table */}
         <motion.div
           initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}
-          className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden"
+          className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden flex-1 flex flex-col w-full"
         >
           <div className="flex items-center gap-2 px-6 py-4 border-b border-gray-100">
             <FiClock className="text-primary-600" />
             <h2 className="font-display font-bold text-sm text-gray-900">Recent Orders</h2>
           </div>
           {loadingOrders ? (
-            <div className="flex items-center justify-center py-10">
+            <div className="flex-1 flex items-center justify-center py-10">
               <RoboLoader size="lg" label="Loading recent orders..." />
             </div>
           ) : recentOrders.length === 0 ? (
             <p className="text-center py-12 text-gray-400 text-sm">No orders yet 🛒</p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-gray-50 text-xs text-gray-400 uppercase tracking-wide">
-                  <tr>
-                    {['Order ID','Customer','Amount','Status','Date'].map(h => (
-                      <th key={h} className="text-left px-5 py-3 font-semibold">{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-50">
-                  {recentOrders.map(o => (
-                    <tr key={o._id} className="hover:bg-gray-50/50 transition-colors">
-                      <td className="px-5 py-3 font-mono text-xs font-bold text-primary-600">{o.orderNumber || `RoBo-IND-${o._id.slice(-6).toUpperCase()}`}</td>
-                      <td className="px-5 py-3 font-medium text-gray-800">{o.user?.fullName || '—'}</td>
-                      <td className="px-5 py-3 font-semibold text-gray-800">₹{o.totalAmount?.toLocaleString('en-IN')}</td>
-                      <td className="px-5 py-3">
-                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${STATUS_COLORS[o.orderStatus] || 'bg-gray-100 text-gray-600'}`}>
-                          {o.orderStatus}
-                        </span>
-                      </td>
-                      <td className="px-5 py-3 text-gray-400 text-xs">{new Date(o.createdAt).toLocaleDateString('en-IN')}</td>
+            <>
+              <div className="overflow-x-auto flex-1">
+                <table className="w-full text-sm">
+                  <thead className="bg-gray-50 text-xs text-gray-400 uppercase tracking-wide">
+                    <tr>
+                      {['Order ID','Customer','Amount','Status','Date'].map(h => (
+                        <th key={h} className="text-left px-5 py-3 font-semibold">{h}</th>
+                      ))}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-gray-50">
+                    {pagedRecentOrders.map(o => (
+                      <tr key={o._id} className="hover:bg-gray-50/50 transition-colors">
+                        <td className="px-5 py-3 font-mono text-xs font-bold text-primary-600">{o.orderNumber || `RoBo-IND-${o._id.slice(-6).toUpperCase()}`}</td>
+                        <td className="px-5 py-3 font-medium text-gray-800">{o.user?.fullName || '—'}</td>
+                        <td className="px-5 py-3 font-semibold text-gray-800">₹{o.totalAmount?.toLocaleString('en-IN')}</td>
+                        <td className="px-5 py-3">
+                          <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${STATUS_COLORS[o.orderStatus] || 'bg-gray-100 text-gray-600'}`}>
+                            {o.orderStatus}
+                          </span>
+                        </td>
+                        <td className="px-5 py-3 text-gray-400 text-xs">{new Date(o.createdAt).toLocaleDateString('en-IN')}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <AdminPagination
+                currentPage={safeRecentPage}
+                totalItems={recentOrders.length}
+                itemsPerPage={recentPerPage}
+                onPageChange={setRecentPage}
+                onItemsPerPageChange={setRecentPerPage}
+                itemLabel="recent orders"
+                pageSizeOptions={[5, 10, 25, 50]}
+              />
+            </>
           )}
         </motion.div>
       </div>

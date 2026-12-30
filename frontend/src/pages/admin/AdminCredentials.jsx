@@ -1,10 +1,12 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { FiSearch, FiPlus, FiEdit2, FiTrash2, FiCheck, FiX, FiLock, FiEye, FiEyeOff } from 'react-icons/fi';
+import { FiSearch, FiPlus, FiEdit2, FiTrash2, FiCheck, FiX, FiLock, FiEye, FiEyeOff, FiShield } from 'react-icons/fi';
 import api from '../../lib/api';
 import { getSocket } from '../../lib/socket';
 import AdminHeader from '../../components/admin/AdminHeader';
+import AdminPagination from '../../components/admin/AdminPagination';
 import RoboLoader from '../../components/ui/RoboLoader';
+import { ADMIN_TABS, ADMIN_TAB_GROUPS, ADMIN_TAB_MAP } from '../../config/adminTabs';
 
 // Transient in-memory cache for passwords newly created/updated in this SPA tab only.
 // Never persisted to MongoDB, localStorage, sessionStorage, or returned by any API.
@@ -13,7 +15,21 @@ const sessionPasswordsMap = new Map();
 /* ── Add/Edit Admin Modal ── */
 function CredentialsModal({ admin, onClose, onSave }) {
   const [form, setForm] = useState(
-    admin ? { ...admin, password: '' } : { fullName: '', email: '', password: '', mobile: '' }
+    admin
+      ? {
+          ...admin,
+          role: admin.role === 'subadmin' ? 'subadmin' : 'admin',
+          allowedTabs: Array.isArray(admin.allowedTabs) ? admin.allowedTabs : [],
+          password: '',
+        }
+      : {
+          fullName: '',
+          email: '',
+          password: '',
+          mobile: '',
+          role: 'admin',
+          allowedTabs: [],
+        }
   );
   const [showPassword, setShowPassword] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -21,17 +37,32 @@ function CredentialsModal({ admin, onClose, onSave }) {
 
   const save = async (e) => {
     e.preventDefault();
-    setSaving(true);
     setError('');
+    if (form.role === 'subadmin' && (!Array.isArray(form.allowedTabs) || form.allowedTabs.length === 0)) {
+      setError('Please select at least one admin tab for Sub Admin access.');
+      return;
+    }
+    setSaving(true);
     try {
+      const payload = {
+        fullName: form.fullName,
+        email: form.email,
+        mobile: form.mobile,
+        role: form.role,
+        allowedTabs: form.role === 'subadmin' ? form.allowedTabs : [],
+      };
+      if (form.password) {
+        payload.password = form.password;
+      }
+
       let savedAdminId = admin?._id || null;
       if (admin?._id) {
         // Edit
-        const { data } = await api.put(`/admin/credentials/${admin._id}`, form);
+        const { data } = await api.put(`/admin/credentials/${admin._id}`, payload);
         savedAdminId = data?.admin?._id || admin._id;
       } else {
         // Create new
-        const { data } = await api.post(`/admin/credentials`, form);
+        const { data } = await api.post(`/admin/credentials`, payload);
         savedAdminId = data?.admin?._id || null;
       }
       onSave(
@@ -46,11 +77,24 @@ function CredentialsModal({ admin, onClose, onSave }) {
 
   const f = (k, v) => setForm(p => ({ ...p, [k]: v }));
 
+  const toggleTab = (tabKey) => {
+    setForm((p) => {
+      const curr = Array.isArray(p.allowedTabs) ? p.allowedTabs : [];
+      const next = curr.includes(tabKey)
+        ? curr.filter((k) => k !== tabKey)
+        : [...curr, tabKey];
+      return { ...p, allowedTabs: next };
+    });
+  };
+
+  const selectAllTabs = () => f('allowedTabs', ADMIN_TABS.map((t) => t.key));
+  const clearAllTabs = () => f('allowedTabs', []);
+
   return (
     <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
       <motion.div initial={{ opacity: 0, scale: 0.95, y: 20 }} animate={{ opacity: 1, scale: 1, y: 0 }}
-        className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 bg-white">
+        className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 bg-white shrink-0">
           <h2 className="font-display font-bold text-base text-gray-900">
             {admin?._id ? 'Edit Admin Credentials' : 'Add New Admin Account'}
           </h2>
@@ -60,12 +104,12 @@ function CredentialsModal({ admin, onClose, onSave }) {
         </div>
 
         {error && (
-          <div className="mx-6 mt-4 p-3 bg-red-50 border border-red-200 text-red-600 rounded-xl text-xs font-semibold">
+          <div className="mx-6 mt-4 p-3 bg-red-50 border border-red-200 text-red-600 rounded-xl text-xs font-semibold shrink-0">
             {error}
           </div>
         )}
 
-        <form onSubmit={save} className="p-6 space-y-4">
+        <form onSubmit={save} className="p-6 space-y-4 overflow-y-auto flex-1">
           <div>
             <label className="block text-xs font-semibold text-gray-600 mb-1">Full Name *</label>
             <input
@@ -125,6 +169,115 @@ function CredentialsModal({ admin, onClose, onSave }) {
             </div>
           </div>
 
+          {/* Account Role */}
+          <div>
+            <label className="block text-xs font-semibold text-gray-600 mb-2">Role & Permission Level *</label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => f('role', 'admin')}
+                className={`p-3 rounded-xl border text-left transition-all ${
+                  form.role === 'admin'
+                    ? 'border-blue-500 bg-blue-50/70 ring-2 ring-blue-500/20'
+                    : 'border-gray-200 bg-gray-50/60 hover:bg-gray-100/70'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-gray-900 flex items-center gap-1.5">
+                    <FiShield className="text-blue-600" /> Full Admin
+                  </span>
+                  {form.role === 'admin' && <FiCheck className="text-blue-600 text-sm" />}
+                </div>
+                <p className="text-[11px] text-gray-500 mt-1">
+                  Accesses all admin tabs and applies modifications immediately.
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => f('role', 'subadmin')}
+                className={`p-3 rounded-xl border text-left transition-all ${
+                  form.role === 'subadmin'
+                    ? 'border-amber-500 bg-amber-50/70 ring-2 ring-amber-500/20'
+                    : 'border-gray-200 bg-gray-50/60 hover:bg-gray-100/70'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-gray-900 flex items-center gap-1.5">
+                    <FiShield className="text-amber-600" /> Sub Admin
+                  </span>
+                  {form.role === 'subadmin' && <FiCheck className="text-amber-600 text-sm" />}
+                </div>
+                <p className="text-[11px] text-gray-500 mt-1">
+                  Sees only selected tabs; changes require Full Admin permission.
+                </p>
+              </button>
+            </div>
+          </div>
+
+          {/* Selected Tab Checkboxes for Sub Admin */}
+          {form.role === 'subadmin' && (
+            <div className="border border-amber-200 bg-amber-50/30 rounded-xl p-4 space-y-3">
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <div>
+                  <h4 className="text-xs font-bold text-gray-900">Allowed Admin Panel Tabs *</h4>
+                  <p className="text-[11px] text-gray-500">
+                    Selected ({form.allowedTabs?.length || 0} of {ADMIN_TABS.length})
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={selectAllTabs}
+                    className="px-2.5 py-1 rounded-lg bg-white border border-gray-200 text-[11px] font-semibold text-blue-600 hover:bg-blue-50"
+                  >
+                    Select All
+                  </button>
+                  <button
+                    type="button"
+                    onClick={clearAllTabs}
+                    className="px-2.5 py-1 rounded-lg bg-white border border-gray-200 text-[11px] font-semibold text-gray-600 hover:bg-gray-100"
+                  >
+                    Clear All
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                {Object.entries(ADMIN_TAB_GROUPS).map(([groupName, tabs]) => (
+                  <div key={groupName} className="bg-white rounded-xl border border-gray-100 p-3">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-2">
+                      {groupName}
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {tabs.map((tab) => {
+                        const checked = (form.allowedTabs || []).includes(tab.key);
+                        return (
+                          <label
+                            key={tab.key}
+                            className={`flex items-center gap-2.5 px-3 py-2 rounded-lg border cursor-pointer text-xs transition-all ${
+                              checked
+                                ? 'border-blue-400 bg-blue-50/70 text-blue-900 font-semibold'
+                                : 'border-gray-200 bg-gray-50/50 text-gray-700 hover:bg-gray-100/70'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleTab(tab.key)}
+                              className="w-4 h-4 rounded accent-blue-600 cursor-pointer shrink-0"
+                            />
+                            <span className="truncate">{tab.label}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="flex justify-end gap-3 pt-4 border-t border-gray-100">
             <button type="button" onClick={onClose} className="px-4 py-2 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 text-sm font-semibold transition-colors">Cancel</button>
             <button type="submit" disabled={saving}
@@ -149,7 +302,7 @@ export default function AdminCredentials() {
   const [revealedIds, setRevealedIds] = useState({});
   const [, setCacheVersion] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 50;
+  const [itemsPerPage, setItemsPerPage] = useState(25);
 
   const toggleRowPasswordInfo = (adminRow) => {
     const id = String(adminRow._id);
@@ -206,13 +359,17 @@ export default function AdminCredentials() {
 
   const filtered = admins.filter(a =>
     a.fullName.toLowerCase().includes(search.toLowerCase()) ||
-    a.email.toLowerCase().includes(search.toLowerCase())
+    a.email.toLowerCase().includes(search.toLowerCase()) ||
+    String(a.role || '').toLowerCase().includes(search.toLowerCase())
   );
 
+  const totalPages = Math.max(1, Math.ceil(filtered.length / itemsPerPage));
+  const safePage = Math.min(currentPage, totalPages);
+
   return (
-    <div>
+    <div className="min-h-screen bg-gray-50/50 flex flex-col w-full">
       <AdminHeader title="Admin Credentials" />
-      <div className="p-6">
+      <div className="p-4 sm:p-6 w-full flex-1 flex flex-col">
         {/* Toolbar */}
         <div className="flex items-center gap-3 mb-5">
           <div className="relative flex-1 max-w-xs">
@@ -232,27 +389,28 @@ export default function AdminCredentials() {
         </div>
 
         {/* Table */}
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
+        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden flex-1 flex flex-col w-full">
           {loading ? (
-            <div className="flex items-center justify-center py-12">
+            <div className="flex-1 flex items-center justify-center py-12">
               <RoboLoader size="lg" label="Loading admin credentials..." />
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-gray-50 border-b border-gray-100 text-xs text-gray-400 uppercase tracking-wide">
-                  <tr>
-                    {['Name', 'Email', 'Mobile', 'Role', 'Password', 'Joined', 'Actions'].map(h => (
-                      <th key={h} className="text-left px-5 py-3 font-semibold">{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-50">
-                  {filtered.length === 0 ? (
+            <>
+              <div className="overflow-x-auto flex-1">
+                <table className="w-full text-sm">
+                  <thead className="bg-gray-50 border-b border-gray-100 text-xs text-gray-400 uppercase tracking-wide">
                     <tr>
-                      <td colSpan={7} className="text-center py-12 text-gray-400 text-sm">No admin accounts found</td>
+                      {['Name', 'Email', 'Mobile', 'Role & Tab Access', 'Password', 'Joined', 'Actions'].map(h => (
+                        <th key={h} className="text-left px-5 py-3 font-semibold">{h}</th>
+                      ))}
                     </tr>
-                  ) : filtered.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage).map(a => (
+                  </thead>
+                  <tbody className="divide-y divide-gray-50">
+                    {filtered.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="text-center py-12 text-gray-400 text-sm">No admin accounts found</td>
+                      </tr>
+                    ) : filtered.slice((safePage - 1) * itemsPerPage, safePage * itemsPerPage).map(a => (
                     <motion.tr key={a._id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="hover:bg-gray-50/50 transition-colors">
                       <td className="px-5 py-3">
                         <div className="flex items-center gap-3">
@@ -266,9 +424,39 @@ export default function AdminCredentials() {
                       <td className="px-5 py-3 text-gray-600 font-medium">{a.email}</td>
                       <td className="px-5 py-3 text-gray-500">{a.mobile || '—'}</td>
                       <td className="px-5 py-3">
-                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-700">
-                          {a.role}
-                        </span>
+                        <div className="flex flex-col gap-1.5">
+                          <div>
+                            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                              a.role === 'subadmin'
+                                ? 'bg-amber-100 text-amber-800'
+                                : 'bg-blue-100 text-blue-700'
+                            }`}>
+                              {a.role === 'subadmin' ? 'Sub Admin' : 'Full Admin'}
+                            </span>
+                          </div>
+                          {a.role === 'subadmin' ? (
+                            <div className="flex flex-wrap gap-1 max-w-xs">
+                              {(a.allowedTabs || []).slice(0, 4).map((key) => (
+                                <span
+                                  key={key}
+                                  className="px-1.5 py-0.5 rounded bg-gray-100 text-gray-600 text-[10px] font-medium"
+                                >
+                                  {ADMIN_TAB_MAP[key]?.label || key}
+                                </span>
+                              ))}
+                              {(a.allowedTabs || []).length > 4 && (
+                                <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 text-[10px] font-semibold">
+                                  +{(a.allowedTabs || []).length - 4} more
+                                </span>
+                              )}
+                              {(!a.allowedTabs || a.allowedTabs.length === 0) && (
+                                <span className="text-[10px] text-red-500 font-medium">No tabs selected</span>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-[11px] text-gray-400">All Tabs (Full Access)</span>
+                          )}
+                        </div>
                       </td>
                       <td className="px-5 py-3">
                         <div className="flex items-center gap-2">
@@ -319,69 +507,17 @@ export default function AdminCredentials() {
                   ))}
                 </tbody>
               </table>
+              </div>
 
-              {/* Pagination Controls */}
-              {filtered.length > itemsPerPage && (
-                <div className="flex items-center justify-between border-t border-gray-100 px-6 py-4 bg-white rounded-b-2xl flex-wrap gap-4">
-                  <div className="flex flex-1 justify-between sm:hidden">
-                    <button
-                      onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
-                      disabled={currentPage === 1}
-                      className="px-4 py-2 border border-gray-200 rounded-xl text-xs font-semibold text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
-                    >
-                      Previous
-                    </button>
-                    <button
-                      onClick={() => setCurrentPage(prev => Math.min(prev + 1, Math.ceil(filtered.length / itemsPerPage)))}
-                      disabled={currentPage === Math.ceil(filtered.length / itemsPerPage)}
-                      className="px-4 py-2 border border-gray-200 rounded-xl text-xs font-semibold text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
-                    >
-                      Next
-                    </button>
-                  </div>
-                  <div className="hidden sm:flex sm:flex-1 sm:items-center sm:justify-between">
-                    <div>
-                      <p className="text-xs text-gray-500 font-semibold">
-                        Showing <span className="text-gray-800 font-bold">{Math.min((currentPage - 1) * itemsPerPage + 1, filtered.length)}</span> to{' '}
-                        <span className="text-gray-800 font-bold">{Math.min(currentPage * itemsPerPage, filtered.length)}</span> of{' '}
-                        <span className="text-gray-800 font-bold">{filtered.length}</span> entries
-                      </p>
-                    </div>
-                    <div>
-                      <nav className="isolate inline-flex -space-x-px rounded-xl shadow-sm border border-gray-200 overflow-hidden" aria-label="Pagination">
-                        <button
-                          onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
-                          disabled={currentPage === 1}
-                          className="relative inline-flex items-center px-3 py-2 text-gray-400 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
-                        >
-                          &lt;
-                        </button>
-                        {Array.from({ length: Math.ceil(filtered.length / itemsPerPage) }, (_, i) => i + 1).map(page => (
-                          <button
-                            key={page}
-                            onClick={() => setCurrentPage(page)}
-                            className={`relative inline-flex items-center px-3.5 py-2 text-xs font-bold transition-all border-r border-gray-200 last:border-0 ${
-                              currentPage === page
-                                ? 'bg-blue-600 text-white'
-                                : 'text-gray-700 hover:bg-gray-50 bg-white'
-                            }`}
-                          >
-                            {page}
-                          </button>
-                        ))}
-                        <button
-                          onClick={() => setCurrentPage(prev => Math.min(prev + 1, Math.ceil(filtered.length / itemsPerPage)))}
-                          disabled={currentPage === Math.ceil(filtered.length / itemsPerPage)}
-                          className="relative inline-flex items-center px-3 py-2 text-gray-400 hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
-                        >
-                          &gt;
-                        </button>
-                      </nav>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
+              <AdminPagination
+                currentPage={safePage}
+                totalItems={filtered.length}
+                itemsPerPage={itemsPerPage}
+                onPageChange={setCurrentPage}
+                onItemsPerPageChange={setItemsPerPage}
+                itemLabel="admin accounts"
+              />
+            </>
           )}
         </div>
       </div>

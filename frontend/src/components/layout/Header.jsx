@@ -344,9 +344,17 @@ export default function Header({ onAuthOpen }) {
           <div className="px-3 sm:px-4 lg:px-6 flex items-center justify-between gap-2 sm:gap-4">
 
             {/* ── Brand Logo (Hidden on mobile if inside product detail) ── */}
-            <Link to="/" className={`items-center gap-1 shrink-0 select-none ${isProductDetail ? 'hidden md:flex' : 'flex'}`}>
-              <span className="font-sans font-black text-base sm:text-lg tracking-wider text-gray-900 leading-none">
-                ComponentsDukan
+            <Link to="/" className={`items-center gap-2 shrink-0 select-none ${isProductDetail ? 'hidden md:flex' : 'flex'}`}>
+              <span className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-white border border-gray-200/90 shadow-xs flex items-center justify-center overflow-hidden shrink-0">
+                <img
+                  src="/images/componentsdukan-circle.png"
+                  alt="ComponentsDukan"
+                  className="w-full h-full object-contain p-0.5"
+                />
+              </span>
+              <span className="font-sans font-black text-base sm:text-xl tracking-tight leading-none">
+                <span style={{ color: '#0E1A30' }}>Components</span>
+                <span style={{ color: '#F86506' }}>Dukan</span>
               </span>
             </Link>
 
@@ -419,7 +427,7 @@ export default function Header({ onAuthOpen }) {
             )}
 
             {/* ── Desktop Search Bar ── */}
-            <div className="hidden md:flex flex-1 max-w-xl relative" id="header-search-form">
+            <div className="hidden md:flex flex-1 max-w-2xl mx-auto relative" id="header-search-form">
               <form
                 onSubmit={handleSearchSubmit}
                 className="flex w-full rounded-2xl border border-gray-200 focus-within:border-[#005274] focus-within:ring-2 focus-within:ring-[#005274]/20 transition-all bg-white shadow-sm items-center overflow-visible"
@@ -915,13 +923,21 @@ export default function Header({ onAuthOpen }) {
               className="fixed top-0 left-0 h-full w-[85vw] max-w-[320px] bg-white z-50 shadow-2xl flex flex-col overflow-hidden"
             >
               {/* Drawer Header */}
-              <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 bg-white shrink-0">
-                <Link to="/" onClick={() => setMobileOpen(false)} className="flex items-center gap-1.5 select-none">
-                  <span className="font-sans font-black text-base tracking-wider text-gray-900 leading-none">
-                    ComponentsDukan
+              <div className="relative flex items-center justify-center px-4 py-3 border-b border-gray-100 bg-white shrink-0">
+                <Link to="/" onClick={() => setMobileOpen(false)} className="flex items-center justify-center gap-2 select-none">
+                  <span className="w-9 h-9 rounded-full bg-white border border-gray-200/90 shadow-xs flex items-center justify-center overflow-hidden shrink-0">
+                    <img
+                      src="/images/componentsdukan-circle.png"
+                      alt="ComponentsDukan"
+                      className="w-full h-full object-contain p-0.5"
+                    />
+                  </span>
+                  <span className="font-sans font-black text-base tracking-tight leading-none">
+                    <span style={{ color: '#0E1A30' }}>Components</span>
+                    <span style={{ color: '#F86506' }}>Dukan</span>
                   </span>
                 </Link>
-                <button onClick={() => setMobileOpen(false)} className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition">
+                <button onClick={() => setMobileOpen(false)} className="absolute right-3 top-1/2 -translate-y-1/2 p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition">
                   <FiX className="text-lg" />
                 </button>
               </div>

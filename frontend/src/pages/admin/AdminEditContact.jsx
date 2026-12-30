@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FiSave, FiInfo, FiMail, FiPhone, FiMapPin, FiClock, FiRefreshCw, FiNavigation, FiPlus, FiTrash2, FiHelpCircle } from 'react-icons/fi';
 import AdminHeader from '../../components/admin/AdminHeader';
+import AdminPagination from '../../components/admin/AdminPagination';
 import PagesManagementTabs from '../../components/admin/PagesManagementTabs';
 import api from '../../lib/api';
 import RoboLoader from '../../components/ui/RoboLoader';
@@ -28,6 +29,8 @@ export default function AdminEditContact() {
   const [mapLink, setMapLink] = useState('');
   const [mapOption, setMapOption] = useState('gps');
   const [fetchingLocation, setFetchingLocation] = useState(false);
+  const [faqPage, setFaqPage] = useState(1);
+  const [faqPerPage, setFaqPerPage] = useState(5);
   const [quickHelp, setQuickHelp] = useState([]);
 
   const notify = (msg, type = 'success') => {
@@ -108,7 +111,9 @@ export default function AdminEditContact() {
   };
 
   const handleAddFaq = () => {
-    setQuickHelp([...quickHelp, { question: '', answer: '' }]);
+    const nextFaqs = [...quickHelp, { question: '', answer: '' }];
+    setQuickHelp(nextFaqs);
+    setFaqPage(Math.max(1, Math.ceil(nextFaqs.length / faqPerPage)));
   };
 
   const handleRemoveFaq = (index) => {
@@ -485,49 +490,72 @@ export default function AdminEditContact() {
 
               {quickHelp.length === 0 ? (
                 <p className="text-sm text-gray-400 italic py-4 text-center">No FAQ items defined. Click "Add FAQ Item" to start.</p>
-              ) : (
-                <div className="space-y-4 max-h-[500px] overflow-y-auto pr-1">
-                  {quickHelp.map((item, idx) => (
-                    <div key={idx} className="bg-gray-50/50 p-4 rounded-2xl border border-gray-150 flex items-start gap-4 hover:border-gray-200 transition-all">
-                      <span className="flex items-center justify-center w-6 h-6 rounded-full bg-blue-50 text-blue-600 text-xs font-bold mt-1">
-                        {idx + 1}
-                      </span>
-                      <div className="flex-1 space-y-3">
-                        <div>
-                          <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">Question</label>
-                          <input
-                            type="text"
-                            value={item.question || ''}
-                            onChange={e => handleUpdateFaq(idx, 'question', e.target.value)}
-                            required
-                            className="w-full pl-3 pr-3 py-2 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 mt-1"
-                            placeholder="e.g. How to track my order?"
-                          />
-                        </div>
-                        <div>
-                          <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">Answer / Content</label>
-                          <textarea
-                            value={item.answer || ''}
-                            onChange={e => handleUpdateFaq(idx, 'answer', e.target.value)}
-                            required
-                            rows={2}
-                            className="w-full pl-3 pr-3 py-2 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 mt-1"
-                            placeholder="Provide the answer or steps for this question..."
-                          />
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveFaq(idx)}
-                        className="p-2 text-red-500 hover:bg-red-50 rounded-xl transition-all mt-6"
-                        title="Delete FAQ Item"
-                      >
-                        <FiTrash2 className="text-lg" />
-                      </button>
+              ) : (() => {
+                const faqTotalPages = Math.max(1, Math.ceil(quickHelp.length / faqPerPage));
+                const safeFaqPage = Math.min(faqPage, faqTotalPages);
+                const faqStart = (safeFaqPage - 1) * faqPerPage;
+                const pagedFaqs = quickHelp.slice(faqStart, faqStart + faqPerPage);
+
+                return (
+                  <div className="space-y-4">
+                    <div className="space-y-4">
+                      {pagedFaqs.map((item, offsetIdx) => {
+                        const idx = faqStart + offsetIdx;
+                        return (
+                          <div key={idx} className="bg-gray-50/50 p-4 rounded-2xl border border-gray-150 flex items-start gap-4 hover:border-gray-200 transition-all">
+                            <span className="flex items-center justify-center w-6 h-6 rounded-full bg-blue-50 text-blue-600 text-xs font-bold mt-1">
+                              {idx + 1}
+                            </span>
+                            <div className="flex-1 space-y-3">
+                              <div>
+                                <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">Question</label>
+                                <input
+                                  type="text"
+                                  value={item.question || ''}
+                                  onChange={e => handleUpdateFaq(idx, 'question', e.target.value)}
+                                  required
+                                  className="w-full pl-3 pr-3 py-2 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 mt-1"
+                                  placeholder="e.g. How to track my order?"
+                                />
+                              </div>
+                              <div>
+                                <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">Answer / Content</label>
+                                <textarea
+                                  value={item.answer || ''}
+                                  onChange={e => handleUpdateFaq(idx, 'answer', e.target.value)}
+                                  required
+                                  rows={2}
+                                  className="w-full pl-3 pr-3 py-2 bg-white border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 mt-1"
+                                  placeholder="Provide the answer or steps for this question..."
+                                />
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveFaq(idx)}
+                              className="p-2 text-red-500 hover:bg-red-50 rounded-xl transition-all mt-6"
+                              title="Delete FAQ Item"
+                            >
+                              <FiTrash2 className="text-lg" />
+                            </button>
+                          </div>
+                        );
+                      })}
                     </div>
-                  ))}
-                </div>
-              )}
+
+                    <AdminPagination
+                      currentPage={safeFaqPage}
+                      totalItems={quickHelp.length}
+                      itemsPerPage={faqPerPage}
+                      onPageChange={setFaqPage}
+                      onItemsPerPageChange={setFaqPerPage}
+                      itemLabel="FAQs"
+                      pageSizeOptions={[5, 10, 25]}
+                      className="rounded-2xl border border-gray-200/80"
+                    />
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Actions */}

@@ -255,7 +255,7 @@ exports.verifyRazorpayPayment = async (req, res) => {
     }
 
     const paymentDoc = await Payment.findOne({ razorpayOrderId: razorpay_order_id });
-    if (paymentDoc && String(paymentDoc.user) !== String(req.user._id) && req.user.role !== 'admin') {
+    if (paymentDoc && String(paymentDoc.user) !== String(req.user._id) && req.user.role !== 'admin' && req.user.role !== 'subadmin') {
       return res.status(403).json({ success: false, message: 'Access denied — you do not own this payment.' });
     }
 
@@ -397,7 +397,7 @@ exports.getPaymentStatus = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Payment record not found.' });
     }
 
-    if (String(paymentDoc.user) !== String(req.user._id) && req.user.role !== 'admin') {
+    if (String(paymentDoc.user) !== String(req.user._id) && req.user.role !== 'admin' && req.user.role !== 'subadmin') {
       return res.status(403).json({ success: false, message: 'Access denied — you do not own this payment.' });
     }
 

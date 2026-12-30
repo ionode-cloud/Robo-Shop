@@ -906,7 +906,9 @@ export default function Checkout() {
           quantity: Math.max(1, parseInt(item.quantity, 10) || 1),
           image: item.image,
           ...(item.side ? { side: item.side } : {}),
+          ...(item.subVariant ? { subVariant: item.subVariant } : {}),
           ...(item.variant ? { variant: item.variant } : {}),
+          ...(item.pack ? { pack: item.pack } : {}),
         })),
         shippingAddress: {
           fullName: resolvedFullName,

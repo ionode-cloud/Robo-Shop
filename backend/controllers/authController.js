@@ -18,6 +18,7 @@ const {
 } = require('../utils/mfa');
 const { isValidEmail, isSafeMediaUrl, asCleanString, sendServerError } = require('../utils/securityHelpers');
 const { extractAuthToken } = require('../middleware/authMiddleware');
+const { isAdminPanelRole } = require('../config/adminPermissions');
 
 const fetchGoogleJson = (url, fallbackMsg) => {
   return new Promise((resolve, reject) => {
@@ -189,7 +190,7 @@ const login = async (req, res) => {
       return res.status(403).json({ success: false, message: 'Account is deactivated' });
     }
 
-    const scope = user.role === 'admin' ? 'admin' : 'user';
+    const scope = isAdminPanelRole(user.role) ? 'admin' : 'user';
     if (user.mfaEnabled) {
       if (!mfaCode) {
         const csrfToken = ensureCsrfCookie(req, res);
@@ -224,7 +225,7 @@ const adminLogin = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Please provide email and password' });
     }
 
-    const user = await User.findOne({ email: cleanEmail, role: 'admin' }).select('+password +mfaSecret +mfaBackupCodes');
+    const user = await User.findOne({ email: cleanEmail, role: mongoose.trusted({ $in: ['admin', 'subadmin'] }) }).select('+password +mfaSecret +mfaBackupCodes');
     if (!user || !(await user.comparePassword(cleanPassword))) {
       return res.status(401).json({ success: false, message: 'Invalid admin credentials' });
     }
@@ -289,7 +290,7 @@ const verifyMfaLogin = async (req, res) => {
       return res.status(401).json({ success: false, message: 'Invalid verification code' });
     }
 
-    const scope = decoded.scope === 'admin' && user.role === 'admin' ? 'admin' : (user.role === 'admin' ? 'admin' : 'user');
+    const scope = decoded.scope === 'admin' && isAdminPanelRole(user.role) ? 'admin' : (isAdminPanelRole(user.role) ? 'admin' : 'user');
     await sendSessionResponse(req, res, user, 200, scope);
   } catch (error) {
     return sendServerError(res, error, 'Authentication request failed');
@@ -432,7 +433,7 @@ const refreshSession = async (req, res) => {
       return res.status(401).json({ success: false, message: 'Refresh token reuse detected — all sessions revoked' });
     }
 
-    if (scope === 'admin' && user.role !== 'admin') {
+    if (scope === 'admin' && !isAdminPanelRole(user.role)) {
       clearScopeCookies(req, res, 'admin');
       return res.status(403).json({ success: false, message: 'Admin privileges required' });
     }
@@ -509,7 +510,7 @@ const getSessionStatus = async (req, res) => {
             user &&
             user.isActive &&
             (decoded.tv || 0) === (user.tokenVersion || 0) &&
-            (scope !== 'admin' || user.role === 'admin')
+            (scope !== 'admin' || isAdminPanelRole(user.role))
           ) {
             const csrfToken = ensureCsrfCookie(req, res);
             return res.status(200).json({
@@ -540,7 +541,7 @@ const getSessionStatus = async (req, res) => {
             user &&
             user.isActive &&
             (decoded.tv || 0) === (user.tokenVersion || 0) &&
-            (scope !== 'admin' || user.role === 'admin')
+            (scope !== 'admin' || isAdminPanelRole(user.role))
           ) {
             const tokenHash = hashToken(rawRefresh);
             const hasValidRefresh = (user.refreshTokens || []).some(
@@ -594,7 +595,7 @@ const getMe = async (req, res) => {
 /* ── GET /api/auth/admin/me ── */
 const getAdminMe = async (req, res) => {
   try {
-    if (!req.user || req.user.role !== 'admin') {
+    if (!req.user || !isAdminPanelRole(req.user.role)) {
       return res.status(403).json({ success: false, message: 'Access denied — Admins only' });
     }
     const csrfToken = ensureCsrfCookie(req, res);
@@ -658,7 +659,7 @@ const updateProfile = async (req, res) => {
     await user.save();
 
     if (passwordUpdated) {
-      const scope = user.role === 'admin' ? 'admin' : 'user';
+      const scope = isAdminPanelRole(user.role) ? 'admin' : 'user';
       return sendSessionResponse(req, res, user, 200, scope);
     }
 
@@ -736,7 +737,7 @@ const googleLogin = async (req, res) => {
       return res.status(403).json({ success: false, message: 'Account is deactivated' });
     }
 
-    const scope = user.role === 'admin' ? 'admin' : 'user';
+    const scope = isAdminPanelRole(user.role) ? 'admin' : 'user';
     if (user.mfaEnabled) {
       if (!mfaCode) {
         const csrfToken = ensureCsrfCookie(req, res);

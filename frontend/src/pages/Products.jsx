@@ -7,7 +7,7 @@ import ProductSlider from '../components/ui/ProductSlider';
 import RoboLoader from '../components/ui/RoboLoader';
 import api from '../lib/api';
 import { getSocket } from '../lib/socket';
-import { getRecentlyViewed } from '../lib/recentlyViewed';
+import { getRecentlyViewed, syncRecentlyViewed, removeRecentlyViewed } from '../lib/recentlyViewed';
 import { getEffectiveProductDisplay } from '../utils/searchMatch';
 
 const sortOptions = [
@@ -45,6 +45,11 @@ export default function Products() {
 
   useEffect(() => {
     setRecentlyViewed(getRecentlyViewed());
+    syncRecentlyViewed().then((fresh) => {
+      if (Array.isArray(fresh)) setRecentlyViewed(fresh);
+    });
+    const handleRecentlyViewed = () => setRecentlyViewed(getRecentlyViewed());
+    window.addEventListener('recentlyViewedUpdated', handleRecentlyViewed);
     const fetchCategories = async () => {
       try {
         const { data } = await api.get('/categories');
@@ -54,6 +59,9 @@ export default function Products() {
       }
     };
     fetchCategories();
+    return () => {
+      window.removeEventListener('recentlyViewedUpdated', handleRecentlyViewed);
+    };
   }, []);
 
   useEffect(() => {
@@ -116,7 +124,16 @@ export default function Products() {
     fetchProducts();
 
     const socket = getSocket();
-    const handleUpdate = () => fetchProducts();
+    const handleUpdate = (payload) => {
+      fetchProducts();
+      if (payload?.action === 'delete' && payload?.productId) {
+        setRecentlyViewed(removeRecentlyViewed(payload.productId));
+      } else {
+        syncRecentlyViewed(true).then((fresh) => {
+          if (Array.isArray(fresh)) setRecentlyViewed(fresh);
+        });
+      }
+    };
     socket.on('products_update', handleUpdate);
     return () => {
       socket.off('products_update', handleUpdate);
